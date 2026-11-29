@@ -19,6 +19,9 @@ tools/ui/auth.local.json
 tools/ui/diff/
 tools/ui/sweep-report.json
 
+# Mars.PreviewStudio intermediate PNG frames (only assets/Mars_gif.gif is committed)
+tools/Mars.PreviewStudio/frames/
+
 # Playwright MCP scratch (snapshots, console logs)
 .playwright-mcp/
 

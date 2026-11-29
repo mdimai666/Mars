@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Mars.PreviewStudio</RootNamespace>
+    <!-- Студия README-превью: кадры витринных страниц на E2E-хосте (моки, InMemory storage)
+         + склейка GIF через ffmpeg. Не тест и не модуль: в test-all.ps1 не участвует,
+         в решение добавлена папкой Tools. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Flurl.Http" />
+    <PackageReference Include="Microsoft.Playwright" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- E2EServerFixture (Testcontainers + InMemory storage); Bogus, Cms/Nodes/Identity абстракции
+         и Mars.Test.Common (UserConstants) приходят транзитивно через Mars.WebApp -->
+    <ProjectReference Include="..\..\tests\Mars.Test.AppHost\Mars.Test.AppHost.csproj" />
+  </ItemGroup>
+
+</Project>

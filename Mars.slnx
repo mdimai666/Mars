@@ -247,6 +247,9 @@
     <Project Path="tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj" />
     <Project Path="tests/Test.Mars.MetaModelGenerator/Test.Mars.MetaModelGenerator.csproj" />
   </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="tools/Mars.PreviewStudio/Mars.PreviewStudio.csproj" />
+  </Folder>
   <Project Path="src/Mars.Admin/Mars.Admin.csproj" />
   <Project Path="src/Mars.WebApp/Mars.WebApp.csproj" />
 </Solution>

@@ -29,6 +29,7 @@ using Mars.Server.Abstractions.JsonConverters;
 using Mars.Server.Abstractions.Services;
 using Mars.Server.Abstractions.Startup;
 using Mars.Server.CommandLine;
+using Mars.Server.Models;
 using Mars.TemplateEngine.Host;
 using Mars.Server.Startup;
 using Mars.Setup;
@@ -171,9 +172,20 @@ public static class MarsWebAppStartup
             //app.UseHsts();
         }
 
-        app.Services.MarsAutoMigrateCheck(builder.Configuration, _logger, out var migrated);
-        app.Services.UseMarsServerOptions();
-        app.Services.SeedData(builder.Configuration, _logger, migrated);
+        if (app.Services.IsDatabaseStateCurrent(builder.Configuration))
+        {
+            _logger.LogInformation("Database state is up to date: migrations and seeding skipped.");
+            app.Services.UseMarsServerOptions();
+        }
+        else
+        {
+            app.Services.MarsAutoMigrateCheck(builder.Configuration, _logger, out var migrated);
+            app.Services.UseMarsServerOptions();
+            app.Services.SeedData(builder.Configuration, _logger, migrated);
+            var migrateOptions = builder.Configuration.GetSection(AppDatabaseMigrationOptions.SectionName).Get<AppDatabaseMigrationOptions>();
+            if (migrateOptions is { AutoMigrate: true })
+                app.Services.SaveDatabaseState(_logger);
+        }
 
         app.UseForwardedHeaders(new ForwardedHeadersOptions
         {

@@ -248,20 +248,23 @@ internal class PluginManager
             var manifestProvider = new PluginManifestProvider(pluginData.Plugin.GetType().Assembly, pluginData.Settings.ContentRootPath);
 
             var pluginUrl = $"/_plugin/{pluginData.Info.KeyName}";
+            if (manifestProvider.HasManifest)
+                pluginData.Info.ManifestFile = $"{pluginUrl}/{MarsFrontPluginManifest.DefaultManifestFileName}";
+
             app.Map(pluginUrl, pluginAppBuilder =>
             {
                 pluginAppBuilder.UseRouting();
 
-                if (manifestProvider.Files.Any())
+                if (manifestProvider.HasManifest)
                 {
-                    var manifest = manifestProvider.GenerateManifest(app, pluginData, _logger);
+                    var manifest = new Lazy<MarsFrontPluginManifest>(() => manifestProvider.GenerateManifest(app, pluginData, _logger));
                     var pluginManifestUrl = $"{pluginUrl}/{MarsFrontPluginManifest.DefaultManifestFileName}";
 
                     pluginAppBuilder.UseEndpoints(endpoints =>
                     {
-                        endpoints.MapGet("/" + MarsFrontPluginManifest.DefaultManifestFileName, () => Results.Json(manifest))
+                        endpoints.MapGet("/" + MarsFrontPluginManifest.DefaultManifestFileName, () => Results.Json(manifest.Value))
                             .ExcludeFromDescription();
-                        _logger.LogInformation("Serving ManifestFile for {PluginName} at {Url}, Files={Files}", pluginData.Info.KeyName, pluginManifestUrl, manifestProvider.Files.Count);
+                        _logger.LogInformation("Serving ManifestFile for {PluginName} at {Url}", pluginData.Info.KeyName, pluginManifestUrl);
 
                         endpoints.MapGet("/health", () => TypedResults.Text("OK"))
                             .ExcludeFromDescription();

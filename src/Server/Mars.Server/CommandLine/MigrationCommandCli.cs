@@ -27,5 +27,6 @@ public class MigrationCommandCli : CommandCli
         app.MarsRequireMigrate(_logger, npgsqlConnectionStringBuilder);
         app.Services.UseMarsServerOptions();
         app.Services.SeedData(app.Configuration, _logger, true);
+        app.Services.SaveDatabaseState(_logger);
     }
 }

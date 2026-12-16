@@ -11,7 +11,11 @@ namespace Mars.Plugin.PluginProvider.Providers;
 
 public class PluginManifestProvider
 {
-    public IReadOnlyCollection<EndpointJsonDto> Files { get; private set; }
+    private readonly string? _manifestFilePath;
+    private readonly Lazy<IReadOnlyCollection<EndpointJsonDto>> _files;
+
+    public bool HasManifest => _manifestFilePath is not null;
+    public IReadOnlyCollection<EndpointJsonDto> Files => _files.Value;
 
     public PluginManifestProvider(Assembly assembly, string contentRootPath)
     {
@@ -21,14 +25,18 @@ public class PluginManifestProvider
         var manifestFilePath = Path.Combine(contentRootPath, manifestFileName);
         if (!File.Exists(manifestFilePath))
         {
-            Files = [];
+            _files = new Lazy<IReadOnlyCollection<EndpointJsonDto>>([]);
             return;
         }
 
-        var pluginStaticwebassetsEndpoints = JsonSerializer.Deserialize<StaticwebassetsEndpointsManifestJson>(File.ReadAllText(manifestFilePath))!;
-        var marsDevAdminEndpoints = MarsDevAdminEndpoints();
+        _manifestFilePath = manifestFilePath;
+        _files = new Lazy<IReadOnlyCollection<EndpointJsonDto>>(LoadFiles);
+    }
 
-        Files = FilterFiles(marsDevAdminEndpoints, pluginStaticwebassetsEndpoints);
+    IReadOnlyCollection<EndpointJsonDto> LoadFiles()
+    {
+        var pluginStaticwebassetsEndpoints = JsonSerializer.Deserialize<StaticwebassetsEndpointsManifestJson>(File.ReadAllText(_manifestFilePath!))!;
+        return FilterFilesCore(MarsOriginalFilesMap.Value, pluginStaticwebassetsEndpoints);
     }
 
     // Пример: .t9o416ijcu.wasm -> .wasm, .kyineex1gm.js -> .js
@@ -37,8 +45,15 @@ public class PluginManifestProvider
         @"\.[a-z0-9]{8,16}(?=\.[a-zA-Z0-9]+(?:\.(gz|br))?$)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Lazy<HashSet<string>> MarsOriginalFilesMap = new(() => BuildOriginalFilesMap(MarsDevAdminEndpoints()));
+
     public static IReadOnlyCollection<EndpointJsonDto> FilterFiles(StaticwebassetsEndpointsManifestJson marsDevAdminEndpoints,
                                                                     StaticwebassetsEndpointsManifestJson pluginStaticwebassetsEndpoints)
+    {
+        return FilterFilesCore(BuildOriginalFilesMap(marsDevAdminEndpoints), pluginStaticwebassetsEndpoints);
+    }
+
+    static HashSet<string> BuildOriginalFilesMap(StaticwebassetsEndpointsManifestJson marsDevAdminEndpoints)
     {
         static string NormalizePath(EndpointJsonDto endpoint)
         {
@@ -46,8 +61,6 @@ public class PluginManifestProvider
                 .FirstOrDefault(p => p.Name == "original-file" || p.Name == "label")?.Value;
 
             var pathToClean = originalFile ?? endpoint.AssetFile;
-
-            var gf = FingerprintRegex.Match(endpoint.AssetFile);
 
             return FingerprintRegex.Replace(pathToClean, "");
         }
@@ -67,6 +80,22 @@ public class PluginManifestProvider
         if (brFiles.Count == 0)
         {
             marsOriginalFilesMap = marsOriginalFilesMap.Concat(gzFiles.Select(f => f[..^3] + ".br")).ToHashSet();
+        }
+
+        return marsOriginalFilesMap;
+    }
+
+    static IReadOnlyCollection<EndpointJsonDto> FilterFilesCore(HashSet<string> marsOriginalFilesMap,
+                                                                 StaticwebassetsEndpointsManifestJson pluginStaticwebassetsEndpoints)
+    {
+        static string NormalizePath(EndpointJsonDto endpoint)
+        {
+            var originalFile = endpoint.EndpointProperties
+                .FirstOrDefault(p => p.Name == "original-file" || p.Name == "label")?.Value;
+
+            var pathToClean = originalFile ?? endpoint.AssetFile;
+
+            return FingerprintRegex.Replace(pathToClean, "");
         }
 
         var pluginEndpoints = pluginStaticwebassetsEndpoints.Endpoints
@@ -91,7 +120,7 @@ public class PluginManifestProvider
         return pluginEndpoints;
     }
 
-    StaticwebassetsEndpointsManifestJson MarsDevAdminEndpoints()
+    static StaticwebassetsEndpointsManifestJson MarsDevAdminEndpoints()
     {
         var assemblyFolder = Path.GetDirectoryName(typeof(PluginManifestProvider).Assembly.Location)!;
         var manifestFileName = "Mars.Admin.staticwebassets.endpoints.json";

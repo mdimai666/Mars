@@ -178,8 +178,11 @@ public static class MainCms
     {
         services.AddSingleton<IPostContentProcessorsLocator, PostContentProcessorsLocator>();
 
+        var attrAssembly = typeof(KeyredHandlerAttribute).Assembly;
+        var attrAssemblyName = attrAssembly.GetName().Name;
         var assemblies = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(a => !a.IsDynamic && !string.IsNullOrWhiteSpace(a.Location));
+            .Where(a => !a.IsDynamic && !string.IsNullOrWhiteSpace(a.Location))
+            .Where(a => a == attrAssembly || a.GetReferencedAssemblies().Any(r => r.Name == attrAssemblyName));
 
         foreach (var type in assemblies.SelectMany(a => a.GetTypes()))
         {

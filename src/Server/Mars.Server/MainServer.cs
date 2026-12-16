@@ -173,8 +173,11 @@ public static class MainServer
         services.AddSingleton<IAIToolScenarioProvidersLocator, AIToolScenarioProvidersLocator>();//Надо изменить логику хранений сценариев.
         //var toolMap = new Dictionary<string, Type>();
 
+        var attrAssembly = typeof(RegisterAIToolAttribute).Assembly;
+        var attrAssemblyName = attrAssembly.GetName().Name;
         var assemblies = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(a => !a.IsDynamic && !string.IsNullOrWhiteSpace(a.Location));
+            .Where(a => !a.IsDynamic && !string.IsNullOrWhiteSpace(a.Location))
+            .Where(a => a == attrAssembly || a.GetReferencedAssemblies().Any(r => r.Name == attrAssemblyName));
 
         foreach (var type in assemblies.SelectMany(a => a.GetTypes()))
         {

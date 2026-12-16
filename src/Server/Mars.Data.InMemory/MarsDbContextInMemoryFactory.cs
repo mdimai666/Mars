@@ -7,6 +7,8 @@ namespace Mars.Data.InMemory;
 
 public class MarsDbContextInMemoryFactory(DatabaseConnectionOpt connectionOpt) : IMarsDbContextFactory
 {
+    private readonly object _optionsLock = new();
+    private DbContextOptions<MarsDbContext>? _options;
 
     public void OptionsBuilderAction(DbContextOptionsBuilder optionsBuilder)
     {
@@ -19,9 +21,23 @@ public class MarsDbContextInMemoryFactory(DatabaseConnectionOpt connectionOpt) :
 
     public MarsDbContext CreateInstance()
     {
-        var optionsBuilder = new DbContextOptionsBuilder<MarsDbContext>();
-        OptionsBuilderAction(optionsBuilder);
-        return new MarsDbContext(optionsBuilder.Options);
+        return new MarsDbContext(GetOptions());
+    }
+
+    private DbContextOptions<MarsDbContext> GetOptions()
+    {
+        if (_options is not null) return _options;
+
+        lock (_optionsLock)
+        {
+            if (_options is null)
+            {
+                var optionsBuilder = new DbContextOptionsBuilder<MarsDbContext>();
+                OptionsBuilderAction(optionsBuilder);
+                _options = optionsBuilder.Options;
+            }
+            return _options;
+        }
     }
 
     public void OnModelCreating(ModelBuilder builder)

@@ -8,6 +8,9 @@ namespace Mars.Data.PostgreSQL;
 
 public class MarsDbContextPostgreSQLFactory(DatabaseConnectionOpt connectionOpt) : IMarsDbContextFactory
 {
+    private readonly object _optionsLock = new();
+    private DbContextOptions<MarsDbContext>? _options;
+
     public void OptionsBuilderAction(DbContextOptionsBuilder optionsBuilder)
     {
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -27,9 +30,23 @@ public class MarsDbContextPostgreSQLFactory(DatabaseConnectionOpt connectionOpt)
 
     public MarsDbContext CreateInstance()
     {
-        var optionsBuilder = new DbContextOptionsBuilder<MarsDbContext>();
-        OptionsBuilderAction(optionsBuilder);
-        return new MarsDbContext(optionsBuilder.Options);
+        return new MarsDbContext(GetOptions());
+    }
+
+    private DbContextOptions<MarsDbContext> GetOptions()
+    {
+        if (_options is not null) return _options;
+
+        lock (_optionsLock)
+        {
+            if (_options is null)
+            {
+                var optionsBuilder = new DbContextOptionsBuilder<MarsDbContext>();
+                OptionsBuilderAction(optionsBuilder);
+                _options = optionsBuilder.Options;
+            }
+            return _options;
+        }
     }
 
     public void OnModelCreating(ModelBuilder builder)

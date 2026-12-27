@@ -1,8 +1,30 @@
 using BenchmarkDotNet.Running;
 using Benchmarks.DatabaseQuery;
+using Mars.Integration.Tests.Common;
 
-Console.WriteLine("Start!");
+if (args is not ([] or ["--verify-data" or "--products", "10000" or "100000"]))
+{
+    Console.Error.WriteLine("Usage: Benchmarks.DatabaseQuery [--verify-data|--products 10000|100000]");
+    return 1;
+}
 
-BenchmarkRunner.Run<DatabaseQueryBenchmarkRun>();
+var count = args.Length == 0 ? 10_000 : int.Parse(args[1]);
+// DatabaseFixture читает appsettings.json относительно рабочего каталога.
+Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+await using var fixture = new ApplicationFixture();
+await fixture.InitializeAsync();
+await fixture.DbFixture.Reset();
+await fixture.Seed();
+fixture.ResetMocks();
+await ProductDataset.PopulateAsync(fixture, count);
 
-Console.ReadKey();
+// Все методы InProcess используют одну подготовленную БД. Повторный Setup не создаёт пользователей.
+DatabaseQueryBenchmarkRun.AppFixture = fixture;
+if (args is ["--verify-data", _])
+{
+    await ProductDatasetCheck.VerifyAsync(fixture, count);
+    return 0;
+}
+
+var summary = BenchmarkRunner.Run<DatabaseQueryBenchmarkRun>();
+return summary.Reports.Length == 0 || summary.Reports.Any(report => !report.Success) ? 1 : 0;

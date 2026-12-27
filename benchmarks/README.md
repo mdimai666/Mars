@@ -200,6 +200,25 @@ HTTP API по 20 строк. Сравнивайте строки `offset=` и `V
 до замеров. Методы читают 20 товаров в порядке Slug в отдельных областях DI.
 Время полного запуска включает Docker и загрузку данных.
 
+## Грид товаров по HTTP (A3)
+
+Запускайте по очереди из корня с работающим Docker Desktop. Во время измерений
+избегайте параллельных сборок и других нагрузочных тестов.
+
+```powershell
+dotnet build benchmarks/Benchmarks.DatabaseQuery -c Release
+dotnet run --no-build -c Release --project benchmarks/Benchmarks.DatabaseQuery -- --grid 10000
+dotnet run --no-build -c Release --project benchmarks/Benchmarks.DatabaseQuery -- --grid 100000
+```
+
+Для каждого размера родительский процесс готовит отдельную PostgreSQL 14 и запускает
+20 процессов Mars по очереди. В последнем процессе дополнительно измеряются прогретые
+запросы. Стенд сохраняет выборки, сводку, индексы и планы в
+`Benchmarks.DatabaseQuery/results/<размер>/`. Повторный запуск перезаписывает
+результаты выбранного размера. Снимки A3 хранятся отдельно в `Benchmarks.DatabaseQuery/baseline/`.
+
+[Методика и исходные результаты A3](./Benchmarks.DatabaseQuery/A3.md).
+
 ## Микробенчмарки (BenchmarkDotNet)
 
 Каждый проект — консольное приложение:

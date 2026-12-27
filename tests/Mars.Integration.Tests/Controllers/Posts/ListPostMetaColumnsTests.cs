@@ -134,16 +134,31 @@ public class ListPostMetaColumnsTests : ApplicationTests
         var result = await client.Request(_apiUrl, "by-type/post/list/offset")
                                  .AppendQueryParam(request)
                                  .GetJsonAsync<ListDataResult<PostListItemResponse>>();
+        var page = await client.Request(_apiUrl, "by-type/post/list/page")
+                               .AppendQueryParam(new TablePostQueryRequest { Search = marker, MetaFields = request.MetaFields })
+                               .GetJsonAsync<PagingResult<PostListItemResponse>>();
+        var withoutColumns = await client.Request(_apiUrl, "by-type/post/list/offset")
+                                         .AppendQueryParam(request with { MetaFields = null })
+                                         .GetJsonAsync<ListDataResult<PostListItemResponse>>();
 
         //Assert
-        var item = result.Items.Should().ContainSingle(s => s.Id == sourcePost.Id).Subject;
-        item.MetaColumns.Should().NotBeNull();
-        item.MetaColumns![stringKey].Should().Be("sub-1");
-        item.MetaColumns[selectKey].Should().Be("Опубликовано");
-        item.MetaColumns[relationKey].Should().Be(targetPost.Title);
+        foreach (var items in new[] { result.Items, page.Items })
+        {
+            items.Should().HaveCount(2);
+            var source = items.Single(s => s.Id == sourcePost.Id);
+            source.MetaColumns.Should().BeEquivalentTo(new Dictionary<string, string?>
+            {
+                [stringKey] = "sub-1",
+                [selectKey] = "Опубликовано",
+                [relationKey] = targetPost.Title,
+            });
 
-        // у поста без значений колонки пустые
-        var target = result.Items.Should().ContainSingle(s => s.Id == targetPost.Id).Subject;
-        target.MetaColumns![stringKey].Should().BeNull();
+            var target = items.Single(s => s.Id == targetPost.Id);
+            target.MetaColumns!.Keys.Should().BeEquivalentTo(request.MetaFields);
+            target.MetaColumns.Values.Should().OnlyContain(value => value == null);
+        }
+
+        withoutColumns.Items.Select(s => s.Id).Should().BeEquivalentTo(new[] { sourcePost.Id, targetPost.Id });
+        withoutColumns.Items.Should().OnlyContain(s => s.MetaColumns == null);
     }
 }

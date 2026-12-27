@@ -55,13 +55,15 @@ public class ListPostGridFilterTests : ApplicationTests
         return (codeField.Key, numField.Key);
     }
 
-    static async Task CreatePostAsync(IFlurlClient client, string title, string? status, IReadOnlyDictionary<string, JsonNode>? meta)
+    static async Task<Guid> CreatePostAsync(IFlurlClient client, string title, string? status, IReadOnlyDictionary<string, JsonNode>? meta)
     {
         var request = new CreatePostJsonRequest { Title = title, Type = "post", Status = status, Meta = meta };
 
         var response = await client.Request("/api/PostJson").AllowAnyHttpStatus().PostJsonAsync(request);
         if (response.StatusCode != StatusCodes.Status201Created)
             throw new InvalidOperationException($"create failed {(int)response.StatusCode}: {await response.GetStringAsync()}");
+
+        return (await response.GetJsonAsync<PostJsonResponse>()).Id;
     }
 
     static Task<PagingResult<PostListItemResponse>> ListAsync(IFlurlClient client, TablePostQueryRequest request)
@@ -72,10 +74,10 @@ public class ListPostGridFilterTests : ApplicationTests
     }
 
     /// <summary>GET list/offset с фильтрами в query (путь грида админки)</summary>
-    static Task<ListDataResult<PostListItemResponse>> ListOffsetAsync(IFlurlClient client, params PostGridFilter[] filters)
+    static Task<ListDataResult<PostListItemResponse>> ListOffsetAsync(IFlurlClient client, ListPostQueryRequest request)
     {
-        var url = client.Request("/api/Post/by-type/post/list/offset").AppendQueryParam(new { Skip = 0, Take = 50 });
-        AppendGridFilters(url, filters);
+        var url = client.Request("/api/Post/by-type/post/list/offset").AppendQueryParam(request with { Filters = null });
+        AppendGridFilters(url, request.Filters);
         return url.GetJsonAsync<ListDataResult<PostListItemResponse>>();
     }
 
@@ -137,8 +139,11 @@ public class ListPostGridFilterTests : ApplicationTests
         byTitle.TotalCount.Should().Be(1);
 
         // тот же фильтр через GET (query) — путь грида админки
-        var byTitleOffset = await ListOffsetAsync(client,
-            new PostGridFilter { Key = "title", Op = PostGridFilterOps.Contains, Value = $"Alpha {_run}" });
+        var byTitleOffset = await ListOffsetAsync(client, new ListPostQueryRequest
+        {
+            Take = 50,
+            Filters = [new PostGridFilter { Key = "title", Op = PostGridFilterOps.Contains, Value = $"Alpha {_run}" }],
+        });
         byTitleOffset.TotalCount.Should().Be(1);
 
         // мета-строка — без учёта регистра (оба значения «ABC-…» и «abc-…»)
@@ -183,6 +188,76 @@ public class ListPostGridFilterTests : ApplicationTests
             Filters = [new PostGridFilter { Key = codeKey, Op = PostGridFilterOps.Empty }],
         });
         empty.TotalCount.Should().BeGreaterThan(0); // демо-посты сида без значения поля
+    }
+
+    [IntegrationFact]
+    public async Task ListPost_SearchAndStatusFilter_PreservesOrderAndPaginationForBothRoutes()
+    {
+        var client = AppFixture.GetClient();
+        var (_, numKey) = await AddFieldsAsync();
+        var marker = $"Grid-{_run}";
+        var third = await CreatePostAsync(client, $"{marker} C", "draft", new Dictionary<string, JsonNode> { [numKey] = 12 });
+        var first = await CreatePostAsync(client, $"{marker} A", "draft", new Dictionary<string, JsonNode> { [numKey] = 0 });
+        var second = await CreatePostAsync(client, $"{marker} B", "draft", null);
+        await CreatePostAsync(client, $"{marker} D", "publish", null);
+        await CreatePostAsync(client, $"Other-{_run}", "draft", null);
+
+        var query = new TablePostQueryRequest
+        {
+            Search = marker,
+            Sort = nameof(PostListItemResponse.Title),
+            PageSize = 2,
+            MetaFields = [numKey],
+            Filters = [new PostGridFilter { Key = "status", Op = PostGridFilterOps.In, Values = ["draft"] }],
+        };
+
+        Task<ListDataResult<PostListItemResponse>> Offset(int skip) => ListOffsetAsync(client, new ListPostQueryRequest
+        {
+            Skip = skip,
+            Take = query.PageSize,
+            Search = query.Search,
+            Sort = query.Sort,
+            MetaFields = query.MetaFields,
+            Filters = query.Filters,
+        });
+
+        var head = await Offset(0);
+        var page1 = await ListAsync(client, query);
+        head.Items.Select(x => x.Id).Should().Equal(first, second);
+        head.Items.First().MetaColumns![numKey].Should().Be("0");
+        head.Items.Last().MetaColumns![numKey].Should().BeNull();
+        head.HasMoreData.Should().BeTrue();
+        head.TotalCount.Should().Be(3);
+        page1.Items.Should().BeEquivalentTo(head.Items, options => options.WithStrictOrdering());
+        page1.HasMoreData.Should().BeTrue();
+        page1.TotalCount.Should().Be(3);
+        page1.TotalPages.Should().Be(2);
+
+        var tail = await Offset(2);
+        var page2 = await ListAsync(client, query with { Page = 2 });
+        var last = tail.Items.Should().ContainSingle().Subject;
+        last.Id.Should().Be(third);
+        last.MetaColumns![numKey].Should().Be("12");
+        tail.HasMoreData.Should().BeFalse();
+        tail.TotalCount.Should().Be(3);
+        page2.Items.Should().BeEquivalentTo(tail.Items);
+        page2.Page.Should().Be(2);
+        page2.PageSize.Should().Be(2);
+        page2.HasMoreData.Should().BeFalse();
+        page2.TotalCount.Should().Be(3);
+
+        // За пределами выборки маршруты возвращают разные значения из Empty().
+        var empty = await Offset(4);
+        var page3 = await ListAsync(client, query with { Page = 3 });
+        empty.Items.Should().BeEmpty();
+        empty.HasMoreData.Should().BeFalse();
+        empty.TotalCount.Should().Be(0);
+        page3.Items.Should().BeEmpty();
+        page3.HasMoreData.Should().BeFalse();
+        page3.TotalCount.Should().BeNull();
+        page3.TotalPages.Should().BeNull();
+        page3.Page.Should().Be(1);
+        page3.PageSize.Should().Be(BasicListQuery.DefaultPageSize);
     }
 
     [IntegrationFact]

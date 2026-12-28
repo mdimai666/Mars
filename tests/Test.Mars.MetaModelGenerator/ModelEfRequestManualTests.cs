@@ -1,136 +1,66 @@
-using System.Linq.Expressions;
-using AutoFixture;
 using FluentAssertions;
+using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.Posts;
-using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
-using Mars.Data.Entities;
-using Mars.Data.OwnedTypes.MetaFields;
+using Mars.Cms.Abstractions.Services;
+using Mars.Cms.Contracts.MetaFields;
+using Mars.Cms.Contracts.PostTypes;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
-using Mars.MetaModelGenerator;
 using Mars.QueryLang.Services;
-using Mars.Test.Common.FixtureCustomizes;
-using Microsoft.EntityFrameworkCore;
+using Mars.Test.Common.Constants;
 using Microsoft.Extensions.DependencyInjection;
 using Test.Mars.MetaModelGenerator.Fixtures;
 
 namespace Test.Mars.MetaModelGenerator;
 
-public class ModelEfRequestManualTests : MetaModelGeneratorTests
+public class ModelEfRequestManualTests(ApplicationFixture appFixture) : MetaModelGeneratorTests(appFixture)
 {
-    private readonly IQueryLangLinqDatabaseQueryHandler _handler;
-
-    public ModelEfRequestManualTests(ApplicationFixture appFixture) : base(appFixture)
-    {
-        _handler = appFixture.ServiceProvider.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
-    }
-
-    #region SETUP
-    async Task<(PostTypeDetail postTypeDetail, PostDetail[] posts)> SetupPostType(string postTypeName = "mytype")
-    {
-        var pts = AppFixture.ServiceProvider.GetRequiredService<IPostTypeRepository>();
-        var ps = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
-
-        var postType = _fixture.Create<PostTypeEntity>();
-        postType.TypeName = postTypeName;
-        postType.MetaFields = [
-                new(){ Key = "str1", Title = "Str 1", Type = EMetaFieldType.String },
-                new(){ Key = "select1", Title = "Select 1", Type = EMetaFieldType.Select, Variants = [
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var1", Value = 1 },
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var2", Value = 2 },
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var3", Value = 3 },
-                                                                                            ] },
-                new(){ Key = "selectMany1", Title = "SelectMany 1", Type = EMetaFieldType.SelectMany, Variants = [
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var1", Value = 1 },
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var2", Value = 2 },
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var3", Value = 3 },
-                                                                                            new() { Id = Guid.NewGuid(), Title = "var4", Value = 4 },
-                                                                                            ] },
-            ];
-
-        var ef = AppFixture.DbFixture.DbContext;
-        ef.PostTypes.Add(postType);
-        ef.SaveChanges();
-
-        var mfdict = postType.MetaFields.ToDictionary(s => s.Key);
-
-        var posts = _fixture.CreateMany<PostEntity>();
-        var i = 1;
-        foreach (var post in posts)
-        {
-            post.Title = $"Post {i}";
-            post.PostTypeId = postType.Id;
-            post.MetaValues = [
-                new() { MetaFieldId = mfdict["str1"].Id, StringShort = $"v{i}" },
-                new() { MetaFieldId = mfdict["select1"].Id, VariantId = mfdict["select1"].Variants.ElementAt(1).Id },
-                new() { MetaFieldId = mfdict["selectMany1"].Id, VariantsIds = mfdict["selectMany1"].Variants.Skip(1).Take(2).Select(s=>s.Id).ToArray() },
-            ];
-            i++;
-        }
-
-        ef.Posts.AddRange(posts);
-        ef.SaveChanges();
-
-        var postTypeDetail = (await pts.GetDetailByName(postType.TypeName, default))!;
-
-        //foreach (var post in posts) await ps.Create(post, default);
-
-        var postList = await ps.ListAllDetail(new() { Type = postType.TypeName }, default);
-
-        return (postTypeDetail, postList.ToArray());
-    }
-    #endregion
-
     [IntegrationFact]
-    public async Task Select_PostTypeWithMetaFields_MapsStrAndVariant()
+    public async Task Handle_PostTypeWithMetaFields_MapsStringAndVariants()
     {
-        var (postTypeDetail, posts) = await SetupPostType();
-        var mf = postTypeDetail.MetaFields.First();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var scope = AppFixture.ServiceProvider.CreateScope();
+        var services = scope.ServiceProvider;
+        var types = services.GetRequiredService<IPostTypeRepository>();
+        var posts = services.GetRequiredService<IPostRepository>();
 
-        var ef = AppFixture.DbFixture.DbContext;
-
-        var post = ef.Posts.AsNoTracking()
-                        .Include(s => s.PostType)
-                        .Include(s => s.MetaValues!)
-                            .ThenInclude(s => s.MetaField)
-                        .Where(s => s.PostType.TypeName == postTypeDetail.TypeName)
-                        .Select(MyPostTypeEntity.selectExpression).FirstOrDefault(post => post.str1 == "v2");// second post
-
-        post.str1.Should().NotBeNull();
-        var selectVariant2 = postTypeDetail.MetaFields.First(f => f.Key == "select1").Variants!.ElementAt(1);
-        post.select1.Title.Should().Be(selectVariant2.Title);
-    }
-
-    class MyPostTypeEntity : PostEntity
-    {
-        public string str1 { get; set; } = default!;
-
-        public MetaFieldVariant? select1 { get; set; }
-        public MetaFieldVariant[]? selectMany1 { get; set; }
-
-        /// <summary>
-        /// <see cref="MtFieldInfo.SelectExpressionRow"/>
-        /// </summary>
-        public static readonly Expression<Func<PostEntity, MyPostTypeEntity>> selectExpression = post => new MyPostTypeEntity()
+        const string typeName = "manualProjection";
+        var text = GenSourceCodeMasterTests.Field("str1", MetaFieldType.String);
+        var variants = new[] { Variant("first"), Variant("second") };
+        var choice = GenSourceCodeMasterTests.Field("select1", MetaFieldType.Select) with { Variants = variants };
+        var choices = GenSourceCodeMasterTests.Field("select_many1", MetaFieldType.SelectMany) with { Variants = variants };
+        await types.Create(new()
         {
-            Id = post.Id,
-            Title = post.Title,
-            Content = post.Content,
-            str1 = post.MetaValues!
-                .Where(f => f.MetaField.Key == "str1")
-                .Select(f => f.StringShort)
-                .FirstOrDefault()!,
+            TypeName = typeName, Title = typeName, Tags = [], EnabledFeatures = [], Disabled = false,
+            Visibility = PostTypeVisibility.Public, PostStatusList = [], MetaFields = [text, choice, choices],
+        }, cancellationToken);
 
-            select1 = post.MetaValues!
-                .Where(f => f.MetaField.Key == "select1")
-                .Select(f => f.MetaField.Variants.FirstOrDefault(v => v.Id == f.VariantId))
-                .FirstOrDefault()!,
+        await CreatePost("v1");
+        var secondId = await CreatePost("v2");
+        services.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        var handler = services.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
 
-            selectMany1 = post.MetaValues!
-                .Where(f => f.MetaField.Key == "selectMany1")
-                .SelectMany(f => f.MetaField.Variants.Where(v => f.VariantsIds.Contains(v.Id)))
-                .ToArray(),
-        };
+        var result = await handler.Handle($"""{typeName}.FirstOrDefault(str1 == "v2")""", new(), cancellationToken);
+        var post = result.Should().BeAssignableTo<PostQueryModel>().Which;
+        post.Id.Should().Be(secondId);
+        post.GetType().GetProperty(text.Key)!.GetValue(post).Should().Be("v2");
+        post.GetType().GetProperty(choice.Key)!.GetValue(post).Should().BeEquivalentTo(variants[1]);
+        post.GetType().GetProperty(choices.Key)!.GetValue(post).Should().BeEquivalentTo(variants);
+
+        Task<Guid> CreatePost(string value) => posts.Create(new()
+        {
+            Type = typeName, Title = value, Slug = value, UserId = UserConstants.TestUserId,
+            Tags = [], Content = null, Excerpt = null, LangCode = "", Status = null, CategoryIds = [],
+            MetaValues =
+            [
+                ModifyMetaValueDetailQuery.GetBlank(text) with { StringShort = value },
+                ModifyMetaValueDetailQuery.GetBlank(choice) with { VariantId = variants[1].Id },
+                ModifyMetaValueDetailQuery.GetBlank(choices) with { VariantsIds = [variants[0].Id, variants[1].Id] },
+            ],
+        }, cancellationToken);
     }
+
+    private static MetaFieldVariantDto Variant(string key)
+        => new() { Id = Guid.NewGuid(), Key = key, Title = key, Value = 1, Tags = [], Disable = false };
 }

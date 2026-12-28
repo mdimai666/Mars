@@ -66,6 +66,8 @@ public class ScribanAppFrontTests : BaseAppFrontTests<HandlebarsAppFrontApplicat
 
         //Assert
         render.Should().Contain("SecondPageSbn");
+        render.Should().NotContain("error on add #context");
+        render.Should().Contain("ctx-posts");
         render.Should().Contain("[block1]", "include блока из parts работает");
     }
 

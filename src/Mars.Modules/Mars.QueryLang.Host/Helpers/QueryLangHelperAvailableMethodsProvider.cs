@@ -20,6 +20,20 @@ internal class QueryLangHelperAvailableMethodsProvider : IQueryLangHelperAvailab
         return _items = methods.Select(x => x.Value.GetCustomAttribute<TemplatorHelperInfoAttribute>()).Where(x => x != null).ToList()!;
     }
 
+    public IReadOnlyCollection<LinqMethodSignature> CmsLinqMethodSignatures()
+    {
+        string[] supported = ["Where", "OrderBy", "OrderByDescending", "Skip", "Take", "First", "Count", "Any", "ToList"];
+        return LinqMethodSignatures().Where(method => supported.Contains(method.Name))
+            .Select(method => method.Name == "First"
+                ? method with
+                {
+                    Name = "FirstOrDefault",
+                    Helper = method.Helper with { Shortcut = "FirstOrDefault", Example = ".FirstOrDefault(@expr?)" },
+                }
+                : method)
+            .ToArray();
+    }
+
     public IReadOnlyCollection<LinqMethodSignature> LinqMethodSignatures()
     {
         if (_signatures != null) return _signatures;

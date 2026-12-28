@@ -2,3 +2,11 @@
 
 <h1>SecondPageSbn</h1>
 {{ include 'pages/block1' }}
+
+{{ context '
+total = ef.post.Count()
+paginator = Paginator(total, 10)
+offset == paginator.Skip
+posts = ef.post.OrderByDescending(CreatedAt).Skip(offset).Take(10)
+' }}
+{{ if posts != null }}<div id="ctx-posts"></div>{{ end }}

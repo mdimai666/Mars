@@ -229,7 +229,7 @@ public class MyHandlebarsHelpBlock
         {
             var listName = key.ToLower() + "s";
 
-            var attr = new TemplatorHelperInfoAttribute(key, $"""{listName} = ef.{key}.Table(page, 20)""", postType.Title);
+            var attr = new TemplatorHelperInfoAttribute(key, $"""{listName} = ef.{key}.Take(20)""", postType.Title);
             yield return new HbsQueryLangLinqDatabaseQueryHandlerItem(key, attr);
         }
 
@@ -290,7 +290,7 @@ public class MyHandlebarsHelpBlock
                 <td>
                     <code>
                         @page "/posts/{id}"<br/>
-                        post = news.First(post.Id == Guid.Parse(id))
+                        post = ef.post.FirstOrDefault(Id == id)
                     </code>
                 </td>
             </tr>
@@ -299,7 +299,7 @@ public class MyHandlebarsHelpBlock
                 <td>
                     <code>
                         @page "/posts/{Slug}"<br/>
-                        post = ef.post.First(post.Slug.ToLower() == Slug.ToLower())
+                        post = ef.post.FirstOrDefault(Slug == Slug)
                     </code>
                 </td>
             </tr>
@@ -307,16 +307,11 @@ public class MyHandlebarsHelpBlock
                 <td>Paginator</td>
                 <td>
                     <code>
-                        page == int.Parse(_req.Query["page"]??"1")<br/>
-                        table = ef.post.OrderByDescending(CreatedAt).Table(page,10)<br/>
-                        posts == table.Items
+                        total = ef.post.Count()<br/>
+                        paginator = Paginator(total, 10)<br/>
+                        offset == paginator.Skip<br/>
+                        posts = ef.post.OrderByDescending(CreatedAt).Skip(offset).Take(10)
                     </code>
-                </td>
-            </tr>
-            <tr>
-                <td>Union</td>
-                <td>
-                    <code>posts = Union(myType.Where(post.pinned==true).Take(1), myType.OrderByDescending(Slug))</code>
                 </td>
             </tr>
         </table>

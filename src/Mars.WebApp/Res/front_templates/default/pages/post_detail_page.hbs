@@ -4,8 +4,8 @@
 {{!-- see about this in _root.hbs {{#>head}} --}}
 {{#*inline "head"}}
     {{#context}}
-    post = ef.post.First(post.Slug.ToLower() == Slug.ToLower())
-    {{!-- post = news.First(post.Id == Guid.Parse(id)) --}}
+    post = ef.post.FirstOrDefault(Slug == Slug)
+    {{!-- post = ef.post.FirstOrDefault(Id == id) --}}
     {{!-- html = RenderPostContent(post.Id) --}}
     {{/context}}
 

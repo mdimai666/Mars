@@ -8,7 +8,7 @@ namespace Mars.Data.Repositories;
 
 internal sealed class PostQueryRepository(NpgsqlDataSource source) : IPostQueryRepository
 {
-    public async Task<IReadOnlyCollection<PostQueryModel>> ReadAsync(string? type, Guid[]? ids, CancellationToken cancellationToken,
+    public async Task<IReadOnlyCollection<PostQueryModel>> ReadAsync(string? type, Guid[] ids, CancellationToken cancellationToken,
         bool includeMeta = true)
     {
         await using var command = source.CreateCommand("""

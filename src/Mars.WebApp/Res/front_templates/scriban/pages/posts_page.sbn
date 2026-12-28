@@ -1,9 +1,10 @@
 @page "/posts"
 
 {{ context '
-page == int.Parse(_req.Query["page"]??"1")
-table = ef.post.OrderByDescending(CreatedAt).Table(page,10)
-posts == table.Items
+total = ef.post.Count()
+paginator = Paginator(total, 10)
+offset == paginator.Skip
+posts = ef.post.OrderByDescending(CreatedAt).Skip(offset).Take(10)
 ' }}
 
 <div class="container">
@@ -35,7 +36,6 @@ posts == table.Items
         {{ end }}
     </div>
     <div class="my-4">
-        {{ paginator = table.Paginator }}
         {{ url = '/posts' }}
         {{ include 'blocks/paginator1' }}
     </div>

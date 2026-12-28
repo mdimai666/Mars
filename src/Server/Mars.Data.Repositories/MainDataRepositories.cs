@@ -22,6 +22,7 @@ public static class MainDataRepositories
             .AddScoped<IPostRepository, PostRepository>()
             .AddScoped<IPostQueryRepository, PostQueryRepository>()
             .AddScoped<PostMetadataRepository>()
+            .AddScoped<CmsQueryRepository>()
             .AddSingleton<CmsStatisticsRepository>()
             .AddScoped<IFileRepository, FileRepository>()
             .AddScoped<IMediaFolderRepository, MediaFolderRepository>()

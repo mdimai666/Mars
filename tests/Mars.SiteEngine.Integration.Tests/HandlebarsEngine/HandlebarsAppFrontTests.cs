@@ -52,7 +52,7 @@ public class HandlebarsAppFrontTests : BaseAppFrontTests<HandlebarsAppFrontAppli
     [IntegrationFact]
     public async Task Context_QueryLangOnRealApp_NoErrors()
     {
-        //Act — appTheme/pages/posts_page.hbs: #context с int.Parse(_req.Query) + ef.post.Table()
+        //Act — appTheme/pages/posts_page.hbs: #context с Paginator + ef.post.Skip(offset).Take(10)
         var render = await RenderRequestPage("/posts");
 
         //Assert

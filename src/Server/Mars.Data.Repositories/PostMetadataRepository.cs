@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Repositories.Helpers;
 using Npgsql;
@@ -8,29 +7,6 @@ namespace Mars.Data.Repositories;
 
 public sealed class PostMetadataRepository(NpgsqlDataSource source)
 {
-    private static readonly Dictionary<Type, string> _queryModels = new()
-    {
-        [typeof(PostStatusQueryModel)] = "post_status",
-        [typeof(PostTypePresentationQueryModel)] = "post_type_presentation",
-        [typeof(PostFieldQueryModel)] = "post_field",
-        [typeof(NonPostFieldQueryModel)] = "non_post_field",
-        [typeof(PostValueQueryModel)] = "post_value",
-        [typeof(PostCategoryValueQueryModel)] = "post_category_value",
-        [typeof(MetaSequenceQueryModel)] = "meta_sequence",
-    };
-
-    public async Task<IQueryable?> ReadQueryModelAsync(Type type, CancellationToken cancellationToken)
-    {
-        if (!_queryModels.TryGetValue(type, out var sourceKey)) return null;
-
-        await using var command = source.CreateCommand("SELECT value::text FROM cms.read_metadata_for_query($1) AS value", sourceKey);
-        var rows = await CmsSql.ReadAsync(command, row => JsonSerializer.Deserialize(row.GetString(0), type, CmsMetaJson.Options)!,
-            cancellationToken);
-        var items = Array.CreateInstance(type, rows.Length);
-        rows.CopyTo(items, 0);
-        return items.AsQueryable();
-    }
-
     public sealed record BackReference(Guid FromPostId, Guid ToPostId);
 
     public async Task<BackReference[]> ReadBackReferencesAsync(Guid fieldId, Guid[] targetIds, CancellationToken cancellationToken)

@@ -1,7 +1,7 @@
 @page "/posts/{Slug}"
 
 {{ context '
-post = ef.post.First(post.Slug.ToLower() == Slug.ToLower())
+post = ef.post.FirstOrDefault(Slug == Slug)
 ' }}
 {{ page_title = post.Title + ' - ' + SiteSettings.SiteName }}
 

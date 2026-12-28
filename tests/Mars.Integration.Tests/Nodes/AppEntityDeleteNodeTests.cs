@@ -32,14 +32,14 @@ public class AppEntityDeleteNodeTests : ApplicationTests
         _ = nameof(AppEntityReadNodeImpl.Execute);
         var client = AppFixture.GetClient();
 
-        var forDeleteTag = "deleteTag";
+        const string title = "QueryLang node delete";
         var createdPosts = _fixture.CreateMany<PostEntity>(4).ToList();
-        createdPosts.ForEach(post => post.Tags = [forDeleteTag]);
+        createdPosts.ForEach(post => post.Title = title);
         var ef = AppFixture.MarsDbContext();
         ef.Posts.AddRange(createdPosts);
         ef.SaveChanges();
 
-        var expression = $"post.Where(post.Tags.Contains(\"{forDeleteTag}\")).ToList()";
+        var expression = $"Posts.Where(Title == \"{title}\").ToList()";
         var nodes = NodesWorkflowBuilder.Create()
                                         .AddNext(new HttpInNode { Method = "GET", UrlPattern = _apiUrl })
                                         .AddNext(new AppEntityReadNode { Expression = expression, ExpressionInput = NodeExpressionInput.String })

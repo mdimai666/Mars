@@ -7,4 +7,5 @@ public interface IQueryLangHelperAvailableMethodsProvider
 {
     IReadOnlyCollection<TemplatorHelperInfoAttribute> AvailableMethods();
     IReadOnlyCollection<LinqMethodSignature> LinqMethodSignatures();
+    IReadOnlyCollection<LinqMethodSignature> CmsLinqMethodSignatures();
 }

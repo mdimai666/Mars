@@ -65,6 +65,7 @@ public class AppEntityReadNodeTests : ApplicationTests
         var builder = new NodeEntityQueryBuilder(metaModelTypesLocator, queryLangHelperAvailableMethods, databaseEntityTypeCatalogService);
 
         var formDict = builder.CreateDictionary();
+        formDict.Providers["Post"].Methods.Select(method => method.Name).Should().Contain("FirstOrDefault").And.NotContain("GroupBy");
 
         var entityReadQuery = new NodeEntityQueryRequestModel
         {

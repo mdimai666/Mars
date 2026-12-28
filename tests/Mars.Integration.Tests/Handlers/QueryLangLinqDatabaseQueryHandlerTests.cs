@@ -8,6 +8,7 @@ using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
+using Mars.Data.Repositories;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Data.Entities;
@@ -18,7 +19,6 @@ using Mars.QueryLang.Host.Services;
 using Mars.QueryLang.Services;
 using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Handlers;
@@ -60,233 +60,99 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task Handle_SelectChain_MaterializesProjection()
+    public async Task Handle_CmsPageAndTerminals_RunInPostgreSql()
     {
-        // Arrange
-        // "222" — уникальный маркер: БД общая на класс-фикстуру, сид других тестов использует "111"
-        var expression = "Posts.Where(post.Title==\"222\").Select(Title).ToList()";
-
-        var createdPosts = _fixture.CreateMany<PostEntity>(3).ToList();
-        createdPosts.ForEach(s => s.Title = "222");
-        createdPosts[0].Title = "000";
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        // Act
-        var result = await _handler.Handle(expression, new(), default);
-
-        // Assert
-        var titles = (result as IEnumerable<string>)!.ToList();
-        titles.Should().HaveCount(2);
-        titles.Should().OnlyContain(t => t == "222");
-    }
-
-    [IntegrationFact]
-    public async Task Handle_Predicates_AnyAll_TranslateOnPostgres()
-    {
-        // Arrange — "agg-333" уникальный маркер (БД общая на класс-фикстуру)
-        var createdPosts = _fixture.CreateMany<PostEntity>(3).ToList();
-        createdPosts.ForEach(s => s.Title = "agg-333");
-        createdPosts[0].Title = "agg-000";
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        var filter = "Posts.Where(post.Title.StartsWith(\"agg-\"))";
-
-        // Act
-        var any = await _handler.Handle($"{filter}.Any(post.Title==\"agg-333\")", new(), default);
-        var all = await _handler.Handle($"{filter}.All(post.Title.Length==7)", new(), default);
-        var anyEmpty = await _handler.Handle($"{filter}.Any()", new(), default);
-
-        // Assert
-        any.Should().Be(true);
-        all.Should().Be(true);
-        anyEmpty.Should().Be(true);
-    }
-
-    [IntegrationFact]
-    public async Task Handle_MaxMinDistinct_TranslateOnPostgres()
-    {
-        // Arrange — "minmax-444" уникальный маркер (БД общая на класс-фикстуру)
-        var createdPosts = _fixture.CreateMany<PostEntity>(3).ToList();
-        createdPosts.ForEach(s => s.Title = "minmax-444");
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        var filter = "Posts.Where(post.Title==\"minmax-444\")";
-        var expectedMax = await ef.Posts.Where(s => s.Title == "minmax-444").MaxAsync(s => s.CreatedAt);
-        var expectedMin = await ef.Posts.Where(s => s.Title == "minmax-444").MinAsync(s => s.CreatedAt);
-
-        // Act
-        var max = await _handler.Handle($"{filter}.Max(CreatedAt)", new(), default);
-        var min = await _handler.Handle($"{filter}.Min(CreatedAt)", new(), default);
-        var distinct = await _handler.Handle($"{filter}.Select(Title).Distinct().ToList()", new(), default);
-
-        // Assert
-        max.Should().Be(expectedMax);
-        min.Should().Be(expectedMin);
-        (distinct as IEnumerable<string>)!.Should().ContainSingle().Which.Should().Be("minmax-444");
-    }
-
-    [IntegrationFact]
-    public async Task Handle_SumAverageOnMetaIntField_TranslateOnPostgres()
-    {
-        // Arrange
-        var (postType, posts) = await _setupDataHelper.SetupPostTypeAndPosts(
-            "sumavgType",
+        const string typeName = "querylangPage";
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (type, posts) = await _setupDataHelper.SetupPostTypeAndPosts(typeName,
             [new() { Id = Guid.NewGuid(), Type = EMetaFieldType.Int, Key = "price", Title = "Price" }],
-            3,
-            (post, i) => post.Slug = $"sumavg-{i}",
-            (post, i) => [new() { Type = EMetaFieldType.Int, Int = (i + 1) * 10 }]);
+            125,
+            (post, i) =>
+            {
+                post.Slug = $"querylang-page-{i:000}";
+                post.Title = i == 124 ? "Literal (100%) and _" : "QueryLang page";
+            },
+            (_, i) => [new() { Type = EMetaFieldType.Int, Int = i / 2 }]);
+        var services = AppFixture.ServiceProvider;
+        var catalog = services.GetRequiredService<IMetaModelTypesLocator>();
+        catalog.InvalidateCompiledMetaMtoModels();
 
-        var postId = posts.Single(post => post.Slug == "sumavg-2").Id;
-        var fieldId = postType.MetaFields!.Single().Id;
-        var db = AppFixture.MarsDbContext();
-        // Both SQL identifiers consist of fixed prefixes and GUID hex digits.
-        var update = $"UPDATE cms.post_type_{postType.Id:N} SET field_{fieldId:N} = 60 WHERE post_id = {{0}}";
-        await db.Database.ExecuteSqlRawAsync(update, postId);
+        var expected = posts.OrderByDescending(row => int.Parse(row.Slug[^3..]) / 2).ThenBy(row => row.Id)
+            .Select(row => row.Id).ToArray();
+        var ordered = $"{typeName}.OrderByDescending(price)";
+        async Task<PostQueryModel[]> Page(string expression)
+            => ((IEnumerable<PostQueryModel>)(await _handler.Handle(expression, new(), cancellationToken))!).ToArray();
 
-        // Act
-        var sum = await _handler.Handle("sumavgType.Sum(price)", new(), default);
-        var average = await _handler.Handle("sumavgType.Average(price)", new(), default);
-        var max = await _handler.Handle("sumavgType.Max(price)", new(), default);
+        (await Page(ordered)).Select(row => row.Id).Should().Equal(expected[..20]);
+        (await Page(ordered + ".Take(100)")).Should().HaveCount(100);
+        (await Page(ordered + ".Take(0)")).Should().BeEmpty();
+        (await Page(ordered + ".Skip(200)")).Should().BeEmpty();
+        (await Page(ordered + ".Take(10)")).Select(row => row.Id).Should().Equal(expected[..10]);
+        (await Page(ordered + ".Skip(10).Take(10).ToList()")).Select(row => row.Id).Should().Equal(expected[10..20]);
+        var last = await _handler.Handle($"{typeName}.FirstOrDefault(price == 62)", new(), cancellationToken);
+        last.Should().BeAssignableTo<PostQueryModel>().Which.Slug.Should().Be("querylang-page-124");
+        var contains = await Page($"""{typeName}.Where(p => p.Title.Contains("(100%) and _"))""");
+        contains.Should().ContainSingle().Which.Id.Should().Be(expected[0]);
+        (await _handler.Handle($"{typeName}.FirstOrDefault(price > 62)", new(), cancellationToken)).Should().BeNull();
+        (await _handler.Handle($"{typeName}.Count(price >= 0)", new(), cancellationToken)).Should().Be(125);
+        (await _handler.Handle($"{typeName}.Any(price > 62)", new(), cancellationToken)).Should().Be(false);
+        (await _handler.Handle($"{typeName}.Any(price > 60)", new(), cancellationToken)).Should().Be(true);
 
-        // Assert
-        sum.Should().Be(90);
-        average.Should().Be(30d);
-        max.Should().Be(60);
+        // Check the Npgsql result before the generated CLR projection and relation loading.
+        var repository = services.GetRequiredService<CmsQueryRepository>();
+        var definition = catalog.GetPostTypeById(type.Id)!;
+        var request = new CmsQueryRepository.Query([new("price", ">=", 0)], "price", true, 10, 10, CmsQueryRepository.Result.List);
+        await using var command = repository.BuildCommand(typeof(PostQueryModel), definition, request);
+        command.Parameters.Select(parameter => parameter.Value).Should()
+            .Equal(definition.Id, definition.Id, definition.MetaFields.Single().Id, 0, 10, 10, true);
+        var rawPage = await repository.ExecuteAsync(typeof(PostQueryModel), definition, request, cancellationToken);
+        rawPage.Should().BeOfType<PostQueryModel[]>().Which.Select(row => row.Id).Should().Equal(expected[10..20]);
+        var rawCount = await repository.ExecuteAsync(typeof(PostQueryModel), definition,
+            request with { Result = CmsQueryRepository.Result.Count, Skip = 0 }, cancellationToken);
+        rawCount.Should().Be(125);
+        var rawAny = await repository.ExecuteAsync(typeof(PostQueryModel), definition,
+            request with { Result = CmsQueryRepository.Result.Any, Skip = 0 }, cancellationToken);
+        rawAny.Should().Be(true);
     }
 
     [IntegrationFact]
-    public async Task Handle_GroupBy_TranslateOnPostgres()
+    public async Task Handle_OtherCmsSources_ReturnBoundedPages()
     {
-        // Arrange — "gb-777" уникальный маркер (БД общая на класс-фикстуру)
-        var createdPosts = _fixture.CreateMany<PostEntity>(3).ToList();
-        createdPosts.ForEach(s => s.Title = "gb-777");
-        (createdPosts[0].Slug, createdPosts[1].Slug, createdPosts[2].Slug) = ("gb-x", "gb-x", "gb-y");
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        // Act
-        var result = await _handler.Handle(
-            "Posts.Where(post.Title==\"gb-777\").GroupBy(Slug)", new(), default);
-
-        // Assert
-        var groups = ((IEnumerable<EfGrouping<string, PostQueryModel>>)result!)
-            .OrderBy(g => g.Key).ToList();
-        groups.Should().HaveCount(2);
-        groups[0].Key.Should().Be("gb-x");
-        groups[0].Items.Should().HaveCount(2);
-        groups[1].Key.Should().Be("gb-y");
-        groups[1].Count.Should().Be(1);
-    }
-
-    [IntegrationFact]
-    public async Task Handle_GroupByOnMetaType_Works()
-    {
-        // Arrange
-        await _setupDataHelper.SetupPostTypeAndPosts(
-            "gbType",
-            [new() { Id = Guid.NewGuid(), Type = EMetaFieldType.Int, Key = "price", Title = "Price" }],
-            3,
-            (post, i) => post.Slug = $"gb-m-{i}",
-            (post, i) => [new() { Type = EMetaFieldType.Int, Int = i == 2 ? 10 : 30 }]);
-
-        // Act
-        var result = await _handler.Handle("gbType.GroupBy(price)", new(), default);
-
-        // Assert
-        var groups = ((IEnumerable<object>)result!)
-            .Select(g => (Key: (int?)((dynamic)g).Key, Count: (int)((dynamic)g).Count))
-            .OrderBy(g => g.Key).ToList();
-        groups.Select(g => g.Key).Should().ContainInOrder(10, 30);
-        groups.Select(g => g.Count).Should().ContainInOrder(1, 2);
-    }
-
-    [IntegrationFact]
-    public async Task Handle_DistinctBy_TranslatesViaRowNumber()
-    {
-        // Arrange — "db-555" уникальный маркер (БД общая на класс-фикстуру)
-        var createdPosts = _fixture.CreateMany<PostEntity>(4).ToList();
-        createdPosts.ForEach(s => s.Title = "db-555");
-        (createdPosts[0].Slug, createdPosts[1].Slug) = ("db-a", "db-a");
-        (createdPosts[2].Slug, createdPosts[3].Slug) = ("db-b", "db-b");
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        // Act
-        var result = await _handler.Handle(
-            "Posts.Where(post.Title==\"db-555\").DistinctBy(Slug).ToList()", new(), default);
-
-        // Assert
-        var rows = (result as IEnumerable<PostQueryModel>)!.ToList();
-        rows.Should().HaveCount(2);
-        rows.Select(s => s.Slug).Should().BeEquivalentTo(["db-a", "db-b"]);
-    }
-
-    [IntegrationFact]
-    public async Task Handle_MaxByMinBy_TranslateOnPostgres()
-    {
-        // Arrange — "maxby-666" уникальный маркер (БД общая на класс-фикстуру)
-        var now = DateTimeOffset.UtcNow;
-        var createdPosts = _fixture.CreateMany<PostEntity>(3).ToList();
-        for (int i = 0; i < createdPosts.Count; i++)
+        string[] sources =
+        [
+            "PostTypes", "PostCategories", "PostCategoryTypes", "NavMenus", "Feedbacks", "PostStatuses",
+            "PostTypePresentations", "MetaFields", "NonPostMetaFields", "PostMetaValues", "PostCategoryMetaValues", "MetaSequences",
+        ];
+        foreach (var source in sources)
         {
-            createdPosts[i].Title = "maxby-666";
-            createdPosts[i].CreatedAt = now.AddHours(i);
+            var page = (System.Collections.IEnumerable)(await _handler.Handle(
+                $"{source}.Take(1)", new(), TestContext.Current.CancellationToken))!;
+            page.Cast<object>().Should().HaveCountLessThanOrEqualTo(1, source);
         }
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        var filter = "Posts.Where(post.Title==\"maxby-666\")";
-        var expectedMax = await ef.Posts.Where(s => s.Title == "maxby-666").OrderByDescending(s => s.CreatedAt).FirstAsync();
-        var expectedMin = await ef.Posts.Where(s => s.Title == "maxby-666").OrderBy(s => s.CreatedAt).FirstAsync();
-
-        // Act
-        var maxBy = await _handler.Handle($"{filter}.MaxBy(CreatedAt)", new(), default) as PostQueryModel;
-        var minBy = await _handler.Handle($"{filter}.MinBy(CreatedAt)", new(), default) as PostQueryModel;
-
-        // Assert
-        maxBy!.Id.Should().Be(expectedMax.Id);
-        minBy!.Id.Should().Be(expectedMin.Id);
     }
 
     [IntegrationFact]
-    public async Task Handle_ElementAt_TranslateOnPostgres()
+    public async Task Handle_UnsupportedCmsOperations_RejectsBeforeReadingRows()
     {
-        // Arrange — "el-888" уникальный маркер (БД общая на класс-фикстуру)
-        var createdPosts = _fixture.CreateMany<PostEntity>(3).ToList();
-        for (int i = 0; i < createdPosts.Count; i++)
+        string[] unsupported =
+        [
+            "Posts.GroupBy(Slug)", "Posts.Join(Posts)", "Union(Posts.Take(1),Posts.Take(1))",
+            "Posts.Union(Posts.Take(1))", "Posts.DistinctBy(Slug)", "Posts.Select(Title)",
+            "Posts.Take(1).Count()", "Posts.Skip(1).Any()", "Posts.Take(1).Where(Id == null)",
+            "Posts.OrderBy(Title).OrderBy(Slug)", "Posts.Where(Title == Slug.ToLower())",
+            """Posts.Where(Title == "a" && Slug == "b")""", "Posts.Where(Unknown == 1)", "Posts.ToList() junk",
+        ];
+        foreach (var expression in unsupported)
         {
-            createdPosts[i].Title = "el-888";
-            createdPosts[i].Slug = $"el-{i}";
+            var action = () => _handler.Handle(expression, new(), TestContext.Current.CancellationToken);
+            await action.Should().ThrowAsync<NotSupportedException>().WithMessage("*QueryLang*");
         }
-        var ef = AppFixture.MarsDbContext();
-        await ef.Posts.AddRangeAsync(createdPosts);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
 
-        var filter = "Posts.Where(post.Title==\"el-888\").OrderBy(Slug)";
-
-        // Act
-        var at1 = await _handler.Handle($"{filter}.ElementAt(1)", new(), default) as PostQueryModel;
-        var outOfRange = await _handler.Handle($"{filter}.ElementAt(99)", new(), default);
-
-        // Assert
-        at1!.Slug.Should().Be("el-1");
-        outOfRange.Should().BeNull();
+        foreach (var expression in new[] { "Posts.Take(101)", "Posts.Skip(-1)", "Posts.Take(-1)" })
+        {
+            var action = () => _handler.Handle(expression, new(), TestContext.Current.CancellationToken);
+            await action.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        }
     }
 
     [IntegrationFact]
@@ -314,49 +180,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task Handle_LinqUnionOnDirectEntities_Works()
-    {
-        // Arrange
-        var postTypeName = "myType";
-        var (postType, posts) = await _setupDataHelper.SetupPostTypeAndPosts(
-            postTypeName,
-            [new() { Id = Guid.NewGuid(), Type = EMetaFieldType.Bool, Key = "pinned", Title = "Pinned" }],
-            4,
-            (post, i) => post.Slug = $"post-{i}",
-            (post, i) => [new() { Type = EMetaFieldType.Bool, Bool = i == 1 || i == 2 }]);
-
-        string[] expectOrder = ["post-1", "post-0", "post-2", "post-3"]; // leading one pinned post
-
-        var ef = AppFixture.DbFixture.DbContext;
-
-        var query = ef.Posts.Where(s => s.PostType.TypeName == postTypeName);
-
-        var unionPosts = await query.OrderByDescending(s => s.Slug)
-                                        .Union(query.Where(s => s.Slug == "post-1").Take(1))
-                                        .ToListAsync();
-
-        var expression = $$"""
-                            Post.Where(post.PostType.TypeName == "{{postTypeName}}")
-                                .OrderByDescending(Slug)
-                                .Union(
-                                    Post.Where(post.PostType.TypeName == "{{postTypeName}}")
-                                        .Where(post.Slug=="post-1")
-                                        .Take(1))
-                                .ToList()
-                            """;
-
-        // Act
-        var result = await _handler.Handle(expression, new(), default);
-        var expPosts = (result as IEnumerable<PostQueryModel>)!;
-
-        // Act
-        unionPosts.Select(s => s.Slug).Should().BeEquivalentTo(expectOrder);
-        expPosts.Select(s => s.Slug).Should().BeEquivalentTo(expectOrder);
-
-    }
-
-    [IntegrationFact]
-    public async Task Handle_UnionOfTypedModels_LoadsPostMenuAndFeedbackRelations()
+    public async Task Handle_FirstTypedModel_LoadsPostMenuAndFeedbackRelations()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var services = AppFixture.ServiceProvider;
@@ -392,9 +216,8 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         ]), cancellationToken);
         services.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
-        var result = (IEnumerable<object>)(await _handler.Handle("Union(source.Take(1),target.Take(1))", new(), cancellationToken))!;
-
-        var source = result.OfType<PostQueryModel>().Single(row => row.Id == sourceId);
+        var source = (PostQueryModel)(await _handler.Handle("source.FirstOrDefault()", new(), cancellationToken))!;
+        source.Id.Should().Be(sourceId);
         source.GetType().GetProperty("linked_post")!.GetValue(source).Should().BeAssignableTo<PostQueryModel>().Which.Id.Should().Be(targetId);
         source.GetType().GetProperty("linked_menu")!.GetValue(source).Should().BeOfType<NavMenuDetail>().Which.Id.Should().Be(menuId);
         source.GetType().GetProperty("linked_feedback")!.GetValue(source).Should().BeOfType<FeedbackDetail>().Which.Id.Should().Be(feedbackId);

@@ -63,6 +63,21 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             : await PostScalarStorage.Query(_marsDbContext, postType.Id, scalarFields.ToArray(), postIds.ToArray())
                 .ToDictionaryAsync(v => (v.PostId, v.FieldId), cancellationToken);
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            var listIds = fields.Where(f => PostScalarStorage.IsListMapped(f.Type, f.IsMultiple))
+                .Select(f => f.Id).ToArray();
+            if (listIds.Length != 0)
+            {
+                var items = await PostScalarStorage.QueryList(_marsDbContext, postType.Id, listIds, postIds.ToArray())
+                    .OrderBy(v => v.Index).ThenBy(v => v.ValueId).ToListAsync(cancellationToken);
+                // The grid contract displays the first scalar item, including an empty first item.
+                foreach (var item in items)
+                    scalarValues.TryAdd((item.PostId, item.FieldId), item);
+                scalarFields.UnionWith(listIds);
+            }
+        }
+
         var fieldIds = fields.Select(f => f.Id).Where(id => !scalarFields.Contains(id)).ToList();
         var values = fieldIds.Count == 0 ? [] : await _marsDbContext.PostMetaValues
                                          .Where(v => postIds.Contains(v.PostId) && fieldIds.Contains(v.MetaFieldId))

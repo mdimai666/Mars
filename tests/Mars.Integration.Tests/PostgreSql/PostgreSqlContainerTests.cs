@@ -477,6 +477,94 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             .Select(value => value.StringShort).SingleAsync(cancellationToken)).Should().Be("legacy-code");
     }
 
+    [Fact]
+    public async Task Migrate_ExistingScalarList_BackfillsStableItemsAndPreservesEavOnDowngrade()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228102000_RequireCmsPostScalarValues";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var other = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "article", Title = "Article" };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "product", Title = "Product",
+            User = new UserEntity
+            {
+                Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+                UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+            },
+        };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "prices", Title = "Prices",
+            Type = EMetaFieldType.Decimal, IsMultiple = true, IsNullable = true,
+        };
+        var availability = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "availability", Title = "Availability",
+            Type = EMetaFieldType.Bool, IsMultiple = true, IsNullable = true,
+        };
+        var expected = new (Guid Id, int Index, decimal? Price)[]
+        {
+            (Guid.Parse("00000000-0000-0000-0000-000000000001"), 2, 125.125m),
+            (Guid.Parse("00000000-0000-0000-0000-000000000002"), 2, 125.125m),
+            (Guid.Parse("00000000-0000-0000-0000-000000000003"), 5, null),
+        };
+        db.PostTypes.Add(other);
+        db.PostMetaValues.AddRange(expected.Reverse().Select(item => new PostMetaValueEntity
+        {
+            Id = item.Id, Post = post, MetaField = price, Type = price.Type, Index = item.Index, Decimal = item.Price,
+        }));
+        db.PostMetaValues.Add(new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = post, MetaField = availability, Type = availability.Type, Bool = false,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertItemsAsync();
+        var flag = await PostScalarStorage.QueryList(db, type.Id, [availability.Id], [post.Id]).SingleAsync(cancellationToken);
+        flag.Bool.Should().BeFalse();
+        flag.HasValue.Should().BeTrue();
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.PostMetaValues.Where(value => value.Id == expected[0].Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.Decimal, 600m), cancellationToken);
+            (await ReadTypedAsync(type.Id))[0].Decimal.Should().Be(600m);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+        await AssertItemsAsync();
+
+        await db.Posts.Where(p => p.Id == post.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.PostTypeId, other.Id), cancellationToken);
+        (await ReadTypedAsync(type.Id)).Should().BeEmpty();
+        (await ReadTypedAsync(other.Id)).Should().BeEmpty();
+        await db.Posts.Where(p => p.Id == post.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.PostTypeId, type.Id), cancellationToken);
+        await AssertItemsAsync();
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var rows = await db.PostMetaValues.AsNoTracking().Where(value => value.PostId == post.Id && value.MetaFieldId == price.Id)
+            .OrderBy(value => value.Index).ThenBy(value => value.Id).ToListAsync(cancellationToken);
+        rows.Select(value => (value.Id, value.Index, value.Decimal)).Should().Equal(expected);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertItemsAsync();
+
+        async Task AssertItemsAsync()
+        {
+            var rows = await ReadTypedAsync(type.Id);
+            rows.Select(value => (value.ValueId!.Value, value.Index, value.Decimal)).Should().Equal(expected);
+        }
+
+        Task<List<PostScalarStorage>> ReadTypedAsync(Guid typeId)
+            => PostScalarStorage.QueryList(db, typeId, [price.Id], [post.Id])
+                .OrderBy(value => value.Index).ThenBy(value => value.ValueId).ToListAsync(cancellationToken);
+    }
+
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()
     {
         ConnectionString = _postgreSqlContainer.GetConnectionString(),

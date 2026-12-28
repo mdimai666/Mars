@@ -89,14 +89,47 @@ internal class PostRepository : IPostRepository
                 .GroupBy(value => (value.PostId, value.MetaFieldId))
                 .Select(values => values.OrderBy(value => value.Index).ThenBy(value => value.Id).First())
                 .ToArray();
-            if (metaValues.Length == 0) continue;
+            if (metaValues.Length != 0)
+            {
+                var postIds = metaValues.Select(value => value.PostId).Distinct().ToArray();
+                var fieldIds = metaValues.Select(value => value.MetaFieldId).Distinct().ToArray();
+                var stored = await PostScalarStorage.Query(_marsDbContext, group.Key, fieldIds, postIds)
+                    .ToDictionaryAsync(value => (value.PostId, value.FieldId), cancellationToken);
+                foreach (var value in metaValues)
+                    PostScalarStorage.Apply(value, stored.GetValueOrDefault((value.PostId, value.MetaFieldId)));
+            }
 
-            var postIds = metaValues.Select(value => value.PostId).Distinct().ToArray();
-            var fieldIds = metaValues.Select(value => value.MetaFieldId).Distinct().ToArray();
-            var stored = await PostScalarStorage.Query(_marsDbContext, group.Key, fieldIds, postIds)
-                .ToDictionaryAsync(value => (value.PostId, value.FieldId), cancellationToken);
-            foreach (var value in metaValues)
-                PostScalarStorage.Apply(value, stored.GetValueOrDefault((value.PostId, value.MetaFieldId)));
+            var listFields = values.Select(value => value.MetaField!)
+                .Where(field => PostScalarStorage.IsListMapped((MetaFieldType)field.Type, field.IsMultiple))
+                .DistinctBy(field => field.Id).ToDictionary(field => field.Id);
+            if (listFields.Count != 0)
+                await ReplaceScalarListsAsync(group, listFields, cancellationToken);
+        }
+    }
+
+    private async Task ReplaceScalarListsAsync(
+        IGrouping<Guid, PostEntity> posts, Dictionary<Guid, MetaFieldEntity> fields, CancellationToken cancellationToken)
+    {
+        var items = await PostScalarStorage.QueryList(_marsDbContext, posts.Key, fields.Keys.ToArray(),
+                posts.Select(post => post.Id).ToArray())
+            .OrderBy(item => item.Index).ThenBy(item => item.ValueId).ToListAsync(cancellationToken);
+        var byPost = items.ToLookup(item => item.PostId);
+        foreach (var post in posts)
+        {
+            var values = post.MetaValues!;
+            foreach (var legacy in values.Where(value => fields.ContainsKey(value.MetaFieldId)).ToArray())
+                values.Remove(legacy);
+            foreach (var item in byPost[post.Id])
+            {
+                var field = fields[item.FieldId];
+                var value = new PostMetaValueEntity
+                {
+                    Id = item.ValueId!.Value, PostId = post.Id, MetaFieldId = field.Id,
+                    MetaField = field, Index = item.Index, Type = field.Type,
+                };
+                PostScalarStorage.Apply(value, item);
+                values.Add(value);
+            }
         }
     }
 
@@ -360,15 +393,18 @@ internal class PostRepository : IPostRepository
                                 .Select(value => value.Id).ToArray(), cancellationToken);
                     }
 
+                    var isScalarList = PostScalarStorage.IsListMapped((MetaFieldType)field.Type, field.IsMultiple);
                     if (_marsDbContext.Database.IsNpgsql()
-                        && (PostScalarStorage.IsMapped(field) || requiredFields?.Contains(field.Id) == true))
+                        && (isScalarList || PostScalarStorage.IsMapped(field) || requiredFields?.Contains(field.Id) == true))
                     {
-                        var values = PostScalarStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
-                        var ids = values.Select(value => value.PostId);
+                        var values = isScalarList
+                            ? PostScalarStorage.QueryList(_marsDbContext, field.PostTypeId!.Value, [field.Id])
+                            : PostScalarStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
+                        var populatedIds = values.Where(value => value.HasValue).Select(value => value.PostId);
                         q = filter.Op switch
                         {
-                            PostGridFilterOps.Empty => q.Where(post => !ids.Contains(post.Id)),
-                            PostGridFilterOps.NotEmpty => q.Where(post => ids.Contains(post.Id)),
+                            PostGridFilterOps.Empty => q.Where(post => !populatedIds.Contains(post.Id)),
+                            PostGridFilterOps.NotEmpty => q.Where(post => populatedIds.Contains(post.Id)),
                             _ => ApplyScalarValueFilter(q, values, field.Type, filter),
                         };
                         break;

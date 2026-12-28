@@ -12,6 +12,9 @@ public sealed class PostScalarStorage
 {
     public Guid PostId { get; init; }
     public Guid FieldId { get; init; }
+    public Guid? ValueId { get; init; }
+    public int Index { get; init; }
+    public bool HasValue { get; init; }
     public bool? Bool { get; init; }
     public int? Int { get; init; }
     public long? Long { get; init; }
@@ -27,6 +30,9 @@ public sealed class PostScalarStorage
 
     public static bool CanMapRequired(MetaFieldType type, bool isNullable, bool isMultiple)
         => !isNullable && PostTypeGridConstants.UsesScalarStorage(type, true, isMultiple);
+
+    public static bool IsListMapped(MetaFieldType type, bool isMultiple)
+        => isMultiple && PostTypeGridConstants.UsesScalarStorage(type, true, false);
 
     public static async Task<HashSet<Guid>> RequiredFieldIdsAsync(
         MarsDbContext db, Guid[] fieldIds, CancellationToken cancellationToken)
@@ -57,8 +63,23 @@ public sealed class PostScalarStorage
     public static IQueryable<PostScalarStorage> Query(
         MarsDbContext db, Guid typeId, Guid[] fieldIds, Guid[]? postIds = null)
         => db.Database.SqlQuery<PostScalarStorage>($"""
-            SELECT post_id, field_id, "bool", "int", "long", "float", "decimal", date_time, string_short, string_text
+            SELECT post_id, field_id, NULL::uuid AS value_id, 0 AS "index", true AS has_value,
+                "bool", "int", "long", "float", "decimal", date_time, string_short, string_text
             FROM cms.read_post_scalar_values({typeId}, {fieldIds}, {postIds}::uuid[])
+            """);
+
+    public static IQueryable<PostScalarStorage> QueryList(
+        MarsDbContext db, Guid typeId, Guid[] fieldIds, Guid[]? postIds = null)
+        => db.Database.SqlQuery<PostScalarStorage>($"""
+            SELECT value.post_id, value.field_id, value.value_id, value."index",
+                num_nonnulls(value."bool", value."int", value."long", value."float", value."decimal",
+                    value.date_time, value.string_short, value.string_text) > 0 AS has_value,
+                value."bool", value."int", value."long", value."float", value."decimal",
+                value.date_time, value.string_short, value.string_text
+            FROM cms.post_scalar_list_values AS value
+            JOIN cms.posts AS post ON post.id = value.post_id
+            WHERE post.post_type_id = {typeId} AND value.field_id = ANY({fieldIds})
+              AND ({postIds}::uuid[] IS NULL OR value.post_id = ANY({postIds}::uuid[]))
             """);
 
     public static void Apply(PostMetaValueEntity target, PostScalarStorage? stored)

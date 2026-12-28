@@ -9,6 +9,7 @@ using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Contracts.Common;
 using Mars.Data.Entities;
+using Mars.Data.Repositories.Helpers;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Microsoft.AspNetCore.Http;
@@ -450,6 +451,75 @@ public partial class ListPostGridFilterTests : ApplicationTests
             [codeKey] = JsonValue.Create(code)!,
             [stockField.Key] = JsonValue.Create(stock)!,
         };
+    }
+
+    [IntegrationFact]
+    public async Task SavePost_MultipleScalarValues_ReadsTypedListAndPreservesOrderAndDuplicates()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var marker = $"ScalarList-{_run}";
+        await using var db = DbContext;
+        var typeId = await db.PostTypes.Where(type => type.TypeName == "post")
+            .Select(type => type.Id).SingleAsync(cancellationToken);
+        var prices = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), Key = $"prices_{_run}", Title = "Prices", Type = EMetaFieldType.Decimal,
+            IsMultiple = true, IsNullable = true, PostTypeId = typeId,
+        };
+        db.MetaFields.Add(prices);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var id = await CreatePostAsync(client, $"{marker} A", "draft", Values(100m, 120m, 100m));
+        var blankId = await CreatePostAsync(client, $"{marker} B", "draft", null);
+        var typed = await ReadStoredAsync();
+        typed.Select(value => value.Decimal).Should().Equal(100m, 120m, 100m);
+        typed.Select(value => value.Index).Should().Equal(0, 1, 2);
+
+        // Only the typed list can satisfy the lower bound after this change.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cms.post_scalar_list_values SET "decimal" = {600m} WHERE value_id = {typed[1].ValueId}
+            """, cancellationToken);
+        var post = await client.Request("/api/PostJson", id).GetJsonAsync<PostJsonResponse>();
+        ((JsonElement)post.Meta[prices.Key]!).EnumerateArray().Select(value => value.GetDecimal())
+            .Should().Equal(100m, 600m, 100m);
+
+        var query = new ListPostQueryRequest
+        {
+            Search = marker, MetaFields = [prices.Key],
+            Filters =
+            [
+                new() { Key = prices.Key, Op = PostGridFilterOps.Gte, Value = "500" },
+                new() { Key = prices.Key, Op = PostGridFilterOps.Lte, Value = "105" },
+            ],
+        };
+        var match = (await ListOffsetAsync(client, query)).Items.Should().ContainSingle().Subject;
+        match.Id.Should().Be(id);
+        match.MetaColumns![prices.Key].Should().Be("100");
+
+        var update = new UpdatePostJsonRequest
+        {
+            Id = id, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
+            Content = null, Status = "draft", Excerpt = null, LangCode = null,
+            Meta = Values(75.5m, 5m, 75.5m),
+        };
+        var updated = await client.Request("/api/PostJson").PutJsonAsync(update).ReceiveJson<PostJsonResponse>();
+        ((JsonElement)updated.Meta[prices.Key]!).EnumerateArray().Select(value => value.GetDecimal())
+            .Should().Equal(75.5m, 5m, 75.5m);
+        (await ReadStoredAsync()).Select(value => value.Decimal).Should().Equal(75.5m, 5m, 75.5m);
+
+        await client.Request("/api/PostJson").PutJsonAsync(update with { Meta = Values() });
+        (await ReadStoredAsync()).Should().BeEmpty();
+        var empty = await ListOffsetAsync(client, query with { Filters = [new() { Key = prices.Key, Op = PostGridFilterOps.Empty }] });
+        empty.Items.Select(item => item.Id).Should().BeEquivalentTo([id, blankId]);
+
+        Dictionary<string, JsonNode> Values(params decimal[] values)
+            => new() { [prices.Key] = new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()) };
+
+        Task<List<PostScalarStorage>> ReadStoredAsync()
+            => PostScalarStorage.QueryList(db, typeId, [prices.Id], [id])
+                .OrderBy(value => value.Index).ThenBy(value => value.ValueId).ToListAsync(cancellationToken);
     }
 
     [IntegrationFact]

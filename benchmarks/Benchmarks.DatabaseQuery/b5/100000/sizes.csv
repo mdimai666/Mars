@@ -1,0 +1,6 @@
+relation,table_bytes,index_bytes
+public.posts,14180352,17498112
+public.post_meta_values,252551168,154542080
+content.manufacturer,8192,16384
+content.product,14934016,3178496
+content.product_jsonb,58556416,3178496

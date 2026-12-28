@@ -81,10 +81,11 @@ internal static class GridBenchmark
         }
 
         await StorageBenchmark.MeasureWritesAsync(fixture, root);
+        await StorageBenchmark.VerifyMissingExtensionAsync(connection, count);
         foreach (var variant in variants) GridReport.Summarize(Path.Combine(root, variant.ToString()));
     }
 
-    private static string StorageOutput(int count) => SolutionPathHelper.Resolve("benchmarks", "Benchmarks.DatabaseQuery", "b4", count.ToString());
+    private static string StorageOutput(int count) => SolutionPathHelper.Resolve("benchmarks", "Benchmarks.DatabaseQuery", "b5", count.ToString());
 
     private static void InitializeSamples(string output) => File.WriteAllText(Path.Combine(output, "samples.csv"),
         "case,run,commands,sql_ms,action_other_ms,result_ms,http_ms,start_ms,ready_mib,first_mib,working_mib\n");

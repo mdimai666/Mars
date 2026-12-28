@@ -1,0 +1,61 @@
+WITH matching AS NOT MATERIALIZED (
+    SELECT p.id, p.created_at, p.title, p.slug, p.tags, p.user_id
+    FROM posts p
+    WHERE p.post_type_id = @product_type
+), page AS (
+    SELECT * FROM matching ORDER BY title LIMIT @take
+)
+SELECT totals.total, page.id, page.created_at, page.title, page.slug, page.tags,
+       u.id, u.user_name, u.last_name || ' ' || u.first_name , (meta.data ->> 'price')::numeric, meta.data ->> 'sku', manufacturer.title
+FROM (SELECT count(*)::int AS total FROM matching) totals
+LEFT JOIN page ON TRUE
+LEFT JOIN users u ON u.id = page.user_id
+LEFT JOIN content.product_jsonb meta ON meta.post_id = page.id
+LEFT JOIN posts manufacturer ON manufacturer.id = (meta.data ->> 'manufacturer_id')::uuid
+ORDER BY page.title
+Sort  (cost=991.71..991.76 rows=20 width=714) (actual time=4.234..4.237 rows=20 loops=1)
+  Sort Key: p_1.title
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=312
+  ->  Nested Loop Left Join  (cost=821.76..991.28 rows=20 width=714) (actual time=4.160..4.215 rows=20 loops=1)
+        Buffers: shared hit=309
+        ->  Aggregate  (cost=252.72..252.73 rows=1 width=4) (actual time=0.719..0.720 rows=1 loops=1)
+              Buffers: shared hit=11
+              ->  Index Only Scan using ix_posts_post_type_id on posts p  (cost=0.29..227.72 rows=9999 width=0) (actual time=0.016..0.405 rows=10000 loops=1)
+                    Index Cond: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                    Heap Fetches: 58
+                    Buffers: shared hit=11
+        ->  Nested Loop Left Join  (cost=569.04..738.03 rows=20 width=2144) (actual time=3.436..3.482 rows=20 loops=1)
+              Buffers: shared hit=298
+              ->  Nested Loop Left Join  (cost=568.75..730.10 rows=20 width=2129) (actual time=3.422..3.446 rows=20 loops=1)
+                    Buffers: shared hit=238
+                    ->  Nested Loop Left Join  (cost=568.46..576.05 rows=20 width=1631) (actual time=3.409..3.418 rows=20 loops=1)
+                          Buffers: shared hit=178
+                          ->  Limit  (cost=568.32..568.37 rows=20 width=83) (actual time=3.392..3.395 rows=20 loops=1)
+                                Buffers: shared hit=176
+                                ->  Sort  (cost=568.32..593.32 rows=9999 width=83) (actual time=3.391..3.392 rows=20 loops=1)
+                                      Sort Key: p_1.title
+                                      Sort Method: top-N heapsort  Memory: 27kB
+                                      Buffers: shared hit=176
+                                      ->  Seq Scan on posts p_1  (cost=0.00..302.25 rows=9999 width=83) (actual time=0.010..0.891 rows=10000 loops=1)
+                                            Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                                            Rows Removed by Filter: 101
+                                            Buffers: shared hit=176
+                          ->  Memoize  (cost=0.15..2.56 rows=1 width=1564) (actual time=0.001..0.001 rows=1 loops=20)
+                                Cache Key: p_1.user_id
+                                Cache Mode: logical
+                                Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                Buffers: shared hit=2
+                                ->  Index Scan using pk_users on users u  (cost=0.14..2.55 rows=1 width=1564) (actual time=0.011..0.011 rows=1 loops=1)
+                                      Index Cond: (id = p_1.user_id)
+                                      Buffers: shared hit=2
+                    ->  Index Scan using product_jsonb_pkey on product_jsonb meta  (cost=0.29..7.70 rows=1 width=514) (actual time=0.001..0.001 rows=1 loops=20)
+                          Index Cond: (post_id = p_1.id)
+                          Buffers: shared hit=60
+              ->  Index Scan using pk_posts on posts manufacturer  (cost=0.29..0.40 rows=1 width=31) (actual time=0.001..0.001 rows=1 loops=20)
+                    Index Cond: (id = ((meta.data ->> 'manufacturer_id'::text))::uuid)
+                    Buffers: shared hit=60
+Planning:
+  Buffers: shared hit=281
+Planning Time: 0.549 ms
+Execution Time: 4.270 ms

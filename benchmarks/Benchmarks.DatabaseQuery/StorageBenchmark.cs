@@ -81,23 +81,24 @@ internal static class StorageBenchmark
     public static async Task<IActionResult> QueryAsync(NpgsqlDataSource source, Storage storage, GridProbe.Sample sample,
         CancellationToken cancellationToken)
     {
+        await using var connection = await source.OpenConnectionAsync(cancellationToken);
+        return new ObjectResult(await ReadPageAsync(connection, storage, sample, cancellationToken));
+    }
+
+    private static async Task<ListDataResult<PostListItemResponse>> ReadPageAsync(NpgsqlConnection connection,
+        Storage storage, GridProbe.Sample sample, CancellationToken cancellationToken)
+    {
         var range = sample.Scenario.StartsWith("range", StringComparison.Ordinal);
         var columns = sample.Scenario.EndsWith("columns", StringComparison.Ordinal);
-        var extension = storage switch
+        // Only the price predicate needs extension data before counting and paging by title.
+        var (extension, filter) = !range ? ("", "") : storage switch
         {
-            Storage.SqlTables => "JOIN content.product data ON data.post_id = p.id",
-            Storage.SqlJsonb => "JOIN content.product_jsonb data ON data.post_id = p.id",
-            Storage.SqlEav => "",
-            _ => throw new ArgumentOutOfRangeException(nameof(storage)),
-        };
-        var filter = !range ? "" : storage switch
-        {
-            Storage.SqlEav => """
+            Storage.SqlEav => ("", """
                 AND p.id IN (SELECT post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal >= @min GROUP BY post_id)
                 AND p.id IN (SELECT post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal <= @max GROUP BY post_id)
-                """,
-            Storage.SqlTables => "AND data.price BETWEEN @min AND @max",
-            Storage.SqlJsonb => "AND (data.data ->> 'price')::numeric BETWEEN @min AND @max",
+                """),
+            Storage.SqlTables => ("JOIN content.product data ON data.post_id = p.id", "AND data.price BETWEEN @min AND @max"),
+            Storage.SqlJsonb => ("JOIN content.product_jsonb data ON data.post_id = p.id", "AND (data.data ->> 'price')::numeric BETWEEN @min AND @max"),
             _ => throw new ArgumentOutOfRangeException(nameof(storage)),
         };
         var (metaColumns, metaJoins) = !columns ? ("", "") : storage switch
@@ -135,7 +136,6 @@ internal static class StorageBenchmark
             ORDER BY page.title
             """;
 
-        await using var connection = await source.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("product_type", ProductDataset.ProductTypeId);
         command.Parameters.AddWithValue("take", PageSize);
@@ -178,9 +178,45 @@ internal static class StorageBenchmark
                 } : null,
             });
         } while (await reader.ReadAsync(cancellationToken));
-        return new ObjectResult(new ListDataResult<PostListItemResponse>(items, total > items.Count, total));
+        return new ListDataResult<PostListItemResponse>(items, total > items.Count, total);
 
         string? NullableString(int index) => reader.IsDBNull(index) ? null : reader.GetString(index);
+    }
+
+    public static async Task VerifyMissingExtensionAsync(string connectionString, int count)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        var baseline = await ReadAsync(Storage.SqlEav, "base");
+        var filtered = await ReadAsync(Storage.SqlEav, "range");
+        var ids = baseline.Items.Select(item => item.Id).ToArray();
+        var id = filtered.Items.First(item => ids.Contains(item.Id)).Id;
+        await using var delete = new NpgsqlCommand("""
+            DELETE FROM content.product WHERE post_id = @id;
+            DELETE FROM content.product_jsonb WHERE post_id = @id;
+            """, connection, transaction);
+        delete.Parameters.AddWithValue("id", id);
+        if (await delete.ExecuteNonQueryAsync() != 2)
+            throw new InvalidOperationException("Expected both product extensions.");
+
+        foreach (var storage in new[] { Storage.SqlTables, Storage.SqlJsonb })
+        {
+            var page = await ReadAsync(storage, "base");
+            var columns = await ReadAsync(storage, "columns");
+            var range = await ReadAsync(storage, "range-columns");
+            if (page.TotalCount != count || columns.TotalCount != count
+                || !ids.SequenceEqual(page.Items.Select(item => item.Id))
+                || !ids.SequenceEqual(columns.Items.Select(item => item.Id))
+                || columns.Items.Single(item => item.Id == id).MetaColumns is not { Count: 3 } values
+                || values.Values.Any(value => value != null)
+                || range.TotalCount != filtered.TotalCount - 1 || range.Items.Any(item => item.Id == id))
+                throw new InvalidOperationException($"{storage}: unexpected result for a post without an extension.");
+        }
+        await transaction.RollbackAsync();
+
+        Task<ListDataResult<PostListItemResponse>> ReadAsync(Storage storage, string scenario)
+            => ReadPageAsync(connection, storage, new GridProbe.Sample(scenario, false), CancellationToken.None);
     }
 
     public static async Task MeasureWritesAsync(IDatabaseFixture fixture, string output)

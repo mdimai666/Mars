@@ -1,0 +1,147 @@
+SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || ' ' || u.first_name, p1.id IS NULL, s.enabled_features, p1.slug, p1.title, s.id0, p1.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id
+FROM (
+    SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name
+    FROM posts AS p
+    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id
+    WHERE p0.type_name = @query_Type
+    ORDER BY p.title
+    LIMIT @p
+) AS s
+INNER JOIN users AS u ON s.user_id = u.id
+LEFT JOIN post_statuses AS p1 ON s.status_id = p1.id
+LEFT JOIN (
+    SELECT p3.id, p3.created_at, p3.disabled, p3.levels_count, p3.modified_at, p3.parent_id, p3.path, p3.path_ids, p3.post_category_type_id, p3.post_type_id, p3.root_id, p3.slug, p3.slug_path, p3.tags, p3.title, p2.post_id, p2.post_category_id
+    FROM post_post_categories_entity AS p2
+    INNER JOIN post_categories AS p3 ON p2.post_category_id = p3.id
+) AS s0 ON s.id = s0.post_id
+ORDER BY s.title, s.id, s.id0, u.id, p1.id, s0.post_id, s0.post_category_id
+Sort  (cost=2594.52..2594.88 rows=143 width=3787) (actual time=47.239..47.254 rows=21 loops=1)
+  Sort Key: s.title, s.id, s.id0, u.id, p1.id, p2.post_id, p3.id
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=1816
+  ->  Hash Right Join  (cost=2554.91..2589.40 rows=143 width=3787) (actual time=47.209..47.227 rows=21 loops=1)
+        Hash Cond: (p2.post_id = s.id)
+        Buffers: shared hit=1816
+        ->  Hash Join  (cost=10.68..37.92 rows=1360 width=2261) (actual time=0.002..0.004 rows=0 loops=1)
+              Hash Cond: (p2.post_category_id = p3.id)
+              ->  Seq Scan on post_post_categories_entity p2  (cost=0.00..23.60 rows=1360 width=32) (actual time=0.002..0.002 rows=0 loops=1)
+              ->  Hash  (cost=10.30..10.30 rows=30 width=2229) (never executed)
+                    ->  Seq Scan on post_categories p3  (cost=0.00..10.30 rows=30 width=2229) (never executed)
+        ->  Hash  (cost=2543.97..2543.97 rows=21 width=2525) (actual time=47.201..47.214 rows=21 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 12kB
+              Buffers: shared hit=1816
+              ->  Nested Loop  (cost=2527.65..2543.97 rows=21 width=2525) (actual time=47.183..47.204 rows=21 loops=1)
+                    Buffers: shared hit=1816
+                    ->  Hash Right Join  (cost=2527.51..2538.89 rows=21 width=977) (actual time=47.163..47.178 rows=21 loops=1)
+                          Hash Cond: (p1.id = s.status_id)
+                          Buffers: shared hit=1814
+                          ->  Seq Scan on post_statuses p1  (cost=0.00..11.00 rows=100 width=564) (actual time=0.011..0.012 rows=5 loops=1)
+                                Buffers: shared hit=1
+                          ->  Hash  (cost=2527.25..2527.25 rows=21 width=429) (actual time=47.145..47.156 rows=21 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                                Buffers: shared hit=1813
+                                ->  Subquery Scan on s  (cost=2526.98..2527.25 rows=21 width=429) (actual time=47.131..47.147 rows=21 loops=1)
+                                      Buffers: shared hit=1813
+                                      ->  Limit  (cost=2526.98..2527.04 rows=21 width=429) (actual time=47.128..47.141 rows=21 loops=1)
+                                            Buffers: shared hit=1813
+                                            ->  Sort  (cost=2526.98..2529.26 rows=910 width=429) (actual time=47.126..47.137 rows=21 loops=1)
+                                                  Sort Key: p.title
+                                                  Sort Method: top-N heapsort  Memory: 30kB
+                                                  Buffers: shared hit=1813
+                                                  ->  Nested Loop  (cost=0.29..2502.45 rows=910 width=429) (actual time=0.019..19.130 rows=100000 loops=1)
+                                                        Buffers: shared hit=1813
+                                                        ->  Seq Scan on post_types p0  (cost=0.00..11.38 rows=1 width=322) (actual time=0.005..0.011 rows=1 loops=1)
+                                                              Filter: ((type_name)::text = 'product'::text)
+                                                              Rows Removed by Filter: 2
+                                                              Buffers: shared hit=1
+                                                        ->  Index Scan using ix_posts_post_type_id on posts p  (cost=0.29..1990.57 rows=50050 width=123) (actual time=0.012..12.992 rows=100000 loops=1)
+                                                              Index Cond: (post_type_id = p0.id)
+                                                              Buffers: shared hit=1812
+                    ->  Memoize  (cost=0.15..2.45 rows=1 width=1564) (actual time=0.001..0.001 rows=1 loops=21)
+                          Cache Key: s.user_id
+                          Cache Mode: logical
+                          Hits: 20  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                          Buffers: shared hit=2
+                          ->  Index Scan using pk_users on users u  (cost=0.14..2.44 rows=1 width=1564) (actual time=0.011..0.011 rows=1 loops=1)
+                                Index Cond: (id = s.user_id)
+                                Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.346 ms
+Execution Time: 47.314 ms
+
+SELECT count(*)::int
+FROM posts AS p
+INNER JOIN post_types AS p0 ON p.post_type_id = p0.id
+WHERE p0.type_name = @query_Type
+Aggregate  (cost=1570.32..1570.33 rows=1 width=4) (actual time=11.578..11.579 rows=1 loops=1)
+  Buffers: shared hit=88
+  ->  Nested Loop  (cost=0.29..1568.04 rows=910 width=0) (actual time=0.018..8.546 rows=100000 loops=1)
+        Buffers: shared hit=88
+        ->  Seq Scan on post_types p0  (cost=0.00..11.38 rows=1 width=16) (actual time=0.005..0.010 rows=1 loops=1)
+              Filter: ((type_name)::text = 'product'::text)
+              Rows Removed by Filter: 2
+              Buffers: shared hit=1
+        ->  Index Only Scan using ix_posts_post_type_id on posts p  (cost=0.29..1056.17 rows=50050 width=16) (actual time=0.012..3.833 rows=100000 loops=1)
+              Index Cond: (post_type_id = p0.id)
+              Heap Fetches: 0
+              Buffers: shared hit=87
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.125 ms
+Execution Time: 11.605 ms
+
+SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids
+FROM post_meta_values AS p
+WHERE p.post_id = ANY (@postIds) AND p.meta_field_id = ANY (@fieldIds)
+ORDER BY p.index
+Sort  (cost=116.01..116.15 rows=57 width=194) (actual time=0.129..0.132 rows=58 loops=1)
+  Sort Key: index
+  Sort Method: quicksort  Memory: 33kB
+  Buffers: shared hit=458
+  ->  Index Scan using ix_post_meta_values_post_id on post_meta_values p  (cost=0.43..114.35 rows=57 width=194) (actual time=0.015..0.115 rows=58 loops=1)
+        Index Cond: (post_id = ANY ('{a2000002-0000-0000-0000-000000000001,a2000002-0000-0000-0000-000000000002,a2000002-0000-0000-0000-000000000003,a2000002-0000-0000-0000-000000000004,a2000002-0000-0000-0000-000000000005,a2000002-0000-0000-0000-000000000006,a2000002-0000-0000-0000-000000000007,a2000002-0000-0000-0000-000000000008,a2000002-0000-0000-0000-000000000009,a2000002-0000-0000-0000-000000000010,a2000002-0000-0000-0000-000000000011,a2000002-0000-0000-0000-000000000012,a2000002-0000-0000-0000-000000000013,a2000002-0000-0000-0000-000000000014,a2000002-0000-0000-0000-000000000015,a2000002-0000-0000-0000-000000000016,a2000002-0000-0000-0000-000000000017,a2000002-0000-0000-0000-000000000018,a2000002-0000-0000-0000-000000000019,a2000002-0000-0000-0000-000000000020}'::uuid[]))
+        Filter: (meta_field_id = ANY ('{a2000004-0000-0000-0000-000000000001,a2000004-0000-0000-0000-000000000002,a2000004-0000-0000-0000-000000000003}'::uuid[]))
+        Rows Removed by Filter: 340
+        Buffers: shared hit=458
+Planning Time: 0.082 ms
+Execution Time: 0.146 ms
+
+SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1."order", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id
+FROM posts AS p
+INNER JOIN post_types AS p0 ON p.post_type_id = p0.id
+LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id
+INNER JOIN users AS u ON p.user_id = u.id
+WHERE p.id = ANY (@query_Ids) AND p0.type_name = @query_Type
+ORDER BY p.created_at DESC
+Sort  (cost=108.62..108.62 rows=1 width=7391) (actual time=0.093..0.095 rows=20 loops=1)
+  Sort Key: p.created_at DESC
+  Sort Method: quicksort  Memory: 45kB
+  Buffers: shared hit=104
+  ->  Nested Loop  (cost=0.85..108.61 rows=1 width=7391) (actual time=0.028..0.075 rows=20 loops=1)
+        Buffers: shared hit=104
+        ->  Nested Loop Left Join  (cost=0.71..105.62 rows=1 width=1545) (actual time=0.023..0.055 rows=20 loops=1)
+              Buffers: shared hit=64
+              ->  Nested Loop  (cost=0.57..100.64 rows=1 width=827) (actual time=0.022..0.048 rows=20 loops=1)
+                    Buffers: shared hit=64
+                    ->  Index Scan using pk_posts on posts p  (cost=0.42..92.71 rows=20 width=170) (actual time=0.013..0.032 rows=20 loops=1)
+                          Index Cond: (id = ANY ('{a2000001-0000-0000-0000-000000000043,a2000001-0000-0000-0000-000000000056,a2000001-0000-0000-0000-000000000069,a2000001-0000-0000-0000-000000000082,a2000001-0000-0000-0000-000000000095,a2000001-0000-0000-0000-000000000008,a2000001-0000-0000-0000-000000000021,a2000001-0000-0000-0000-000000000034,a2000001-0000-0000-0000-000000000047,a2000001-0000-0000-0000-000000000060,a2000001-0000-0000-0000-000000000073,a2000001-0000-0000-0000-000000000086,a2000001-0000-0000-0000-000000000099,a2000001-0000-0000-0000-000000000012,a2000001-0000-0000-0000-000000000025,a2000001-0000-0000-0000-000000000038,a2000001-0000-0000-0000-000000000051,a2000001-0000-0000-0000-000000000064,a2000001-0000-0000-0000-000000000077,a2000001-0000-0000-0000-000000000090}'::uuid[]))
+                          Buffers: shared hit=62
+                    ->  Memoize  (cost=0.15..2.57 rows=1 width=657) (actual time=0.000..0.000 rows=1 loops=20)
+                          Cache Key: p.post_type_id
+                          Cache Mode: logical
+                          Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                          Buffers: shared hit=2
+                          ->  Index Scan using pk_post_types on post_types p0  (cost=0.14..2.56 rows=1 width=657) (actual time=0.004..0.004 rows=1 loops=1)
+                                Index Cond: (id = p.post_type_id)
+                                Filter: ((type_name)::text = 'manufacturer'::text)
+                                Buffers: shared hit=2
+              ->  Index Scan using pk_post_statuses on post_statuses p1  (cost=0.14..2.56 rows=1 width=718) (actual time=0.000..0.000 rows=0 loops=20)
+                    Index Cond: (id = p.status_id)
+        ->  Index Scan using pk_users on users u  (cost=0.14..2.55 rows=1 width=5846) (actual time=0.001..0.001 rows=1 loops=20)
+              Index Cond: (id = p.user_id)
+              Buffers: shared hit=40
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.240 ms
+Execution Time: 0.125 ms

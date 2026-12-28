@@ -1,0 +1,143 @@
+WITH matching AS NOT MATERIALIZED (
+    SELECT p.id, p.created_at, p.title, p.slug, p.tags, p.user_id
+    FROM posts p
+    WHERE p.post_type_id = @product_type AND p.id IN (SELECT post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal >= @min GROUP BY post_id)
+AND p.id IN (SELECT post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal <= @max GROUP BY post_id)
+), page AS (
+    SELECT * FROM matching ORDER BY title LIMIT @take
+)
+SELECT totals.total, page.id, page.created_at, page.title, page.slug, page.tags,
+       u.id, u.user_name, u.last_name || ' ' || u.first_name
+FROM (SELECT count(*)::int AS total FROM matching) totals
+LEFT JOIN page ON TRUE
+LEFT JOIN users u ON u.id = page.user_id
+
+ORDER BY page.title
+Sort  (cost=140448.57..140448.62 rows=20 width=635) (actual time=204.988..205.001 rows=20 loops=1)
+  Sort Key: p_1.title
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=9376, temp read=1251 written=1253
+  ->  Nested Loop Left Join  (cost=140442.46..140448.14 rows=20 width=635) (actual time=204.957..204.980 rows=20 loops=1)
+        Buffers: shared hit=9376, temp read=1251 written=1253
+        ->  Aggregate  (cost=70220.42..70220.44 rows=1 width=4) (actual time=105.417..105.424 rows=1 loops=1)
+              Buffers: shared hit=4687, temp read=533 written=534
+              ->  Hash Join  (cost=66974.26..70220.27 rows=61 width=0) (actual time=74.556..104.504 rows=27000 loops=1)
+                    Hash Cond: (p.id = post_meta_values_1.post_id)
+                    Buffers: shared hit=4687, temp read=533 written=534
+                    ->  Hash Join  (cost=33437.55..36678.35 rows=1989 width=32) (actual time=38.416..58.302 rows=45000 loops=1)
+                          Hash Cond: (p.id = post_meta_values.post_id)
+                          Buffers: shared hit=3207
+                          ->  Seq Scan on posts p  (cost=0.00..2978.26 rows=100008 width=16) (actual time=17.066..24.827 rows=100000 loops=1)
+                                Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                                Rows Removed by Filter: 101
+                                Buffers: shared hit=1727
+                          ->  Hash  (cost=33412.66..33412.66 rows=1991 width=16) (actual time=21.304..21.307 rows=45000 loops=1)
+                                Buckets: 65536 (originally 2048)  Batches: 1 (originally 1)  Memory Usage: 2622kB
+                                Buffers: shared hit=1480
+                                ->  Group  (cost=33382.70..33392.75 rows=1991 width=16) (actual time=13.262..17.663 rows=45000 loops=1)
+                                      Group Key: post_meta_values.post_id
+                                      Buffers: shared hit=1480
+                                      ->  Sort  (cost=33382.70..33387.73 rows=2010 width=16) (actual time=13.231..14.428 rows=45000 loops=1)
+                                            Sort Key: post_meta_values.post_id
+                                            Sort Method: quicksort  Memory: 3475kB
+                                            Buffers: shared hit=1480
+                                            ->  Bitmap Heap Scan on post_meta_values  (cost=1128.10..33272.43 rows=2010 width=16) (actual time=1.110..9.375 rows=45000 loops=1)
+                                                  Recheck Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                  Filter: ("decimal" <= '499'::numeric)
+                                                  Rows Removed by Filter: 45000
+                                                  Heap Blocks: exact=1406
+                                                  Buffers: shared hit=1480
+                                                  ->  Bitmap Index Scan on ix_post_meta_values_meta_field_id_string_short  (cost=0.00..1127.59 rows=88422 width=0) (actual time=0.994..0.994 rows=90000 loops=1)
+                                                        Index Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                        Buffers: shared hit=74
+                    ->  Hash  (cost=33498.52..33498.52 rows=3055 width=16) (actual time=36.023..36.025 rows=72000 loops=1)
+                          Buckets: 131072 (originally 4096)  Batches: 2 (originally 1)  Memory Usage: 3073kB
+                          Buffers: shared hit=1480, temp read=230 written=389
+                          ->  Group  (cost=33452.47..33467.97 rows=3055 width=16) (actual time=18.576..27.502 rows=72000 loops=1)
+                                Group Key: post_meta_values_1.post_id
+                                Buffers: shared hit=1480, temp read=230 written=231
+                                ->  Sort  (cost=33452.47..33460.22 rows=3100 width=16) (actual time=18.542..21.984 rows=72000 loops=1)
+                                      Sort Key: post_meta_values_1.post_id
+                                      Sort Method: external merge  Disk: 1840kB
+                                      Buffers: shared hit=1480, temp read=230 written=231
+                                      ->  Bitmap Heap Scan on post_meta_values post_meta_values_1  (cost=1128.37..33272.70 rows=3100 width=16) (actual time=1.099..10.149 rows=72000 loops=1)
+                                            Recheck Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                            Filter: ("decimal" >= '200'::numeric)
+                                            Rows Removed by Filter: 18000
+                                            Heap Blocks: exact=1406
+                                            Buffers: shared hit=1480
+                                            ->  Bitmap Index Scan on ix_post_meta_values_meta_field_id_string_short  (cost=0.00..1127.59 rows=88422 width=0) (actual time=0.983..0.984 rows=90000 loops=1)
+                                                  Index Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                  Buffers: shared hit=74
+        ->  Nested Loop Left Join  (cost=70222.04..70227.39 rows=20 width=1631) (actual time=99.531..99.545 rows=20 loops=1)
+              Buffers: shared hit=4689, temp read=718 written=719
+              ->  Limit  (cost=70221.89..70221.94 rows=20 width=83) (actual time=99.461..99.468 rows=20 loops=1)
+                    Buffers: shared hit=4687, temp read=718 written=719
+                    ->  Sort  (cost=70221.89..70222.05 rows=61 width=83) (actual time=99.460..99.465 rows=20 loops=1)
+                          Sort Key: p_1.title
+                          Sort Method: top-N heapsort  Memory: 27kB
+                          Buffers: shared hit=4687, temp read=718 written=719
+                          ->  Hash Join  (cost=66974.26..70220.27 rows=61 width=83) (actual time=59.503..92.913 rows=27000 loops=1)
+                                Hash Cond: (p_1.id = post_meta_values_3.post_id)
+                                Buffers: shared hit=4687, temp read=718 written=719
+                                ->  Hash Join  (cost=33437.55..36678.35 rows=1989 width=99) (actual time=21.497..42.181 rows=45000 loops=1)
+                                      Hash Cond: (p_1.id = post_meta_values_2.post_id)
+                                      Buffers: shared hit=3207
+                                      ->  Seq Scan on posts p_1  (cost=0.00..2978.26 rows=100008 width=83) (actual time=0.020..7.832 rows=100000 loops=1)
+                                            Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                                            Rows Removed by Filter: 101
+                                            Buffers: shared hit=1727
+                                      ->  Hash  (cost=33412.66..33412.66 rows=1991 width=16) (actual time=21.425..21.427 rows=45000 loops=1)
+                                            Buckets: 65536 (originally 2048)  Batches: 1 (originally 1)  Memory Usage: 2622kB
+                                            Buffers: shared hit=1480
+                                            ->  Group  (cost=33382.70..33392.75 rows=1991 width=16) (actual time=13.890..18.225 rows=45000 loops=1)
+                                                  Group Key: post_meta_values_2.post_id
+                                                  Buffers: shared hit=1480
+                                                  ->  Sort  (cost=33382.70..33387.73 rows=2010 width=16) (actual time=13.847..15.021 rows=45000 loops=1)
+                                                        Sort Key: post_meta_values_2.post_id
+                                                        Sort Method: quicksort  Memory: 3475kB
+                                                        Buffers: shared hit=1480
+                                                        ->  Bitmap Heap Scan on post_meta_values post_meta_values_2  (cost=1128.10..33272.43 rows=2010 width=16) (actual time=1.106..9.281 rows=45000 loops=1)
+                                                              Recheck Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                              Filter: ("decimal" <= '499'::numeric)
+                                                              Rows Removed by Filter: 45000
+                                                              Heap Blocks: exact=1406
+                                                              Buffers: shared hit=1480
+                                                              ->  Bitmap Index Scan on ix_post_meta_values_meta_field_id_string_short  (cost=0.00..1127.59 rows=88422 width=0) (actual time=0.990..0.991 rows=90000 loops=1)
+                                                                    Index Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                                    Buffers: shared hit=74
+                                ->  Hash  (cost=33498.52..33498.52 rows=3055 width=16) (actual time=37.903..37.904 rows=72000 loops=1)
+                                      Buckets: 131072 (originally 4096)  Batches: 2 (originally 1)  Memory Usage: 3073kB
+                                      Buffers: shared hit=1480, temp read=230 written=389
+                                      ->  Group  (cost=33452.47..33467.97 rows=3055 width=16) (actual time=21.556..30.609 rows=72000 loops=1)
+                                            Group Key: post_meta_values_3.post_id
+                                            Buffers: shared hit=1480, temp read=230 written=231
+                                            ->  Sort  (cost=33452.47..33460.22 rows=3100 width=16) (actual time=21.508..25.236 rows=72000 loops=1)
+                                                  Sort Key: post_meta_values_3.post_id
+                                                  Sort Method: external merge  Disk: 1840kB
+                                                  Buffers: shared hit=1480, temp read=230 written=231
+                                                  ->  Bitmap Heap Scan on post_meta_values post_meta_values_3  (cost=1128.37..33272.70 rows=3100 width=16) (actual time=1.096..9.893 rows=72000 loops=1)
+                                                        Recheck Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                        Filter: ("decimal" >= '200'::numeric)
+                                                        Rows Removed by Filter: 18000
+                                                        Heap Blocks: exact=1406
+                                                        Buffers: shared hit=1480
+                                                        ->  Bitmap Index Scan on ix_post_meta_values_meta_field_id_string_short  (cost=0.00..1127.59 rows=88422 width=0) (actual time=0.983..0.983 rows=90000 loops=1)
+                                                              Index Cond: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                                              Buffers: shared hit=74
+              ->  Memoize  (cost=0.15..2.56 rows=1 width=1564) (actual time=0.003..0.003 rows=1 loops=20)
+                    Cache Key: p_1.user_id
+                    Cache Mode: logical
+                    Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using pk_users on users u  (cost=0.14..2.55 rows=1 width=1564) (actual time=0.020..0.021 rows=1 loops=1)
+                          Index Cond: (id = p_1.user_id)
+                          Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=65
+Planning Time: 0.541 ms
+JIT:
+  Functions: 81
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 1.578 ms, Inlining 0.000 ms, Optimization 0.783 ms, Emission 16.569 ms, Total 18.931 ms
+Execution Time: 217.408 ms

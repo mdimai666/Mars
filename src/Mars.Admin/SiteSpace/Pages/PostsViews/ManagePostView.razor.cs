@@ -117,7 +117,7 @@ public partial class ManagePostView : IDisposable
                                          .ToList();
 
         var sortKey = _gridSettings?.SortKey;
-        var sortColumn = columns.FirstOrDefault(c => c.Key == sortKey && (c.IsSystem || IsSortableDecimal(c.Key)))
+        var sortColumn = columns.FirstOrDefault(c => c.Key == sortKey && (c.IsSystem || IsSortableScalar(c.Key)))
                          ?? columns.FirstOrDefault(c => c.IsSystem && c.Key == SystemFieldsCatalog.CreatedAt);
         if (sortColumn is not null)
         {
@@ -137,7 +137,7 @@ public partial class ManagePostView : IDisposable
     {
         if (column is null) return nameof(PostListItemResponse.CreatedAt);
         if (!column.IsSystem)
-            return IsSortableDecimal(column.Key) ? PostTypeGridConstants.MetaSortPrefix + column.Key : nameof(PostListItemResponse.CreatedAt);
+            return IsSortableScalar(column.Key) ? PostTypeGridConstants.MetaSortPrefix + column.Key : nameof(PostListItemResponse.CreatedAt);
 
         return column.Key switch
         {
@@ -149,9 +149,9 @@ public partial class ManagePostView : IDisposable
         };
     }
 
-    bool IsSortableDecimal(string key)
+    bool IsSortableScalar(string key)
         => _metaFields.Any(field => field.Key == key
-            && field is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false });
+            && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsNullable, field.IsMultiple));
 
     static string ColumnWidth(GridColumn column)
         => column.Key switch

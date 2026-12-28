@@ -75,8 +75,11 @@ internal static class PostGridMetaFilterExpressions
 
     /// <summary>Условие по значению в зависимости от типа поля и оператора</summary>
     internal static Expression<Func<PostMetaValueEntity, bool>> ValueCondition(EMetaFieldType fieldType, PostGridFilter filter)
+        => ValueCondition<PostMetaValueEntity>(fieldType, filter);
+
+    internal static Expression<Func<TValue, bool>> ValueCondition<TValue>(EMetaFieldType fieldType, PostGridFilter filter)
     {
-        var v = Expression.Parameter(typeof(PostMetaValueEntity), "v");
+        var v = Expression.Parameter(typeof(TValue), "v");
         var body = filter.Op switch
         {
             PostGridFilterOps.Contains when !string.IsNullOrWhiteSpace(filter.Value)
@@ -96,7 +99,7 @@ internal static class PostGridMetaFilterExpressions
             _ => Expression.Constant(false),
         };
 
-        return Expression.Lambda<Func<PostMetaValueEntity, bool>>(body, v);
+        return Expression.Lambda<Func<TValue, bool>>(body, v);
     }
 
     static Expression OrElse(Expression left, Expression right) => Expression.OrElse(left, right);

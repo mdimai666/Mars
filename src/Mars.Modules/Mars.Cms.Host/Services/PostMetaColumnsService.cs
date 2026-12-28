@@ -3,6 +3,7 @@ using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
+using Mars.Cms.Contracts.PostTypes;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Repositories.Helpers;
@@ -46,16 +47,16 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
                              .ToList();
         if (fields.Count == 0) return empty;
 
-        var decimalFields = _marsDbContext.Database.IsNpgsql()
-            ? fields.Where(f => f is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false })
+        var scalarFields = _marsDbContext.Database.IsNpgsql()
+            ? fields.Where(f => PostTypeGridConstants.UsesScalarStorage(f.Type, f.IsNullable, f.IsMultiple))
                 .Select(f => f.Id).ToHashSet()
             : [];
-        var decimalValues = decimalFields.Count == 0
-            ? new Dictionary<(Guid, Guid), decimal?>()
-            : await PostDecimalStorage.Query(_marsDbContext, postType.Id, decimalFields.ToArray(), postIds.ToArray())
-                .ToDictionaryAsync(v => (v.PostId, v.FieldId), v => v.Value, cancellationToken);
+        var scalarValues = scalarFields.Count == 0
+            ? new Dictionary<(Guid, Guid), PostScalarStorage>()
+            : await PostScalarStorage.Query(_marsDbContext, postType.Id, scalarFields.ToArray(), postIds.ToArray())
+                .ToDictionaryAsync(v => (v.PostId, v.FieldId), cancellationToken);
 
-        var fieldIds = fields.Select(f => f.Id).Where(id => !decimalFields.Contains(id)).ToList();
+        var fieldIds = fields.Select(f => f.Id).Where(id => !scalarFields.Contains(id)).ToList();
         var values = fieldIds.Count == 0 ? [] : await _marsDbContext.PostMetaValues
                                          .Where(v => postIds.Contains(v.PostId) && fieldIds.Contains(v.MetaFieldId))
                                          .OrderBy(v => v.Index)
@@ -71,9 +72,9 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             var row = new Dictionary<string, string?>();
             foreach (var field in fields)
             {
-                if (decimalFields.Contains(field.Id))
+                if (scalarFields.Contains(field.Id))
                 {
-                    row[field.Key] = decimalValues.GetValueOrDefault((postId, field.Id))?.ToString(CultureInfo.InvariantCulture);
+                    row[field.Key] = FormatScalar(scalarValues.GetValueOrDefault((postId, field.Id)));
                     continue;
                 }
                 var fieldValues = byPostAndField[(postId, field.Id)].ToList();
@@ -84,6 +85,12 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
 
         return result;
     }
+
+    static string? FormatScalar(PostScalarStorage? value)
+        => value?.StringShort ?? value?.StringText ?? value?.Bool?.ToString().ToLowerInvariant()
+            ?? value?.Int?.ToString(CultureInfo.InvariantCulture) ?? value?.Long?.ToString(CultureInfo.InvariantCulture)
+            ?? value?.Float?.ToString(CultureInfo.InvariantCulture) ?? value?.Decimal?.ToString(CultureInfo.InvariantCulture)
+            ?? value?.DateTime?.ToString("g", CultureInfo.InvariantCulture);
 
     /// <summary>Батчем подгружает заголовки целей связей по всем полям-отношениям</summary>
     async Task<Dictionary<Guid, string>> LoadRelationTitlesAsync(List<MetaFieldDto> fields,

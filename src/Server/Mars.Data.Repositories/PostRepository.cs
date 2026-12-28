@@ -1,4 +1,3 @@
-using System.Globalization;
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Repositories;
@@ -67,18 +66,18 @@ internal class PostRepository : IPostRepository
     {
         var post = await query.FirstOrDefaultAsync(cancellationToken);
         if (post is not null)
-            await ReadDecimalValuesAsync([post], cancellationToken);
+            await ReadScalarValuesAsync([post], cancellationToken);
         return post;
     }
 
-    private async Task ReadDecimalValuesAsync(IEnumerable<PostEntity> posts, CancellationToken cancellationToken)
+    private async Task ReadScalarValuesAsync(IEnumerable<PostEntity> posts, CancellationToken cancellationToken)
     {
         if (!_marsDbContext.Database.IsNpgsql()) return;
 
         foreach (var group in posts.GroupBy(post => post.PostTypeId))
         {
             var metaValues = group.SelectMany(post => post.MetaValues!)
-                .Where(value => value.MetaField.PostTypeId == group.Key && PostDecimalStorage.IsMapped(value.MetaField))
+                .Where(value => value.MetaField.PostTypeId == group.Key && PostScalarStorage.IsMapped(value.MetaField))
                 .GroupBy(value => (value.PostId, value.MetaFieldId))
                 .Select(values => values.OrderBy(value => value.Index).ThenBy(value => value.Id).First())
                 .ToArray();
@@ -86,10 +85,10 @@ internal class PostRepository : IPostRepository
 
             var postIds = metaValues.Select(value => value.PostId).Distinct().ToArray();
             var fieldIds = metaValues.Select(value => value.MetaFieldId).Distinct().ToArray();
-            var stored = await PostDecimalStorage.Query(_marsDbContext, group.Key, fieldIds, postIds)
-                .ToDictionaryAsync(value => (value.PostId, value.FieldId), value => value.Value, cancellationToken);
+            var stored = await PostScalarStorage.Query(_marsDbContext, group.Key, fieldIds, postIds)
+                .ToDictionaryAsync(value => (value.PostId, value.FieldId), cancellationToken);
             foreach (var value in metaValues)
-                value.Decimal = stored.GetValueOrDefault((value.PostId, value.MetaFieldId));
+                PostScalarStorage.Apply(value, stored.GetValueOrDefault((value.PostId, value.MetaFieldId)));
         }
     }
 
@@ -263,7 +262,7 @@ internal class PostRepository : IPostRepository
                                         .Include(s => s.Categories);
 
         var posts = await list.ToListAsync(cancellationToken);
-        await ReadDecimalValuesAsync(posts, cancellationToken);
+        await ReadScalarValuesAsync(posts, cancellationToken);
         return posts.ToDetailList();
     }
 
@@ -343,19 +342,16 @@ internal class PostRepository : IPostRepository
 
                     if (!metaFields.TryGetValue(filter.Key, out var field)) break;
 
-                    if (_marsDbContext.Database.IsNpgsql() && PostDecimalStorage.IsMapped(field)
-                        && filter.Op is PostGridFilterOps.Gte or PostGridFilterOps.Lte)
+                    if (_marsDbContext.Database.IsNpgsql() && PostScalarStorage.IsMapped(field))
                     {
-                        if (!decimal.TryParse(filter.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var bound))
+                        var values = PostScalarStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
+                        var ids = values.Select(value => value.PostId);
+                        q = filter.Op switch
                         {
-                            q = q.Where(_ => false);
-                            break;
-                        }
-                        var prices = PostDecimalStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
-                        var matches = filter.Op == PostGridFilterOps.Gte
-                            ? prices.Where(value => value.Value >= bound)
-                            : prices.Where(value => value.Value <= bound);
-                        q = q.Where(post => matches.Select(value => value.PostId).Contains(post.Id));
+                            PostGridFilterOps.Empty => q.Where(post => !ids.Contains(post.Id)),
+                            PostGridFilterOps.NotEmpty => q.Where(post => ids.Contains(post.Id)),
+                            _ => ApplyScalarValueFilter(q, values, field.Type, filter),
+                        };
                         break;
                     }
 
@@ -391,18 +387,21 @@ internal class PostRepository : IPostRepository
             var field = query.Type is null || !_marsDbContext.Database.IsNpgsql() ? null
                 : await _marsDbContext.MetaFields.AsNoTracking().FirstOrDefaultAsync(f =>
                     f.PostType!.TypeName == query.Type && f.Key == key, cancellationToken);
-            if (field is null || !PostDecimalStorage.IsMapped(field))
+            if (field is null || !PostScalarStorage.IsMapped(field))
                 return queryable.OrderByDescending(post => post.CreatedAt).ThenBy(post => post.Id);
 
-            var values = PostDecimalStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
-            var priced = from post in queryable
-                         join value in values on post.Id equals value.PostId into postValues
-                         from value in postValues.DefaultIfEmpty()
-                         select new { Post = post, Price = value.Value };
-            var nullsLast = priced.OrderBy(row => row.Price == null);
-            return (desc ? nullsLast.ThenByDescending(row => row.Price) : nullsLast.ThenBy(row => row.Price))
-                .ThenBy(row => row.Post.Id)
-                .Select(row => row.Post);
+            var values = PostScalarStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
+            return field.Type switch
+            {
+                EMetaFieldType.Bool => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<bool?> { PostId = v.PostId, Value = v.Bool }), desc),
+                EMetaFieldType.Int => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<int?> { PostId = v.PostId, Value = v.Int }), desc),
+                EMetaFieldType.Long => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<long?> { PostId = v.PostId, Value = v.Long }), desc),
+                EMetaFieldType.Float => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<double?> { PostId = v.PostId, Value = v.Float }), desc),
+                EMetaFieldType.Decimal => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<decimal?> { PostId = v.PostId, Value = v.Decimal }), desc),
+                EMetaFieldType.DateTime => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<DateTime?> { PostId = v.PostId, Value = v.DateTime }), desc),
+                EMetaFieldType.String => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<string?> { PostId = v.PostId, Value = v.StringShort }), desc),
+                _ => OrderByScalar(queryable, values.Select(v => new ScalarSortValue<string?> { PostId = v.PostId, Value = v.StringText }), desc),
+            };
         }
 
         if (sortColumnName.Equals(nameof(PostListItemResponse.Categories), StringComparison.OrdinalIgnoreCase))
@@ -428,6 +427,33 @@ internal class PostRepository : IPostRepository
             queryable = queryable.OrderBySortStringParam(query.Sort);
         }
         return queryable;
+    }
+
+    private static IQueryable<PostEntity> ApplyScalarValueFilter(
+        IQueryable<PostEntity> posts, IQueryable<PostScalarStorage> values, EMetaFieldType fieldType, PostGridFilter filter)
+    {
+        var ids = values.Where(PostGridMetaFilterExpressions.ValueCondition<PostScalarStorage>(fieldType, filter))
+            .Select(value => value.PostId);
+        return posts.Where(post => ids.Contains(post.Id));
+    }
+
+    private sealed class ScalarSortValue<T>
+    {
+        public Guid PostId { get; init; }
+        public required T Value { get; init; }
+    }
+
+    private static IQueryable<PostEntity> OrderByScalar<T>(
+        IQueryable<PostEntity> posts, IQueryable<ScalarSortValue<T>> values, bool descending)
+    {
+        var joined = from post in posts
+                     join value in values on post.Id equals value.PostId into postValues
+                     from value in postValues.DefaultIfEmpty()
+                     select new { Post = post, value.Value };
+        var nullsLast = joined.OrderBy(row => row.Value == null);
+        return (descending ? nullsLast.ThenByDescending(row => row.Value) : nullsLast.ThenBy(row => row.Value))
+            .ThenBy(row => row.Post.Id)
+            .Select(row => row.Post);
     }
 
     public async Task<ListDataResult<PostSummary>> List(ListPostQuery query, CancellationToken cancellationToken)
@@ -471,7 +497,7 @@ internal class PostRepository : IPostRepository
 
         var list = await queryable.ToListDataResult(query with { Sort = null }, cancellationToken);
 
-        await ReadDecimalValuesAsync(list.Items, cancellationToken);
+        await ReadScalarValuesAsync(list.Items, cancellationToken);
         return list.ToMap(PostMapping.ToDetailList);
     }
 
@@ -487,7 +513,7 @@ internal class PostRepository : IPostRepository
 
         var list = await queryable.ToPagingResult(query with { Sort = null }, cancellationToken);
 
-        await ReadDecimalValuesAsync(list.Items, cancellationToken);
+        await ReadScalarValuesAsync(list.Items, cancellationToken);
         return list.ToMap(PostMapping.ToDetailList);
     }
 

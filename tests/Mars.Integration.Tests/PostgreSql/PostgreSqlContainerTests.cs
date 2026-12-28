@@ -3,6 +3,7 @@ using Mars.Data.Constants;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.PostgreSQL;
+using Mars.Data.Repositories.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -331,6 +332,86 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             SELECT decimal_value AS "Value"
             FROM cms.read_post_decimal_values({productType.Id}, {new[] { price.Id }}, {new[] { post.Id }})
             """).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    [Fact]
+    public async Task Migrate_ExistingScalarValues_CopiesNativeTypesAndRetainsEavOnDowngrade()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228094000_SyncCmsPostDecimalValues";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "product", Title = "Product",
+            User = new UserEntity
+            {
+                Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+                UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+            },
+        };
+        var expected = new Dictionary<EMetaFieldType, object>
+        {
+            [EMetaFieldType.Bool] = false,
+            [EMetaFieldType.Int] = -12,
+            [EMetaFieldType.Long] = 9_007_199_254_740_993L,
+            [EMetaFieldType.Float] = 12.125d,
+            [EMetaFieldType.Decimal] = 17.125m,
+            [EMetaFieldType.DateTime] = new DateTime(2026, 12, 28, 10, 15, 30, DateTimeKind.Unspecified),
+            [EMetaFieldType.String] = "Сливовый",
+            [EMetaFieldType.Text] = "Первый абзац\nВторой абзац",
+        };
+        var fields = expected.Keys.ToDictionary(fieldType => fieldType, fieldType => new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = fieldType.ToString(), Title = fieldType.ToString(),
+            Type = fieldType, IsNullable = true,
+        });
+        foreach (var (fieldType, field) in fields)
+        {
+            var value = new PostMetaValueEntity { Id = Guid.NewGuid(), Post = post, MetaField = field, Type = fieldType };
+            value.Set(field, expected[fieldType]);
+            db.PostMetaValues.Add(value);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertTypedValuesAsync();
+        var intField = fields[EMetaFieldType.Int].Id;
+        await db.PostMetaValues.Where(value => value.MetaFieldId == intField)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.Int, 15), cancellationToken);
+        expected[EMetaFieldType.Int] = 15;
+        await AssertTypedValuesAsync();
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var retained = await db.PostMetaValues.Where(value => value.PostId == post.Id).Include(value => value.MetaField)
+            .AsNoTracking().ToDictionaryAsync(value => value.Type, value => value.Get(), cancellationToken);
+        retained.Should().BeEquivalentTo(expected);
+        var decimalStillTyped = await db.Database.SqlQuery<decimal>($"""
+            SELECT decimal_value AS "Value"
+            FROM cms.read_post_decimal_values({type.Id}, {new[] { fields[EMetaFieldType.Decimal].Id }}, {new[] { post.Id }})
+            """).SingleAsync(cancellationToken);
+        decimalStillTyped.Should().Be(17.125m);
+        var intColumn = $"SELECT field_{intField:N} AS \"Value\" FROM cms.post_type_{type.Id:N} WHERE post_id = {{0}}";
+        (await db.Database.SqlQueryRaw<int?>(intColumn, post.Id).SingleAsync(cancellationToken)).Should().BeNull();
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertTypedValuesAsync();
+
+        async Task AssertTypedValuesAsync()
+        {
+            var values = await PostScalarStorage.Query(db, type.Id, fields.Values.Select(field => field.Id).ToArray(), [post.Id])
+                .ToDictionaryAsync(value => value.FieldId, cancellationToken);
+            values.Should().HaveCount(fields.Count);
+            foreach (var (fieldType, field) in fields)
+            {
+                var value = new PostMetaValueEntity { MetaField = field };
+                PostScalarStorage.Apply(value, values[field.Id]);
+                value.Get().Should().Be(expected[fieldType]);
+            }
+        }
     }
 
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()

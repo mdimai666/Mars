@@ -399,6 +399,60 @@ public partial class ListPostGridFilterTests : ApplicationTests
     }
 
     [IntegrationFact]
+    public async Task ListPost_OptionalIntegerAndShortString_UsesTypedFiltersAndNumericSort()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var marker = $"Stock-{_run}";
+        var (codeKey, _) = await AddFieldsAsync();
+        await using var db = DbContext;
+        var codeField = await db.MetaFields.AsNoTracking().SingleAsync(field => field.Key == codeKey, cancellationToken);
+        var stockField = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), Key = $"stock_{_run}", Title = "Stock",
+            Type = EMetaFieldType.Int, IsNullable = true, PostTypeId = codeField.PostTypeId,
+        };
+        db.MetaFields.Add(stockField);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var first = await CreatePostAsync(client, $"{marker} A", "draft", Values("FRESH", 2));
+        var second = await CreatePostAsync(client, $"{marker} B", "draft", Values("fresh", 100));
+        var missing = await CreatePostAsync(client, $"{marker} C", "draft", null);
+        var setTypedStock = $"UPDATE cms.post_type_{stockField.PostTypeId:N} SET field_{stockField.Id:N} = {{0}} WHERE post_id = {{1}}";
+        await db.Database.ExecuteSqlRawAsync(setTypedStock, [10, second], cancellationToken);
+
+        var result = await client.Request("/api/PostJson", second).GetJsonAsync<PostJsonResponse>();
+        ((JsonElement)result.Meta[stockField.Key]!).GetInt32().Should().Be(10);
+
+        var query = new ListPostQueryRequest
+        {
+            Search = marker, Take = 1, Sort = PostTypeGridConstants.MetaSortPrefix + stockField.Key,
+            MetaFields = [codeKey, stockField.Key],
+            Filters =
+            [
+                new() { Key = codeKey, Op = PostGridFilterOps.Contains, Value = "fresh" },
+                new() { Key = stockField.Key, Op = PostGridFilterOps.Lte, Value = "10" },
+            ],
+        };
+        var head = await ListOffsetAsync(client, query);
+        head.TotalCount.Should().Be(2);
+        head.Items.Select(item => item.Id).Should().Equal(first);
+        var tail = await ListOffsetAsync(client, query with { Skip = 1 });
+        tail.Items.Select(item => item.Id).Should().Equal(second);
+        tail.Items.Single().MetaColumns![stockField.Key].Should().Be("10");
+        tail.Items.Single().MetaColumns![codeKey].Should().Be("fresh");
+        var blank = await ListOffsetAsync(client, query with { Filters = [new() { Key = stockField.Key, Op = PostGridFilterOps.Empty }] });
+        blank.Items.Select(item => item.Id).Should().Equal(missing);
+
+        Dictionary<string, JsonNode> Values(string code, int stock) => new()
+        {
+            [codeKey] = JsonValue.Create(code)!,
+            [stockField.Key] = JsonValue.Create(stock)!,
+        };
+    }
+
+    [IntegrationFact]
     public async Task ListPost_MultiplePrices_AllowsDifferentValuesToMatchEachBound()
     {
         var client = AppFixture.GetClient();

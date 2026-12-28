@@ -1,6 +1,5 @@
 using FluentValidation;
 using Mars.Cms.Abstractions.Services;
-using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Core.Constants;
@@ -38,7 +37,7 @@ public class ListPostQueryValidator : AbstractValidator<ListPostQuery>
 
                 var key = column[PostTypeGridConstants.MetaSortPrefix.Length..];
                 return metaModelTypesLocator.GetPostTypeByName(query.Type)?.MetaFields.Any(field =>
-                    field.Key == key && field is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false }) == true;
+                    field.Key == key && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsNullable, field.IsMultiple)) == true;
             })
             .When(x => x.Sort.IsNotNullOrEmpty())
             .WithMessage(x => $"Sorting by field '{x.Sort}' not support");

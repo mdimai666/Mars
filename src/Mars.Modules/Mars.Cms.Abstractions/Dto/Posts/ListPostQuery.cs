@@ -6,6 +6,7 @@ namespace Mars.Cms.Abstractions.Dto.Posts;
 public record ListPostQuery : BasicListQuery
 {
     public required string? Type { get; init; }
+    public IReadOnlyCollection<string>? MetaFields { get; init; }
     public bool IncludeCategory { get; init; }
     public Guid? CategoryId { get; init; }
     /// <summary>

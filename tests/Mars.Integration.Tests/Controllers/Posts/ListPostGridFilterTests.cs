@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostJsons;
@@ -39,6 +40,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
             Title = "Code",
             Key = $"code_{_run}",
             Type = EMetaFieldType.String,
+            Default = new() { StringShort = "default code" },
             IsNullable = true,
             CreatedAt = DateTimeOffset.Now,
         };
@@ -253,18 +255,17 @@ public partial class ListPostGridFilterTests : ApplicationTests
         page2.HasMoreData.Should().BeFalse();
         page2.TotalCount.Should().Be(3);
 
-        // За пределами выборки маршруты возвращают разные значения из Empty().
         var empty = await Offset(4);
         var page3 = await ListAsync(client, query with { Page = 3 });
         empty.Items.Should().BeEmpty();
         empty.HasMoreData.Should().BeFalse();
-        empty.TotalCount.Should().Be(0);
+        empty.TotalCount.Should().Be(3);
         page3.Items.Should().BeEmpty();
         page3.HasMoreData.Should().BeFalse();
-        page3.TotalCount.Should().BeNull();
-        page3.TotalPages.Should().BeNull();
-        page3.Page.Should().Be(1);
-        page3.PageSize.Should().Be(BasicListQuery.DefaultPageSize);
+        page3.TotalCount.Should().Be(3);
+        page3.TotalPages.Should().Be(2);
+        page3.Page.Should().Be(3);
+        page3.PageSize.Should().Be(2);
     }
 
     [IntegrationFact]
@@ -429,6 +430,9 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var result = await client.Request("/api/PostJson", second).GetJsonAsync<PostJsonResponse>();
         ((JsonElement)result.Meta[stockField.Key]!).GetInt32().Should().Be(10);
+        var repository = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
+        var detail = await repository.GetDetail(second, cancellationToken);
+        detail!.MetaValues[codeKey].MetaField.Default!.StringShort.Should().Be("default code");
 
         var query = new ListPostQueryRequest
         {

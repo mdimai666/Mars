@@ -94,7 +94,8 @@ internal class PostRelationModelProviderHandler(IPostRepository postRepository,
             if (string.IsNullOrEmpty(imageKey)) continue;
 
             var ids = group.Select(s => s.Id).ToArray();
-            var values = await postMetaColumnsService.GetDisplayValuesAsync(group.Key, [imageKey], ids, cancellationToken);
+            var rows = await postRepository.ListAll(new() { Type = group.Key, Ids = ids, MetaFields = [imageKey] }, cancellationToken);
+            var values = await postMetaColumnsService.FormatAsync(rows, cancellationToken);
             foreach (var (postId, row) in values)
             {
                 var url = row.GetValueOrDefault(imageKey);

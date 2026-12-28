@@ -204,8 +204,7 @@ internal class PostService : IPostService
     #region EDIT_MODEL
     public async Task<PostEditViewModel> GetEditModel(Guid id, CancellationToken cancellationToken)
     {
-        var post = await _postRepository.GetPostEditDetail(id, cancellationToken) ?? throw new NotFoundException();
-        var postType = await _postTypeRepository.GetDetailByName(post.Type, cancellationToken) ?? throw new NotFoundException();
+        var (post, postType) = await _postRepository.GetPostEditForm(id, cancellationToken) ?? throw new NotFoundException();
 
         return BuildEditModel(post, postType);
     }

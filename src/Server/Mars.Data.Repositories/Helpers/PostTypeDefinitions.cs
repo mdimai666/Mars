@@ -22,7 +22,7 @@ internal static class PostTypeDefinitions
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
-    private static readonly JsonSerializerOptions _ownedJson = new()
+    internal static JsonSerializerOptions OwnedJson { get; } = new()
     {
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
@@ -62,8 +62,8 @@ internal static class PostTypeDefinitions
                 field.Disabled,
                 field.IsNullable,
                 field.IsMultiple,
-                Variants = JsonSerializer.SerializeToNode(field.Variants, _ownedJson),
-                Default = JsonSerializer.SerializeToNode(field.Default, _ownedJson),
+                Variants = JsonSerializer.SerializeToNode(field.Variants, OwnedJson),
+                Default = JsonSerializer.SerializeToNode(field.Default, OwnedJson),
                 field.Options,
             }, _sqlJson));
         }
@@ -151,7 +151,7 @@ internal static class PostTypeDefinitions
             throw new NotSupportedException("Editing the CMS post type catalog requires PostgreSQL.");
     }
 
-    private static PostTypeDetail ReadDetail(string json)
+    internal static PostTypeDetail ReadDetail(string json)
     {
         var definition = JsonNode.Parse(json)!;
         var type = definition["type"].Deserialize<PostTypeEntity>(_sqlJson)!;
@@ -161,7 +161,7 @@ internal static class PostTypeDefinitions
         {
             var entity = field.Deserialize<MetaFieldEntity>(_sqlJson)!;
             entity.Variants = field!["variants"]?.Deserialize<List<MetaFieldVariant>>() ?? [];
-            entity.Default = field["default"]?.Deserialize<MetaFieldDefaultValue>(_ownedJson);
+            entity.Default = field["default"]?.Deserialize<MetaFieldDefaultValue>(OwnedJson);
             return entity;
         }).ToList();
         return type.ToDetail();

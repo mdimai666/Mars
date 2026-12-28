@@ -5,6 +5,8 @@ namespace Mars.Cms.Abstractions.Dto.Posts;
 
 public record PostSummary : IBasicEntity
 {
+    public IReadOnlyList<PostGridCell>? GridCells { get; init; }
+
     public long Version { get; init; }
 
     public required Guid Id { get; init; }

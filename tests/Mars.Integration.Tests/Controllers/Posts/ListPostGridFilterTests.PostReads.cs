@@ -1,17 +1,16 @@
 using System.Globalization;
+using System.Text.Json;
 using FluentAssertions;
+using Flurl.Http;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.Posts;
 using Mars.Contracts.Common;
 using Mars.Data.Entities;
 using Mars.Integration.Tests.Attributes;
-using Mars.Integration.Tests.PostgreSql;
 using Mars.Integration.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using NpgsqlTypes;
-using Testcontainers.PostgreSql;
 
 namespace Mars.Integration.Tests.Controllers.Posts;
 
@@ -40,46 +39,15 @@ public partial class ListPostGridFilterTests
 
         var (priceKey, manufacturerKey) = await SeedProductsAsync(products, manufacturers, cancellationToken);
 
-        await using var prototype = new PostgreSqlBuilder("postgres:15-alpine").Build();
-        await prototype.StartAsync(cancellationToken);
-        await using var connection = new NpgsqlConnection(prototype.GetConnectionString());
+        await using var db = DbContext;
+        await using var connection = new NpgsqlConnection(db.Database.GetConnectionString());
         await connection.OpenAsync(cancellationToken);
-        await ProductPrototype.CreateContentSchemaAsync(connection, cancellationToken);
-        await ProductPrototype.AddPriceColumnAsync(connection, cancellationToken);
-        await SeedProductPrototypeAsync(connection, products, manufacturers, cancellationToken);
-
         const int take = 3;
-        var first = await ProductPrototype.ReadPageAsync(connection, manufacturer.Id, 200m, 499m, 0, take, cancellationToken);
-        var second = await ProductPrototype.ReadPageAsync(connection, manufacturer.Id, 200m, 499m, take, take, cancellationToken);
-        var empty = await ProductPrototype.ReadPageAsync(connection, manufacturer.Id, 200m, 499m, 2 * take, take, cancellationToken);
-        first.Items.Select(row => row.Id).Should().Equal(minPrice.Id, middlePrice.Id, lowerTie.Id);
-        second.Items.Select(row => row.Id).Should().Equal(higherTie.Id, maxPrice.Id);
-        first.Items.Concat(second.Items).Select(row => row.Id).Should().OnlyHaveUniqueItems();
-        first.TotalCount.Should().Be(5);
-        second.TotalCount.Should().Be(5);
-        empty.Items.Should().BeEmpty();
-        empty.TotalCount.Should().Be(5);
-
-        var allFromManufacturer = await ProductPrototype.ReadPageAsync(connection, manufacturer.Id, null, null, 0, 20, cancellationToken);
-        allFromManufacturer.Items.Select(row => row.Id).Should().Equal(zeroPrice.Id, minPrice.Id, middlePrice.Id,
-            lowerTie.Id, higherTie.Id, maxPrice.Id, aboveRange.Id, missingPrice.Id);
-        allFromManufacturer.Items[0].Price.Should().Be(0m);
-        allFromManufacturer.Items[^1].Price.Should().BeNull();
-        allFromManufacturer.TotalCount.Should().Be(8);
-
-        var rangeAcrossManufacturers = await ProductPrototype.ReadPageAsync(connection, null, 200m, 499m, 0, 20, cancellationToken);
-        rangeAcrossManufacturers.Items.Select(row => row.Id).Should().Equal(minPrice.Id, middlePrice.Id,
-            lowerTie.Id, higherTie.Id, otherMaker.Id, missingMaker.Id, maxPrice.Id);
-        rangeAcrossManufacturers.Items.Single(row => row.Id == otherMaker.Id).Manufacturer.Should().Be(otherManufacturer.Title);
-        rangeAcrossManufacturers.Items.Single(row => row.Id == missingMaker.Id).Manufacturer.Should().BeNull();
-        rangeAcrossManufacturers.TotalCount.Should().Be(7);
-
         using var client = AppFixture.GetClient();
-        // A1 sorts by title. These titles follow the price/ID order of the matching products.
         var query = new TablePostQueryRequest
         {
             Search = marker,
-            Sort = nameof(PostListItemResponse.Title),
+            Sort = $"meta.{priceKey}",
             PageSize = take,
             MetaFields = [priceKey, manufacturerKey],
             Filters =
@@ -90,20 +58,30 @@ public partial class ListPostGridFilterTests
             ],
         };
 
-        await AssertGridPageAsync(1, first);
-        await AssertGridPageAsync(2, second);
+        await AssertGridPageAsync(1, [minPrice, middlePrice, lowerTie]);
+        await AssertGridPageAsync(2, [higherTie, maxPrice]);
+        await AssertGridPageAsync(3, []);
 
-        var emptyOffset = await ListOffsetAsync(client, OffsetQuery(2 * take));
-        emptyOffset.Items.Should().BeEmpty();
-        emptyOffset.HasMoreData.Should().BeFalse();
-        emptyOffset.TotalCount.Should().Be(0);
-        var emptyPage = await ListAsync(client, query with { Page = 3 });
-        emptyPage.Items.Should().BeEmpty();
-        emptyPage.HasMoreData.Should().BeFalse();
-        emptyPage.TotalCount.Should().BeNull();
-        emptyPage.TotalPages.Should().BeNull();
-        emptyPage.Page.Should().Be(1);
-        emptyPage.PageSize.Should().Be(BasicListQuery.DefaultPageSize);
+        var allByMaker = query.Filters!.Where(filter => filter.Key == manufacturerKey).ToArray();
+        var asc = await ListOffsetAsync(client, OffsetQuery(0) with { Take = 20, Filters = allByMaker });
+        asc.Items.Select(row => row.Id).Should().Equal(zeroPrice.Id, minPrice.Id, middlePrice.Id,
+            lowerTie.Id, higherTie.Id, maxPrice.Id, aboveRange.Id, missingPrice.Id);
+        asc.TotalCount.Should().Be(8);
+
+        var desc = await ListOffsetAsync(client, OffsetQuery(0) with
+        {
+            Take = 20, Sort = $"-meta.{priceKey}", Filters = allByMaker,
+        });
+        desc.Items.Select(row => row.Id).Should().Equal(aboveRange.Id, maxPrice.Id, lowerTie.Id,
+            higherTie.Id, middlePrice.Id, minPrice.Id, zeroPrice.Id, missingPrice.Id);
+
+        var overallUrl = client.Request("/api/Post/list/page").AppendQueryParam("Search", marker)
+            .AppendQueryParam("PageSize", 20).AppendQueryParam("MetaFields", query.MetaFields);
+        var overall = await overallUrl.GetJsonAsync<PagingResult<PostListItemResponse>>();
+        var overallSql = await ReadSqlAsync(null, null, 0, 20);
+        overall.Items.Select(row => row.Id).Should().Equal(overallSql.GetProperty("items").EnumerateArray()
+            .Select(row => row.GetProperty("id").GetGuid()));
+        overall.TotalCount.Should().Be(products.Length).And.Be(overallSql.GetProperty("total").GetInt32());
 
         ProductSeed Product(int id, string suffix, decimal? price, Guid? manufacturerId) =>
             new(new Guid(id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), $"{marker} {suffix}", price, manufacturerId);
@@ -114,10 +92,14 @@ public partial class ListPostGridFilterTests
             MetaFields = query.MetaFields, Filters = query.Filters,
         };
 
-        async Task AssertGridPageAsync(int pageNumber, (List<ProductPrototype.ProductRow> Items, int TotalCount) result)
+        async Task AssertGridPageAsync(int pageNumber, ProductSeed[] expected)
         {
             var skip = (pageNumber - 1) * take;
-            var hasMore = skip + result.Items.Count < result.TotalCount;
+            var sql = await ReadSqlAsync("post", query.Filters, skip, take);
+            sql.GetProperty("total").GetInt32().Should().Be(5);
+            var sqlRows = sql.GetProperty("items").EnumerateArray().ToArray();
+            sqlRows.Select(row => row.GetProperty("id").GetGuid()).Should().Equal(expected.Select(row => row.Id));
+
             var offsetPage = await ListOffsetAsync(client, OffsetQuery(skip));
             var page = await ListAsync(client, query with { Page = pageNumber });
             foreach (var rows in new[] { offsetPage.Items, page.Items })
@@ -125,19 +107,40 @@ public partial class ListPostGridFilterTests
                 rows.Select(row => new
                 {
                     row.Id, row.Title, Price = row.MetaColumns![priceKey], Manufacturer = row.MetaColumns[manufacturerKey],
-                }).Should().Equal(result.Items.Select(row => new
+                }).Should().Equal(sqlRows.Select(row =>
                 {
-                    row.Id, row.Title, Price = row.Price?.ToString(CultureInfo.InvariantCulture), row.Manufacturer,
+                    var cells = row.GetProperty("grid_columns").EnumerateArray();
+                    var price = cells.Single(cell => cell.GetProperty("field").GetProperty("key").GetString() == priceKey);
+                    var maker = cells.Single(cell => cell.GetProperty("field").GetProperty("key").GetString() == manufacturerKey);
+                    return new
+                    {
+                        Id = row.GetProperty("id").GetGuid(), Title = row.GetProperty("title").GetString()!,
+                        Price = (string?)price.GetProperty("values")[0].GetProperty("decimal").GetDecimal().ToString(CultureInfo.InvariantCulture),
+                        Manufacturer = maker.GetProperty("post_titles").GetString(),
+                    };
                 }));
             }
 
-            offsetPage.TotalCount.Should().Be(result.TotalCount);
+            var hasMore = sql.GetProperty("has_more").GetBoolean();
+            offsetPage.TotalCount.Should().Be(5);
             offsetPage.HasMoreData.Should().Be(hasMore);
-            page.TotalCount.Should().Be(result.TotalCount);
+            page.TotalCount.Should().Be(5);
             page.HasMoreData.Should().Be(hasMore);
             page.Page.Should().Be(pageNumber);
             page.PageSize.Should().Be(take);
             page.TotalPages.Should().Be(2);
+        }
+
+        async Task<JsonElement> ReadSqlAsync(string? type, IReadOnlyCollection<PostGridFilter>? filters, int skip, int size)
+        {
+            await using var command = new NpgsqlCommand("SELECT cms.read_post_grid(@query::jsonb)", connection);
+            command.Parameters.AddWithValue("query", JsonSerializer.Serialize(new
+            {
+                type, search = marker, sort = type is null ? null : query.Sort, skip, take = size,
+                filters, meta_fields = query.MetaFields,
+            }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower }));
+            using var document = JsonDocument.Parse((string)(await command.ExecuteScalarAsync(cancellationToken))!);
+            return document.RootElement.Clone();
         }
     }
 
@@ -174,40 +177,6 @@ public partial class ListPostGridFilterTests
         {
             Id = id, Title = title, Slug = $"b3-{id:N}", PostTypeId = postType.Id, UserId = userId,
         };
-    }
-
-    private static async Task SeedProductPrototypeAsync(NpgsqlConnection connection, ProductSeed[] products,
-        (Guid Id, string Title)[] manufacturers, CancellationToken cancellationToken)
-    {
-        await using var batch = new NpgsqlBatch(connection);
-        foreach (var (id, title) in manufacturers)
-        {
-            InsertPost(id, title, "manufacturer");
-            var insert = new NpgsqlBatchCommand("INSERT INTO content.manufacturer (post_id) VALUES (@id)");
-            insert.Parameters.AddWithValue("id", id);
-            batch.BatchCommands.Add(insert);
-        }
-
-        foreach (var product in products)
-        {
-            InsertPost(product.Id, product.Title, "product");
-            var insert = new NpgsqlBatchCommand("INSERT INTO content.product (post_id, price, manufacturer_id) VALUES (@id, @price, @manufacturer_id)");
-            insert.Parameters.AddWithValue("id", product.Id);
-            insert.Parameters.AddWithValue("price", NpgsqlDbType.Numeric, (object?)product.Price ?? DBNull.Value);
-            insert.Parameters.AddWithValue("manufacturer_id", NpgsqlDbType.Uuid, (object?)product.ManufacturerId ?? DBNull.Value);
-            batch.BatchCommands.Add(insert);
-        }
-
-        await batch.ExecuteNonQueryAsync(cancellationToken);
-
-        void InsertPost(Guid id, string title, string type)
-        {
-            var insert = new NpgsqlBatchCommand("INSERT INTO posts (id, title, post_type) VALUES (@id, @title, @type)");
-            insert.Parameters.AddWithValue("id", id);
-            insert.Parameters.AddWithValue("title", title);
-            insert.Parameters.AddWithValue("type", type);
-            batch.BatchCommands.Add(insert);
-        }
     }
 
     private sealed record ProductSeed(Guid Id, string Title, decimal? Price, Guid? ManufacturerId);

@@ -1,5 +1,6 @@
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.Posts;
+using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Contracts.Common;
 using Mars.Core.Exceptions;
 
@@ -10,6 +11,7 @@ public interface IPostRepository : IDisposable
     Task<PostSummary?> Get(Guid id, CancellationToken cancellationToken);
     Task<PostDetail?> GetDetail(Guid id, CancellationToken cancellationToken);
     Task<PostDetail?> GetDetailBySlug(string slug, string type, CancellationToken cancellationToken);
+    Task<(PostEditDetail Post, PostTypeDetail Type)?> GetPostEditForm(Guid id, CancellationToken cancellationToken);
     Task<PostEditDetail?> GetPostEditDetail(Guid id, CancellationToken cancellationToken);
 
     Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken);

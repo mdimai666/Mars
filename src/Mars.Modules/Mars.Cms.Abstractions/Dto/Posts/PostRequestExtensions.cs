@@ -66,6 +66,7 @@ public static class PostRequestExtensions
             FilterIncludeDescendantsCategories = request.FilterIncludeDescendantsCategories,
             Ids = request.Ids,
             Filters = request.Filters,
+            MetaFields = request.MetaFields,
         };
 
     public static ListPostQuery ToQuery(this TablePostQueryRequest request, string? postTypeName)
@@ -81,6 +82,7 @@ public static class PostRequestExtensions
             CategoryId = request.CategoryId,
             FilterIncludeDescendantsCategories = request.FilterIncludeDescendantsCategories,
             Filters = request.Filters,
+            MetaFields = request.MetaFields,
         };
 
 }

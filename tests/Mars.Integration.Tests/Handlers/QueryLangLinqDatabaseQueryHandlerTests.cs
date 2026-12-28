@@ -356,7 +356,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     {
         var postType = _fixture.Create<CreatePostTypeRequest>().ToQuery() with { TypeName = typeName };
         var metaField = _fixture.Create<MetaFieldDto>() with { Key = "str1", Type = MetaFieldType.String };
-        postType = postType with { MetaFields = [metaField] };
+        postType = postType with { MetaFields = [metaField], EnabledFeatures = [], PostStatusList = [] };
         var pts = AppFixture.ServiceProvider.GetRequiredService<IPostTypeRepository>();
         var ps = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
         var postTypeId = await pts.Create(postType, default);
@@ -365,6 +365,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         {
             Title = $"title - {i}",
             Type = postType.TypeName,
+            Status = "",
             Tags = [$"v{i}"],
             MetaValues = [_fixture.Create<ModifyMetaValueDetailQuery>() with {
                 MetaFieldId = metaField.Id,

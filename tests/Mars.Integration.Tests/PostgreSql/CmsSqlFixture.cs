@@ -63,7 +63,8 @@ public sealed class CmsSqlFixture : IAsyncLifetime
                 hidden, is_multiple, is_nullable, "order", tags, type)
             VALUES (@price_field_id, @type_id, 'price', 'Price', '', false, false, false, true, 0, '{}', 15);
 
-            GRANT USAGE ON SCHEMA cms TO cms_test_app;
+            GRANT USAGE ON SCHEMA cms, core TO cms_test_app;
+            GRANT SELECT (id, user_name, first_name, last_name) ON core.users TO cms_test_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cms TO cms_test_app;
             ALTER DEFAULT PRIVILEGES IN SCHEMA cms GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cms_test_app;
             """, owner);

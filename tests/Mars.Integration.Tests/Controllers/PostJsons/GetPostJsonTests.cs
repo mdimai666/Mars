@@ -1,6 +1,9 @@
+using System.Text.Json.Nodes;
 using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.PostJsons;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Host.Controllers;
@@ -10,6 +13,8 @@ using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Controllers.PostJsons;
 
@@ -42,6 +47,54 @@ public class GetPostJsonTests : ApplicationTests
 
         //Assert
         result.Should().NotBeNull();
+    }
+
+    [IntegrationFact]
+    public async Task GetPostJson_WithReverseRelation_ReturnsCurrentCmsTarget()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var db = AppFixture.MarsDbContext();
+        var userId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken);
+        var parentType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "manufacturer", Title = "Manufacturer" };
+        var childType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var manufacturer = new MetaFieldEntity
+        {
+            PostType = childType, Key = "manufacturer", Title = "Manufacturer",
+            Type = EMetaFieldType.Relation, ModelName = "Post.manufacturer", IsNullable = true,
+        };
+        db.MetaFields.Add(new MetaFieldEntity
+        {
+            PostType = parentType, Key = "products", Title = "Products", Type = EMetaFieldType.Query,
+            Options = new MetaFieldQueryDefinition { Target = "Post.product", BackReferenceKey = manufacturer.Key }.ToOptions(),
+        });
+        var original = Post(parentType, "original");
+        var current = Post(parentType, "current");
+        var child = Post(childType, "child");
+        db.Posts.AddRange(original, current, child);
+        db.PostMetaValues.Add(new PostMetaValueEntity
+        {
+            Post = child, MetaField = manufacturer, Type = EMetaFieldType.Relation, ModelId = original.Id,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cms.post_reference_values SET target_post_id = {current.Id}
+            WHERE post_id = {child.Id} AND field_id = {manufacturer.Id}
+            """, cancellationToken);
+
+        var result = await client.Request(_apiUrl, current.Id).GetJsonAsync<JsonObject>();
+        result["meta"]!["products"]!.AsArray().Should().ContainSingle()
+            .Which!["id"]!.GetValue<Guid>().Should().Be(child.Id);
+
+        var previous = await client.Request(_apiUrl, original.Id).GetJsonAsync<JsonObject>();
+        previous["meta"]!["products"]!.AsArray().Should().BeEmpty();
+
+        PostEntity Post(PostTypeEntity type, string slug) => new()
+        {
+            Id = Guid.NewGuid(), PostType = type, UserId = userId, Slug = slug, Title = slug,
+        };
     }
 
     [IntegrationFact]

@@ -1,7 +1,9 @@
 using Mars.Cms.Abstractions.Dto.PostTypes;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Contexts;
+using Mars.Data.Repositories.Helpers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mars.Cms.Host.Services;
@@ -9,16 +11,16 @@ namespace Mars.Cms.Host.Services;
 internal class MetaQueryFieldResolver : IMetaQueryFieldResolver
 {
     private readonly MarsDbContext _marsDbContext;
-    private readonly IMetaModelTypesLocator _metaModelTypesLocator;
+    private readonly IPostTypeRepository _postTypes;
     private readonly IMetaFieldMaterializerService _metaFieldMaterializer;
 
     public MetaQueryFieldResolver(
         MarsDbContext marsDbContext,
-        IMetaModelTypesLocator metaModelTypesLocator,
+        IPostTypeRepository postTypes,
         IMetaFieldMaterializerService metaFieldMaterializer)
     {
         _marsDbContext = marsDbContext;
-        _metaModelTypesLocator = metaModelTypesLocator;
+        _postTypes = postTypes;
         _metaFieldMaterializer = metaFieldMaterializer;
     }
 
@@ -43,18 +45,22 @@ internal class MetaQueryFieldResolver : IMetaQueryFieldResolver
             var parts = def.Target.Split('.', 2);
             if (parts[0] != "Post" || parts.Length < 2) continue;
 
-            var targetType = _metaModelTypesLocator.GetPostTypeByName(parts[1]);
-            var backField = targetType?.MetaFields?.FirstOrDefault(f => f.Key == def.BackReferenceKey
-                                                                     && f.Type == MetaFieldType.Relation);
+            var targetType = await _postTypes.GetDetailByName(parts[1], cancellationToken);
+            if (targetType is null) continue;
+
+            var backField = targetType.MetaFields.FirstOrDefault(field => field.Key == def.BackReferenceKey
+                                                                      && field.Type == MetaFieldType.Relation);
             if (backField is null) continue;
 
             // целевые посты, чьё Relation-поле ссылается на текущие посты
-            var links = await _marsDbContext.PostMetaValues.AsNoTracking()
-                .Where(mv => mv.MetaFieldId == backField.Id
-                          && mv.ModelId != null
-                          && postIds.Contains(mv.ModelId.Value))
-                .Select(mv => new { FromPostId = mv.PostId, ToPostId = mv.ModelId!.Value })
-                .ToListAsync(cancellationToken);
+            var linksQuery = _marsDbContext.Database.IsNpgsql() && PostReferenceStorage.IsMapped(backField.Type, backField.ModelName)
+                ? PostReferenceStorage.Query(_marsDbContext, targetType.Id, [backField.Id])
+                    .Where(value => postIds.Contains(value.TargetId))
+                    .Select(value => new { FromPostId = value.PostId, ToPostId = value.TargetId })
+                : _marsDbContext.PostMetaValues.AsNoTracking()
+                    .Where(value => value.MetaFieldId == backField.Id && value.ModelId != null && postIds.Contains(value.ModelId.Value))
+                    .Select(value => new { FromPostId = value.PostId, ToPostId = value.ModelId!.Value });
+            var links = await linksQuery.ToListAsync(cancellationToken);
 
             if (links.Count == 0)
             {

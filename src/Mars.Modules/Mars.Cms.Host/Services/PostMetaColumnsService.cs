@@ -1,6 +1,7 @@
 using System.Globalization;
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.PostTypes;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostTypes;
@@ -15,16 +16,19 @@ namespace Mars.Cms.Host.Services;
 internal class PostMetaColumnsService : IPostMetaColumnsService
 {
     private readonly MarsDbContext _marsDbContext;
+    private readonly IPostTypeRepository _postTypes;
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
     private readonly IServiceProvider _serviceProvider;
     private readonly IOptionService _optionService;
 
     public PostMetaColumnsService(MarsDbContext marsDbContext,
+                                  IPostTypeRepository postTypes,
                                   IMetaModelTypesLocator metaModelTypesLocator,
                                   IServiceProvider serviceProvider,
                                   IOptionService optionService)
     {
         _marsDbContext = marsDbContext;
+        _postTypes = postTypes;
         _metaModelTypesLocator = metaModelTypesLocator;
         _serviceProvider = serviceProvider;
         _optionService = optionService;
@@ -39,7 +43,7 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
         var empty = new Dictionary<Guid, IReadOnlyDictionary<string, string?>>();
         if (postIds.Count == 0 || fieldKeys.Count == 0) return empty;
 
-        var postType = _metaModelTypesLocator.GetPostTypeByName(typeName);
+        var postType = await _postTypes.GetDetailByName(typeName, cancellationToken);
         if (postType is null) return empty;
 
         var fields = postType.MetaFields

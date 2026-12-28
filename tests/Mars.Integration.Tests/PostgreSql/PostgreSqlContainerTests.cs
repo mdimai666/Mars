@@ -46,13 +46,13 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         await using var connection = new NpgsqlConnection(_postgreSqlContainer.GetConnectionString());
         await connection.OpenAsync(cancellationToken);
 
-        await CreateContentSchemaAsync(connection, cancellationToken);
+        await ProductPrototype.CreateContentSchemaAsync(connection, cancellationToken);
 
         var productId = Guid.NewGuid();
         var manufacturerId = Guid.NewGuid();
         await InsertProductAndManufacturerAsync(connection, productId, manufacturerId, cancellationToken);
 
-        await AddPriceColumnAsync(connection, cancellationToken);
+        await ProductPrototype.AddPriceColumnAsync(connection, cancellationToken);
 
         const string selectProduct = """
             SELECT product_post.title, manufacturer_post.id, manufacturer_post.title, product.price
@@ -105,8 +105,8 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var connectionString = _postgreSqlContainer.GetConnectionString();
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
-        await CreateContentSchemaAsync(connection, cancellationToken);
-        await AddPriceColumnAsync(connection, cancellationToken);
+        await ProductPrototype.CreateContentSchemaAsync(connection, cancellationToken);
+        await ProductPrototype.AddPriceColumnAsync(connection, cancellationToken);
 
         var productId = Guid.NewGuid();
         const string title = "Transactional product";
@@ -171,7 +171,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var connection = new NpgsqlConnection(_postgreSqlContainer.GetConnectionString());
         await connection.OpenAsync(cancellationToken);
-        await CreateContentSchemaAsync(connection, cancellationToken);
+        await ProductPrototype.CreateContentSchemaAsync(connection, cancellationToken);
 
         var manufacturerId = Guid.NewGuid();
         await InsertProductAndManufacturerAsync(connection, Guid.NewGuid(), manufacturerId, cancellationToken);
@@ -183,36 +183,6 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         error.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
         error.ConstraintName.Should().Be("product_manufacturer_id_fkey");
         (await context.Posts.AnyAsync(post => post.Id == manufacturerId, cancellationToken)).Should().BeTrue();
-    }
-
-    private static async Task CreateContentSchemaAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        const string createSchema = """
-            CREATE TABLE posts (
-                id uuid PRIMARY KEY,
-                post_type text NOT NULL,
-                title text NOT NULL,
-                UNIQUE (id, post_type)
-            );
-
-            CREATE SCHEMA content;
-
-            CREATE TABLE content.manufacturer (
-                post_id uuid PRIMARY KEY,
-                post_type text NOT NULL DEFAULT 'manufacturer' CHECK (post_type = 'manufacturer'),
-                FOREIGN KEY (post_id, post_type) REFERENCES posts (id, post_type) ON DELETE CASCADE
-            );
-
-            CREATE TABLE content.product (
-                post_id uuid PRIMARY KEY,
-                post_type text NOT NULL DEFAULT 'product' CHECK (post_type = 'product'),
-                manufacturer_id uuid CONSTRAINT product_manufacturer_id_fkey
-                    REFERENCES content.manufacturer (post_id) ON DELETE RESTRICT,
-                FOREIGN KEY (post_id, post_type) REFERENCES posts (id, post_type) ON DELETE CASCADE
-            );
-            """;
-        await using var create = new NpgsqlCommand(createSchema, connection);
-        await create.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task InsertProductAndManufacturerAsync(
@@ -229,12 +199,6 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         insert.Parameters.AddWithValue("product_id", productId);
         insert.Parameters.AddWithValue("manufacturer_id", manufacturerId);
         await insert.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task AddPriceColumnAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        await using var alter = new NpgsqlCommand("ALTER TABLE content.product ADD COLUMN price numeric NULL", connection);
-        await alter.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private sealed class PrototypePostContext(NpgsqlConnection connection)

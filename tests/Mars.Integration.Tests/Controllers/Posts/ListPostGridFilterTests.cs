@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Mars.Integration.Tests.Controllers.Posts;
 
 /// <summary>Фильтры колонок грида постов (базовые колонки + мета-поля)</summary>
-public class ListPostGridFilterTests : ApplicationTests
+public partial class ListPostGridFilterTests : ApplicationTests
 {
     const string _listUrl = "/api/Post/by-type/post/list/page";
 

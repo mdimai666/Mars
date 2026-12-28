@@ -1,7 +1,7 @@
 # PostgreSQL First и динамические реляционные модели Mars
 
 > 2026-12-28. Этап A завершён. Для сравнения на этапе B зафиксирован [контрольный вариант грида EF/EAV](../benchmarks/Benchmarks.DatabaseQuery/A4.md).
-> B1 и B2 завершены. Следующая задача — **B3**, фильтрация и постраничная выборка товаров.
+> B1–B3 завершены. Следующая задача — **B4**, сравнение вариантов хранения и запросов.
 > [Порядок работы](#как-выполнять-план) · [Проверки](#как-проверять-результат) · [Журнал](#журнал)
 > · [Прогноз стоимости и фактические затраты](./DatabaseFirstCostEstimate.md)
 
@@ -117,7 +117,7 @@
 - [x] **B2. Единая транзакция.** Сохранить пост через EF и расширение через Npgsql.
   Проверить успешную запись и сбой после `SaveChangesAsync`, до commit. Из нового
   контекста видны либо обе части, либо ни одной. Удаление занятого производителя отклоняется.
-- [ ] **B3. Запрос пользователя.** Получить товары по диапазону цен и производителю,
+- [x] **B3. Запрос пользователя.** Получить товары по диапазону цен и производителю,
   сортировать по цене с явным порядком NULL и вторичным ключом ID. Проверить соседние
   страницы, количество и отсутствие дублей. Для новых возможностей задать ожидаемые
   строки вручную, для существующих сравнить с A1.
@@ -250,11 +250,13 @@ dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj
 
 Для остальных этапов выбирать затронутые проекты через `dotnet test --project <путь.csproj>`.
 
-Проверка B1 и B2 на PostgreSQL 14 через Testcontainers.
+Проверка B1–B3 и сравнение с контрактом A1 на PostgreSQL 14 через Testcontainers.
 
 ```powershell
 dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
-    --filter-class Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests
+    --filter-class Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests `
+    --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostGridFilterTests `
+    --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostMetaColumnsTests
 ```
 
 | Область | Дополнительные проверки |
@@ -275,6 +277,7 @@ dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj
 | 2026-12-28 | A4. На 100 тыс. товаров с диапазоном цены и тремя метаколонками p50 HTTP снизилась с 1 295 до 168 мс. A1 прошёл, в группе API постов 33 успешных теста и 2 пропуска. [Замеры и решение по индексам](../benchmarks/Benchmarks.DatabaseQuery/A4.md) | B1 |
 | 2026-12-28 | B1. На PostgreSQL 14 прошли 2 из 2 тестов. После `ADD COLUMN price numeric NULL` на открытом соединении существующий товар сохранил производителя, вернул `NULL` и принял цену `125.75`. Внешний ключ отклонил смену типа поста с существующим расширением. Прогон рабочего дерева с B1 на `1097a231`. [Тест](../tests/Mars.Integration.Tests/PostgreSql/PostgreSqlContainerTests.cs) | B2 |
 | 2026-12-28 | B2. На PostgreSQL 14 прошли 5 из 5 тестов. После commit новый EF-контекст и отдельное соединение видят пост и его расширение. Искусственный сбой после `SaveChangesAsync` и `INSERT` откатил обе строки. PostgreSQL отклонила удаление производителя, на которого ссылается товар. Прогон рабочего дерева с B2 на `5d7d3b5a`. [Тесты](../tests/Mars.Integration.Tests/PostgreSql/PostgreSqlContainerTests.cs) | B3 |
+| 2026-12-28 | B3. На PostgreSQL 14 прошли 12 из 12 тестов. SQL-фильтры по диапазону `200–499` и производителю дали 5 товаров на двух страницах без дублей. Товары с одинаковой ценой упорядочены по ID, `NULL` идёт в конце выборки без диапазона. На непустых страницах оба маршрута A1 дали те же ID в том же порядке, заголовки, цены, подписи производителей и счётчики. На пустой странице SQL сохраняет общий счётчик, маршруты A1 возвращают значения `Empty()`. Прогон рабочего дерева с B3 на `36139cef`. [Тест](../tests/Mars.Integration.Tests/Controllers/Posts/ListPostGridFilterTests.ProductPrototype.cs) | B4 |
 
 ### A1. Ответы HTTP до оптимизации
 

@@ -45,8 +45,9 @@ SHA новой реализации CMS `ed61a5249bc8a34362ab2dc19ba168360bcb719
 сбрасывает статистику всего этого контейнера перед каждой серией.
 
 ~~~powershell
-python benchmarks/Benchmarks.DatabaseQuery/stage4_http.py http://127.0.0.1:48765 mars-stage4-benchmark mars_baseline --login <admin>
-python benchmarks/Benchmarks.DatabaseQuery/stage4_http.py http://127.0.0.1:48764 mars-stage4-benchmark mars_current --login <admin>
+$admin = Read-Host "Логин администратора стенда"
+python benchmarks/Benchmarks.DatabaseQuery/stage4_http.py http://127.0.0.1:48765 mars-stage4-benchmark mars_baseline --login $admin
+python benchmarks/Benchmarks.DatabaseQuery/stage4_http.py http://127.0.0.1:48764 mars-stage4-benchmark mars_current --login $admin
 ~~~
 
 Повторите эти команды с `--reuse` для контрольного прогона на уже заполненных

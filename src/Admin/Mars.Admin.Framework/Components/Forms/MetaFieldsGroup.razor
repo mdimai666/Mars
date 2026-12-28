@@ -7,7 +7,8 @@
    компоненты метаполей (пикер типа и панели настроек). Хранилище — список MetaFieldEditModel
    владельца, определения полей — его проекция; добавление/дублирование/удаление — в редакторе. *@
 
-<CascadingValue Value="MetaRelationModels">
+<CascadingValue TValue="IReadOnlyCollection<MetaRelationModelResponse>"
+                Name="@nameof(MetaRelationModels)" Value="@MetaRelationModels">
     <FieldDefinitionsEditor Definitions="Definitions.Definitions"
                             Capabilities="FormDefinitionCapabilities.MetaFields"
                             SettingsScope="@MetaFieldSettingsPanel.Scope"

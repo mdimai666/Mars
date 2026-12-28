@@ -29,19 +29,9 @@
     @if (Field.Type == MetaFieldType.Relation)
     {
         <div class="vstack">
-            <label>Тип связи</label>
-            <FluentSelect TOption="string" TValue="string" Width="250px"
-                          Value="@Field.ModelName" ValueChanged="SetModelNameAsync">
-                @foreach (var relModel in MetaRelationModels)
-                {
-                    <FluentOption Value="@relModel.Key">@relModel.Title</FluentOption>
-
-                    @foreach (var subModel in relModel.SubTypes)
-                    {
-                        <FluentOption Value="@subModel.Key"> <span class="ms-3">-</span> @subModel.Title</FluentOption>
-                    }
-                }
-            </FluentSelect>
+            <FluentSelect TOption="RelationTarget" TValue="string" Width="250px" Label="Тип связи"
+                          Items="@RelationTargets" OptionValue="@(target => target.Key)" OptionText="@(target => target.Title)"
+                          Value="@Field.ModelName" ValueChanged="SetModelNameAsync" />
         </div>
 
         @if (Field.IsMultiple)
@@ -89,19 +79,9 @@
             <FluentText>Определение вычислимого поля</FluentText>
             <div class="d-flex gap-3 flex-wrap">
                 <div class="vstack">
-                    <label>Целевой тип</label>
-                    <FluentSelect TOption="string" TValue="string" Width="250px"
-                                  Value="@Field.QueryTarget" ValueChanged="SetQueryTargetAsync">
-                        @foreach (var relModel in MetaRelationModels)
-                        {
-                            <FluentOption Value="@relModel.Key">@relModel.Title</FluentOption>
-
-                            @foreach (var subModel in relModel.SubTypes)
-                            {
-                                <FluentOption Value="@subModel.Key"> <span class="ms-3">-</span> @subModel.Title</FluentOption>
-                            }
-                        }
-                    </FluentSelect>
+                    <FluentSelect TOption="RelationTarget" TValue="string" Width="250px" Label="Целевой тип"
+                                  Items="@RelationTargets" OptionValue="@(target => target.Key)" OptionText="@(target => target.Title)"
+                                  Value="@Field.QueryTarget" ValueChanged="SetQueryTargetAsync" />
                 </div>
                 <FluentTextInput Value="@Field.QueryBackReferenceKey" ValueChanged="SetQueryBackReferenceAsync"
                                  Label="Relation-поле цели (обратная ссылка)" Style="min-width:250px" />

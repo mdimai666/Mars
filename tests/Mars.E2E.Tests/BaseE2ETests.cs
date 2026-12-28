@@ -30,6 +30,7 @@ public class BaseE2ETests : IAsyncLifetime
     public string BaseUrl => AppFixture.BaseUrl;
 
     public virtual bool AuthorizedStart { get; } = true;
+    protected virtual bool Headless => Environment.GetEnvironmentVariable("MARS_E2E_HEADLESS") == "1";
 
     public BaseE2ETests(E2EServerFixture appFixture)
     {
@@ -53,7 +54,7 @@ public class BaseE2ETests : IAsyncLifetime
         Browser = await Playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
         {
             Channel = "msedge", // 🔥 системный Edge из Windows 11
-            Headless = false,
+            Headless = Headless,
             SlowMo = 50
         });
 

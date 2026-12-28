@@ -23,11 +23,19 @@ public partial class MetaFieldSettingsPanel
 
     [Parameter] public EventCallback<FormFieldDefinition> OnSourceChanged { get; set; }
 
-    [CascadingParameter] public IReadOnlyCollection<MetaRelationModelResponse> MetaRelationModels { get; set; } = [];
+    [CascadingParameter(Name = nameof(MetaRelationModels))]
+    public IReadOnlyCollection<MetaRelationModelResponse> MetaRelationModels { get; set; } = [];
 
     [Inject] IDialogService DialogService { get; set; } = default!;
 
     MetaFieldEditModel? Field => Definition.Source as MetaFieldEditModel;
+
+    private sealed record RelationTarget(string Key, string Title);
+
+    private IEnumerable<RelationTarget> RelationTargets =>
+        MetaRelationModels.SelectMany(model => model.SubTypes
+            .Select(subType => new RelationTarget(subType.Key, $"- {subType.Title}"))
+            .Prepend(new RelationTarget(model.Key, model.Title)));
 
     async Task ChangedAsync()
     {

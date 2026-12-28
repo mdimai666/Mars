@@ -47,7 +47,6 @@ public static class MainCms
         services.AddScoped<IMetaFieldMaterializerService, MetaFieldMaterializerService>();
         services.AddScoped<IMetaQueryFieldResolver, MetaQueryFieldResolver>();
         services.AddScoped<IMtoRelationMaterializer, MtoRelationMaterializer>();
-        services.AddScoped<IPostTypeViewService, PostTypeViewService>();
         services.AddScoped<IPostMetaColumnsService, PostMetaColumnsService>();
         services.AddScoped<IMetaValuesValidator, MetaValuesValidator>();
         services.AddKeyedScoped<IMetaValueUniquenessProvider, PostMetaValueUniquenessProvider>(MetaValueOwnerCatalog.Post)

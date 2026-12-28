@@ -48,6 +48,30 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Migrate_GeneratedPostTypeViewsExist_RemovesCmsViewsAndPreservesOtherViews()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261228154000_ValidateCmsPostFieldTypeChanges", cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE VIEW public.mt_view_article AS
+                SELECT post.id, post.title
+                FROM cms.posts AS post JOIN cms.post_types AS post_type ON post.post_type_id = post_type.id
+                WHERE post_type.type_name = 'article';
+            CREATE VIEW public.mt_view_unrelated AS SELECT 1 AS value;
+            """, cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+
+        var views = await db.Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.mt_view_article') IS NULL
+               AND to_regclass('public.mt_view_unrelated') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+        views.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Migrate_EmptyDatabase_CreatesSchemasAndPreservesDataOnRepeat()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

@@ -74,7 +74,7 @@ internal static class PostGridMetaFilterExpressions
     }
 
     /// <summary>Условие по значению в зависимости от типа поля и оператора</summary>
-    static Expression<Func<PostMetaValueEntity, bool>> ValueCondition(EMetaFieldType fieldType, PostGridFilter filter)
+    internal static Expression<Func<PostMetaValueEntity, bool>> ValueCondition(EMetaFieldType fieldType, PostGridFilter filter)
     {
         var v = Expression.Parameter(typeof(PostMetaValueEntity), "v");
         var body = filter.Op switch

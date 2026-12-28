@@ -7,6 +7,26 @@ namespace Mars.Data.Repositories.Mappings;
 
 internal static class PostMapping
 {
+    public static IQueryable<PostSummary> SelectSummary(this IQueryable<PostEntity> posts, bool includeCategories)
+        => posts.Select(p => new PostSummary
+        {
+            Id = p.Id,
+            CreatedAt = p.CreatedAt,
+            ModifiedAt = p.ModifiedAt,
+            Title = p.Title,
+            Type = p.PostType!.TypeName,
+            Tags = p.Tags,
+            Slug = p.Slug,
+            Author = new PostAuthor
+            {
+                Id = p.User!.Id,
+                UserName = p.User.UserName,
+                DisplayName = p.User.LastName + " " + p.User.FirstName,
+            },
+            Status = p.PostStatus == null ? null : GetStatus(p.PostType.EnabledFeatures, p.PostStatus.Slug, p.PostStatus.Title),
+            Categories = includeCategories ? p.Categories!.Select(c => c.ToSummary()).ToList() : null,
+        });
+
     public static PostSummary ToSummary(this PostEntity entity)
         => new()
         {
@@ -61,14 +81,10 @@ internal static class PostMapping
         };
 
     public static KeyValuePair<string, string>? GetStatus(PostEntity entity)
-    {
-        if (entity.PostType.EnabledFeatures.Contains(PostTypeConstants.Features.Status)
-            && entity.PostStatus is not null)
-        {
-            return new(entity.PostStatus.Slug, entity.PostStatus.Title);
-        }
-        return null;
-    }
+        => GetStatus(entity.PostType!.EnabledFeatures, entity.PostStatus?.Slug, entity.PostStatus?.Title);
+
+    private static KeyValuePair<string, string>? GetStatus(List<string> features, string? slug, string? title)
+        => slug != null && features.Contains(PostTypeConstants.Features.Status) ? new(slug, title!) : null;
 
     public static IReadOnlyCollection<PostSummary> ToSummaryList(this IEnumerable<PostEntity> entities)
         => entities.Select(ToSummary).ToArray();

@@ -2,15 +2,21 @@ using BenchmarkDotNet.Running;
 using Benchmarks.DatabaseQuery;
 using Mars.Integration.Tests.Common;
 
+if (args is ["--model"])
+{
+    GridComparison.MeasureModel();
+    return 0;
+}
+
 if (args is ["--grid-worker", var size, var run])
 {
     await GridBenchmark.WorkerAsync(int.Parse(size), int.Parse(run));
     return 0;
 }
 
-if (args is not ([] or ["--verify-data" or "--products" or "--grid", "10000" or "100000"]))
+if (args is not ([] or ["--verify-data" or "--products" or "--grid" or "--compare", "10000" or "100000"]))
 {
-    Console.Error.WriteLine("Usage: Benchmarks.DatabaseQuery [--verify-data|--products|--grid 10000|100000]");
+    Console.Error.WriteLine("Usage: Benchmarks.DatabaseQuery [--model | (--verify-data|--products|--grid|--compare) (10000|100000)]");
     return 1;
 }
 
@@ -23,6 +29,11 @@ await fixture.DbFixture.Reset();
 await fixture.Seed();
 fixture.ResetMocks();
 await ProductDataset.PopulateAsync(fixture, count);
+if (args is ["--compare", _])
+{
+    await GridComparison.RunAsync(fixture, count);
+    return 0;
+}
 if (args is ["--grid", _])
 {
     await GridBenchmark.RunAsync(fixture.DbFixture.ConnectionString, count);

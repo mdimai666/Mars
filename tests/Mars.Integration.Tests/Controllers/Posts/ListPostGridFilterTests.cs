@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
 using Mars.Cms.Abstractions.Services;
@@ -258,6 +259,85 @@ public class ListPostGridFilterTests : ApplicationTests
         page3.TotalPages.Should().BeNull();
         page3.Page.Should().Be(1);
         page3.PageSize.Should().Be(BasicListQuery.DefaultPageSize);
+    }
+
+    [IntegrationFact]
+    public async Task ListPost_WithCategories_PaginatesPostsBeforeExpandingCategories()
+    {
+        var client = AppFixture.GetClient();
+        var marker = $"Category-{_run}";
+        var second = await CreatePostAsync(client, $"{marker} B", "draft", null);
+        var first = await CreatePostAsync(client, $"{marker} A", "draft", null);
+        var categories = _fixture.CreateMany<PostCategoryEntity>(2).ToArray();
+        var db = AppFixture.MarsDbContext();
+        db.PostCategories.AddRange(categories);
+        db.Set<PostPostCategoriesEntity>().AddRange(categories.Select(c =>
+            new PostPostCategoriesEntity { PostId = first, PostCategoryId = c.Id }));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var offset = new ListPostQueryRequest
+        {
+            Search = marker, Sort = nameof(PostListItemResponse.Title), Take = 1, IncludeCategory = true,
+        };
+        var page = new TablePostQueryRequest
+        {
+            Search = marker, Sort = nameof(PostListItemResponse.Title), PageSize = 1, IncludeCategory = true,
+        };
+        var head = await ListOffsetAsync(client, offset);
+        var page1 = await ListAsync(client, page);
+        head.TotalCount.Should().Be(2);
+        head.HasMoreData.Should().BeTrue();
+        var post = head.Items.Should().ContainSingle().Subject;
+        post.Id.Should().Be(first);
+        post.Categories!.Select(c => c.Id).Should().BeEquivalentTo(categories.Select(c => c.Id));
+        page1.Items.Should().BeEquivalentTo(head.Items);
+
+        var tail = await ListOffsetAsync(client, offset with { Skip = 1 });
+        var page2 = await ListAsync(client, page with { Page = 2 });
+        tail.HasMoreData.Should().BeFalse();
+        var other = tail.Items.Should().ContainSingle().Subject;
+        other.Id.Should().Be(second);
+        other.Categories.Should().BeEmpty();
+        page2.Items.Should().BeEquivalentTo(tail.Items);
+
+        var omitted = await ListOffsetAsync(client, offset with { IncludeCategory = false });
+        omitted.Items.Single().Categories.Should().BeNull();
+    }
+
+    [IntegrationFact]
+    public async Task ListPost_MultiplePrices_AllowsDifferentValuesToMatchEachBound()
+    {
+        var client = AppFixture.GetClient();
+        var marker = $"Prices-{_run}";
+        var id = await CreatePostAsync(client, $"{marker} A", "draft", null);
+        await CreatePostAsync(client, $"{marker} B", "draft", null);
+        var db = AppFixture.MarsDbContext();
+        var field = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), Key = $"prices_{_run}", Title = "Prices",
+            Type = EMetaFieldType.Decimal, IsMultiple = true, IsNullable = true,
+            PostTypeId = await db.Posts.Where(p => p.Id == id).Select(p => p.PostTypeId).SingleAsync(),
+        };
+        db.MetaFields.Add(field);
+        db.PostMetaValues.AddRange(new[] { 100m, 600m }.Select((price, index) => new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), MetaFieldId = field.Id, PostId = id,
+            Type = field.Type, Index = index, Decimal = price,
+        }));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        PostGridFilter[] filters =
+        [
+            new() { Key = field.Key, Op = PostGridFilterOps.Gte, Value = "200" },
+            new() { Key = field.Key, Op = PostGridFilterOps.Lte, Value = "499" },
+        ];
+        var offset = await ListOffsetAsync(client, new ListPostQueryRequest { Search = marker, Filters = filters });
+        var page = await ListAsync(client, new TablePostQueryRequest { Search = marker, Filters = filters });
+        offset.Items.Select(p => p.Id).Should().Equal(id);
+        page.Items.Select(p => p.Id).Should().Equal(id);
     }
 
     [IntegrationFact]

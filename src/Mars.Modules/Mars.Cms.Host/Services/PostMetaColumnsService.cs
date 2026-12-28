@@ -54,6 +54,7 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
 
         var relationTitles = await LoadRelationTitlesAsync(fields, values, cancellationToken);
         var filePreviews = await LoadFilePreviewsAsync(fields, values, cancellationToken);
+        var byPostAndField = values.ToLookup(v => (v.PostId, v.MetaFieldId));
 
         var result = new Dictionary<Guid, IReadOnlyDictionary<string, string?>>();
         foreach (var postId in postIds)
@@ -61,7 +62,7 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             var row = new Dictionary<string, string?>();
             foreach (var field in fields)
             {
-                var fieldValues = values.Where(v => v.PostId == postId && v.MetaFieldId == field.Id).ToList();
+                var fieldValues = byPostAndField[(postId, field.Id)].ToList();
                 row[field.Key] = FormatField(field, fieldValues, relationTitles, filePreviews);
             }
             result[postId] = row;

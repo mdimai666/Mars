@@ -315,6 +315,17 @@ internal class PostRepository : IPostRepository
 
                     if (!metaFields.TryGetValue(filter.Key, out var field)) break;
 
+                    // Для диапазона Decimal отбираем ID один раз на границу вместо поиска EAV для каждого поста.
+                    // У множественного поля нижнюю и верхнюю границы могут удовлетворять разные строки.
+                    if (field.Type == EMetaFieldType.Decimal && filter.Op is PostGridFilterOps.Gte or PostGridFilterOps.Lte)
+                    {
+                        var postIds = _marsDbContext.PostMetaValues.Where(v => v.MetaFieldId == field.Id)
+                            .Where(PostGridMetaFilterExpressions.ValueCondition(field.Type, filter))
+                            .GroupBy(v => v.PostId).Select(g => g.Key);
+                        q = q.Where(p => postIds.Contains(p.Id));
+                        break;
+                    }
+
                     q = q.Where(PostGridMetaFilterExpressions.Build(field.Id, field.Type, filter));
                     break;
             }
@@ -331,26 +342,27 @@ internal class PostRepository : IPostRepository
         var desc = query.Sort.StartsWith('-');
         if (sortColumnName.Equals(nameof(PostListItemResponse.Categories), StringComparison.OrdinalIgnoreCase))
         {
-            query = query with { Sort = null };
             queryable = desc
                         ? queryable.OrderByDescending(s => s.Categories!.FirstOrDefault().Slug)
                         : queryable.OrderBy(s => s.Categories!.FirstOrDefault().Slug);
         }
         else if (sortColumnName.Equals(nameof(PostListItemResponse.Author), StringComparison.OrdinalIgnoreCase))
         {
-            query = query with { Sort = null };
             queryable = desc
                         ? queryable.OrderByDescending(s => s.User.UserName)
                         : queryable.OrderBy(s => s.User.UserName);
         }
         else if (sortColumnName.Equals(nameof(PostListItemResponse.Status), StringComparison.OrdinalIgnoreCase))
         {
-            query = query with { Sort = null };
             queryable = desc
                         ? queryable.OrderByDescending(s => s.PostStatus!.Slug)
                         : queryable.OrderBy(s => s.PostStatus!.Slug);
         }
-        return query;
+        else
+        {
+            queryable = queryable.OrderBySortStringParam(query.Sort);
+        }
+        return query with { Sort = null };
     }
 
     public async Task<ListDataResult<PostSummary>> List(ListPostQuery query, CancellationToken cancellationToken)
@@ -362,9 +374,10 @@ internal class PostRepository : IPostRepository
         var queryable = await ListFilterQueryAsync(query, cancellationToken);
         query = RewriteSorting(query, ref queryable);
 
-        var list = await queryable.ToListDataResult(query, cancellationToken);
-
-        return list.ToMap(PostMapping.ToSummaryList);
+        // В сводке только одна коллекция. SplitQuery повторил бы фильтрацию страницы ради категорий.
+        return await queryable.AsSingleQuery()
+            .SelectSummary(query.IncludeCategory || query.CategoryId != null)
+            .ToListDataResult(query, cancellationToken);
     }
 
     public async Task<PagingResult<PostSummary>> ListTable(ListPostQuery query, CancellationToken cancellationToken)
@@ -376,9 +389,9 @@ internal class PostRepository : IPostRepository
         var queryable = await ListFilterQueryAsync(query, cancellationToken);
         query = RewriteSorting(query, ref queryable);
 
-        var list = await queryable.ToPagingResult(query, cancellationToken);
-
-        return list.ToMap(PostMapping.ToSummaryList);
+        return await queryable.AsSingleQuery()
+            .SelectSummary(query.IncludeCategory || query.CategoryId != null)
+            .ToPagingResult(query, cancellationToken);
     }
 
     public async Task<ListDataResult<PostDetail>> ListDetail(ListPostQuery query, CancellationToken cancellationToken)

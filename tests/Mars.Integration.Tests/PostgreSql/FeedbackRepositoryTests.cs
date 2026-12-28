@@ -180,11 +180,11 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
                 (await _repository.GetDetail(id, cancellationToken)).Should().BeNull();
                 (await _repository.Count(null, null, cancellationToken)).Should().Be(0);
                 var markRead = () => _repository.MarkRead(id, cancellationToken);
-                (await markRead.Should().ThrowAsync<PostgresException>()).Which.SqlState
-                    .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+                (await markRead.Should().ThrowAsync<ForbiddenException>()).Which.InnerException
+                    .Should().BeOfType<PostgresException>().Which.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
                 var delete = () => _repository.DeleteMany(new() { Ids = [id, created.Id] }, cancellationToken);
-                (await delete.Should().ThrowAsync<PostgresException>()).Which.SqlState
-                    .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+                (await delete.Should().ThrowAsync<ForbiddenException>()).Which.InnerException
+                    .Should().BeOfType<PostgresException>().Which.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
             }
         }
         finally
@@ -208,8 +208,8 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
         var markRead = () => _source.ScalarAsync<bool>("SELECT cms.mark_feedback_read($1::jsonb, $2)",
             cancellationToken, actor, id);
 
-        (await markRead.Should().ThrowAsync<PostgresException>()).Which.SqlState
-            .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+        (await markRead.Should().ThrowAsync<ForbiddenException>()).Which.InnerException
+            .Should().BeOfType<PostgresException>().Which.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
         (await _repository.GetDetail(id, cancellationToken))!.IsRead.Should().BeFalse();
     }
 

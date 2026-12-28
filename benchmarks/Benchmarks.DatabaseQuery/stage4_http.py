@@ -15,15 +15,21 @@ def identifier(name):
     return str(uuid5(NAMESPACE_URL, f"mars-stage4/{name}"))
 
 
+class HttpError(RuntimeError):
+    def __init__(self, method, path, status, data):
+        super().__init__(f"{method} {path}: {status} {data[:500]!r}")
+        self.status = status
+
+
 class Mars:
-    def __init__(self, url, login, password):
+    def __init__(self, url, login, password, timeout=30):
         address = urlsplit(url)
-        self.http = HTTPConnection(address.hostname, address.port, timeout=30)
+        self.http = HTTPConnection(address.hostname, address.port, timeout=timeout)
         self.headers = {"Content-Type": "application/json"}
         token = self.request("POST", "/api/Account/Login", {"login": login, "password": password})["token"]
         self.headers["Authorization"] = f"Bearer {token}"
 
-    def request(self, method, path, body=None, status=200, timed=False):
+    def request(self, method, path, body=None, status=200, timed=False, capture_response=False):
         payload = json.dumps(body) if body is not None else None
         started = perf_counter()
         self.http.request(method, path, payload, self.headers)
@@ -31,7 +37,9 @@ class Mars:
         data = response.read()
         elapsed = (perf_counter() - started) * 1000
         if response.status != status:
-            raise RuntimeError(f"{method} {path}: {response.status} {data[:500]!r}")
+            raise HttpError(method, path, response.status, data)
+        if capture_response:
+            return elapsed, data
         return elapsed if timed else json.loads(data)
 
     def create_type(self, name, fields):

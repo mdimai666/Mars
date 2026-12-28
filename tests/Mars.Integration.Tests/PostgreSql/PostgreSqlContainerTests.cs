@@ -72,7 +72,8 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
                AND to_regclass('public.meta_fields') IS NOT NULL
                AND to_regclass('cms.post_meta_values') IS NULL
                AND to_regclass('cms.post_field_entries') IS NULL
-               AND (SELECT count(*) FROM cms.schema_migrations) = 1
+               AND (SELECT array_agg(version ORDER BY version) FROM cms.schema_migrations)
+                   = ARRAY['001_Initial', '002_GridSelection']
                AND (SELECT count(*) FROM public."__EFMigrationsHistory") = 1 AS "Value"
             """).SingleAsync(cancellationToken);
         schemaReady.Should().BeTrue();

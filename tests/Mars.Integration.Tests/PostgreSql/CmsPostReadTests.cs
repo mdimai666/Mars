@@ -218,6 +218,24 @@ public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsS
             ("maker", maker), ("target", target))).Should().Be(0L);
 
         var actor = JsonSerializer.Serialize(new { user_id = fixture.AuthorId, roles = new[] { "Admin" } });
+        const string gridByMaker = """
+            SELECT cms.read_post_grid(@actor::jsonb, jsonb_build_object('type', 'product', 'public_only', @publicOnly,
+                'filters', jsonb_build_array(jsonb_build_object('key', 'maker', 'op', 'in',
+                    'values', jsonb_build_array('invalid UUID', @target::uuid))))) -> 'items'
+            """;
+        (await ReadAsync(gridByMaker, ("actor", "{}"), ("publicOnly", false), ("target", target)))
+            .GetArrayLength().Should().Be(0);
+        (await ReadAsync(gridByMaker, ("actor", actor), ("publicOnly", true), ("target", target)))
+            .GetArrayLength().Should().Be(0);
+        (await ReadAsync(gridByMaker, ("actor", actor), ("publicOnly", false), ("target", target)))
+            .EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Should().Equal(visibleReference);
+
+        var invalidRange = await ReadAsync("""
+            SELECT cms.read_post_grid(NULL, '{"type":"product","take":1,
+                "filters":[{"key":"price","op":"gte","value":"invalid"},{"key":"price","op":"lte","value":"50"}]}')
+            """);
+        invalidRange.GetProperty("total").GetInt32().Should().Be(0);
+
         (await ExecuteAsync(app, "SELECT count(*) FROM cms.read_post_back_references(@actor::jsonb, @maker, ARRAY[@target])",
             ("actor", actor), ("maker", maker), ("target", target))).Should().Be(1L);
         (await ReadAsync("SELECT cms.read_post(@actor::jsonb, @target)", ("actor", actor), ("target", target)))

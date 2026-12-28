@@ -87,7 +87,16 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
             await PropagateTypeNameInRelationTargetsAsync(oldTypeName, entity.TypeName, cancellationToken);
             await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
             if (transaction is not null)
-                await transaction.CommitAsync(cancellationToken);
+            {
+                try
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                catch (Exception error) when (PostReferenceStorage.ValidationError(error) is { } validation)
+                {
+                    throw validation;
+                }
+            }
             return;
         }
 
@@ -164,16 +173,23 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         if (entity is null) throw new NotFoundException();
 
         _marsDbContext.Remove(entity);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
     }
 
-    public Task<int> DeleteMany(DeleteManyPostTypeQuery query, CancellationToken cancellationToken)
+    public async Task<int> DeleteMany(DeleteManyPostTypeQuery query, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        return _marsDbContext.PostTypes.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        try
+        {
+            return await _marsDbContext.PostTypes.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        }
+        catch (Exception error) when (PostReferenceStorage.ValidationError(error) is { } validation)
+        {
+            throw validation;
+        }
     }
 
     /// <summary>

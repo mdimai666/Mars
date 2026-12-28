@@ -92,7 +92,9 @@ public static class PostJsonMapping
         }
         else if (metaValue.Type == MetaFieldType.Relation)
         {
-            return fillDict?.GetValueOrDefault((metaValue.Type, metaValue.MetaField.ModelName, metaValue.ModelId!.Value))?.ModelDto;
+            return metaValue.ModelId is Guid targetId
+                ? fillDict?.GetValueOrDefault((metaValue.Type, metaValue.MetaField.ModelName, targetId))?.ModelDto
+                : null;
         }
 
         return metaValue.Value;

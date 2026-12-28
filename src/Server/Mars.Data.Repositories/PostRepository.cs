@@ -61,17 +61,19 @@ internal class PostRepository : IPostRepository
 #pragma warning restore CA1862, CA1304, CA1311
 
     public async Task<PostEditDetail?> GetPostEditDetail(Guid id, CancellationToken cancellationToken)
-        => (await ReadDetailAsync(InternalDetail.Where(post => post.Id == id), cancellationToken))?.ToEditDetail();
+        => (await ReadDetailAsync(InternalDetail.Where(post => post.Id == id), cancellationToken, retainUnresolvedReferences: true))?.ToEditDetail();
 
-    private async Task<PostEntity?> ReadDetailAsync(IQueryable<PostEntity> query, CancellationToken cancellationToken)
+    private async Task<PostEntity?> ReadDetailAsync(
+        IQueryable<PostEntity> query, CancellationToken cancellationToken, bool retainUnresolvedReferences = false)
     {
         var post = await query.FirstOrDefaultAsync(cancellationToken);
         if (post is not null)
-            await ReadScalarValuesAsync([post], cancellationToken);
+            await ReadStoredMetaValuesAsync([post], cancellationToken, retainUnresolvedReferences);
         return post;
     }
 
-    private async Task ReadScalarValuesAsync(IEnumerable<PostEntity> posts, CancellationToken cancellationToken)
+    private async Task ReadStoredMetaValuesAsync(
+        IEnumerable<PostEntity> posts, CancellationToken cancellationToken, bool retainUnresolvedReferences = false)
     {
         if (!_marsDbContext.Database.IsNpgsql()) return;
 
@@ -110,6 +112,23 @@ internal class PostRepository : IPostRepository
                 .DistinctBy(field => field.Id).ToDictionary(field => field.Id);
             if (choiceFields.Count != 0)
                 await ReplaceChoicesAsync(group, choiceFields, cancellationToken);
+
+            var references = values.Where(value =>
+                PostReferenceStorage.IsMapped((MetaFieldType)value.MetaField!.Type, value.MetaField.ModelName)).ToArray();
+            if (references.Length != 0)
+            {
+                var stored = await PostReferenceStorage.Query(_marsDbContext, group.Key,
+                        references.Select(value => value.MetaFieldId).Distinct().ToArray(),
+                        group.Select(post => post.Id).ToArray())
+                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetPostId, cancellationToken);
+                foreach (var reference in references)
+                {
+                    if (stored.TryGetValue(reference.Id, out var targetId))
+                        reference.ModelId = targetId;
+                    else if (!retainUnresolvedReferences)
+                        reference.ModelId = null;
+                }
+            }
         }
     }
 
@@ -279,16 +298,23 @@ internal class PostRepository : IPostRepository
         if (entity is null) throw new NotFoundException();
 
         _marsDbContext.Remove(entity);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
     }
 
-    public Task<int> DeleteMany(DeleteManyPostQuery query, CancellationToken cancellationToken)
+    public async Task<int> DeleteMany(DeleteManyPostQuery query, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        return _marsDbContext.Posts.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        try
+        {
+            return await _marsDbContext.Posts.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        }
+        catch (Exception error) when (PostReferenceStorage.ValidationError(error) is { } validation)
+        {
+            throw validation;
+        }
     }
 
     /// <summary>
@@ -337,7 +363,7 @@ internal class PostRepository : IPostRepository
                                         .Include(s => s.Categories);
 
         var posts = await list.ToListAsync(cancellationToken);
-        await ReadScalarValuesAsync(posts, cancellationToken);
+        await ReadStoredMetaValuesAsync(posts, cancellationToken);
         return posts.ToDetailList();
     }
 
@@ -418,6 +444,12 @@ internal class PostRepository : IPostRepository
 
                     if (!metaFields.TryGetValue(filter.Key, out var field)) break;
 
+                    if (_marsDbContext.Database.IsNpgsql() && PostReferenceStorage.IsMapped((MetaFieldType)field.Type, field.ModelName))
+                    {
+                        q = ApplyReferenceFilter(q, field, filter);
+                        break;
+                    }
+
                     if (_marsDbContext.Database.IsNpgsql() && PostChoiceStorage.IsMapped((MetaFieldType)field.Type))
                     {
                         q = ApplyChoiceFilter(q, field, filter);
@@ -467,6 +499,28 @@ internal class PostRepository : IPostRepository
         }
 
         return q;
+    }
+
+    private IQueryable<PostEntity> ApplyReferenceFilter(IQueryable<PostEntity> posts, MetaFieldEntity field, PostGridFilter filter)
+    {
+        var references = PostReferenceStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
+        if (filter.Op is PostGridFilterOps.Empty or PostGridFilterOps.NotEmpty)
+        {
+            var populated = references.Select(reference => reference.PostId);
+            return filter.Op == PostGridFilterOps.Empty
+                ? posts.Where(post => !populated.Contains(post.Id))
+                : posts.Where(post => populated.Contains(post.Id));
+        }
+
+        if (filter.Op == PostGridFilterOps.In && filter.Values is { Length: > 0 })
+        {
+            var targets = filter.Values.Select(value => Guid.TryParse(value, out var id) ? id : (Guid?)null)
+                .Where(id => id.HasValue).Select(id => id!.Value).ToArray();
+            var matches = references.Where(reference => targets.Contains(reference.TargetPostId)).Select(reference => reference.PostId);
+            return posts.Where(post => matches.Contains(post.Id));
+        }
+
+        return posts.Where(_ => false);
     }
 
     private IQueryable<PostEntity> ApplyChoiceFilter(IQueryable<PostEntity> posts, MetaFieldEntity field, PostGridFilter filter)
@@ -624,7 +678,7 @@ internal class PostRepository : IPostRepository
 
         var list = await queryable.ToListDataResult(query with { Sort = null }, cancellationToken);
 
-        await ReadScalarValuesAsync(list.Items, cancellationToken);
+        await ReadStoredMetaValuesAsync(list.Items, cancellationToken);
         return list.ToMap(PostMapping.ToDetailList);
     }
 
@@ -640,7 +694,7 @@ internal class PostRepository : IPostRepository
 
         var list = await queryable.ToPagingResult(query with { Sort = null }, cancellationToken);
 
-        await ReadScalarValuesAsync(list.Items, cancellationToken);
+        await ReadStoredMetaValuesAsync(list.Items, cancellationToken);
         return list.ToMap(PostMapping.ToDetailList);
     }
 

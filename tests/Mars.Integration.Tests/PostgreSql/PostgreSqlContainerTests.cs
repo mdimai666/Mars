@@ -649,6 +649,82 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task Migrate_ExistingPostReferences_CopiesValidLinksAndRetainsUnresolvedLegacyValues()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228110000_SyncCmsPostChoiceValues";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var productType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var manufacturerType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "manufacturer", Title = "Manufacturer" };
+        var user = new UserEntity
+        {
+            Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+            UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+        };
+        var source = Post(productType, "product");
+        var target = Post(manufacturerType, "manufacturer");
+        var wrongType = Post(productType, "wrong-type");
+        var missing = Guid.NewGuid();
+        var relation = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = productType, Key = "maker", Title = "Maker",
+            Type = EMetaFieldType.Relation, ModelName = "Post.manufacturer", IsNullable = true, IsMultiple = true,
+        };
+        db.Posts.AddRange(source, target, wrongType);
+        db.PostMetaValues.AddRange(new[] { target.Id, missing, wrongType.Id }.Select((id, index) => new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = source, MetaField = relation, Type = relation.Type, Index = index, ModelId = id,
+        }));
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertValidReferenceAsync();
+        var error = await Assert.ThrowsAsync<PostgresException>(async () =>
+            await db.Posts.Where(post => post.Id == target.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.PostTypeId, productType.Id), cancellationToken));
+        error.ConstraintName.Should().Be("fk_post_reference_target_type");
+        await AssertValidReferenceAsync();
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var legacy = await db.PostMetaValues.Where(value => value.PostId == source.Id && value.MetaFieldId == relation.Id)
+            .OrderBy(value => value.Index).Select(value => value.ModelId).ToListAsync(cancellationToken);
+        legacy.Should().Equal(target.Id, missing, wrongType.Id);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertValidReferenceAsync();
+
+        var generic = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostTypeId = productType.Id, Key = "related", Title = "Related",
+            Type = EMetaFieldType.Relation, ModelName = "Post", IsNullable = true,
+        };
+        db.PostMetaValues.Add(new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), PostId = source.Id, MetaField = generic,
+            Type = generic.Type, ModelId = target.Id,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await db.PostMetaValues.Where(value => value.MetaFieldId == relation.Id && value.ModelId == target.Id)
+            .ExecuteDeleteAsync(cancellationToken);
+        await db.Posts.Where(post => post.Id == target.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.PostTypeId, productType.Id), cancellationToken);
+        (await PostReferenceStorage.Query(db, productType.Id, [generic.Id], [source.Id]).SingleAsync(cancellationToken))
+            .TargetPostId.Should().Be(target.Id);
+
+        PostEntity Post(PostTypeEntity type, string slug)
+            => new() { Id = Guid.NewGuid(), PostType = type, Slug = slug, Title = slug, User = user };
+
+        async Task AssertValidReferenceAsync()
+        {
+            var stored = await PostReferenceStorage.Query(db, productType.Id, [relation.Id], [source.Id]).SingleAsync(cancellationToken);
+            stored.TargetPostId.Should().Be(target.Id);
+            stored.Index.Should().Be(0);
+        }
+    }
+
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()
     {
         ConnectionString = _postgreSqlContainer.GetConnectionString(),

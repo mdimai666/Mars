@@ -48,7 +48,7 @@ internal static class PostGridMetaFilterExpressions
     }
 
     /// <summary>Значение строки значения заполнено хотя бы в одной колонке</summary>
-    static Expression<Func<PostMetaValueEntity, bool>> HasValueCondition(EMetaFieldType fieldType)
+    internal static Expression<Func<PostMetaValueEntity, bool>> HasValueCondition(EMetaFieldType fieldType)
     {
         if (fieldType == EMetaFieldType.SelectMany)
             return value => value.VariantsIds.Length > 0;

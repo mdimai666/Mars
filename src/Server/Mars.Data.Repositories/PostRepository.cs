@@ -405,6 +405,19 @@ internal class PostRepository : IPostRepository
                         break;
                     }
 
+                    if (_marsDbContext.Database.IsNpgsql())
+                    {
+                        var values = PostMetaValueReader.QueryField(_marsDbContext, field.Id);
+                        var condition = filter.Op is PostGridFilterOps.Empty or PostGridFilterOps.NotEmpty
+                            ? PostGridMetaFilterExpressions.HasValueCondition(field.Type)
+                            : PostGridMetaFilterExpressions.ValueCondition(field.Type, filter);
+                        var matchingPostIds = values.Where(condition).Select(value => value.PostId);
+                        q = filter.Op == PostGridFilterOps.Empty
+                            ? q.Where(post => !matchingPostIds.Contains(post.Id))
+                            : q.Where(post => matchingPostIds.Contains(post.Id));
+                        break;
+                    }
+
                     // Для диапазона Decimal отбираем ID один раз на границу вместо поиска EAV для каждого поста.
                     // У множественного поля нижнюю и верхнюю границы могут удовлетворять разные строки.
                     if (field.Type == EMetaFieldType.Decimal && filter.Op is PostGridFilterOps.Gte or PostGridFilterOps.Lte)

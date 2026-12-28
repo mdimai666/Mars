@@ -25,6 +25,41 @@ public class CreatePostJsonMetaValidationTests : ApplicationTests
     }
 
     [IntegrationFact]
+    public async Task CreatePostJson_UniqueMetaValue_ChecksCurrentTypedValue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var db = AppFixture.MarsDbContext();
+        var postType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "uniqueproduct", Title = "Product" };
+        var code = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = postType, Title = "Code", Key = "code",
+            Type = EMetaFieldType.String, IsNullable = true,
+            Options = new JsonObject { ["validators"] = new JsonArray(new JsonObject { ["type"] = "unique" }) },
+        };
+        db.MetaFields.Add(code);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var created = await client.Request(_apiUrl).PostJsonAsync(Request("original")).ReceiveJson<PostJsonResponse>();
+        // Both SQL identifiers consist of fixed prefixes and GUID hex digits.
+        var update = $"UPDATE cms.post_type_{postType.Id:N} SET field_{code.Id:N} = {{0}} WHERE post_id = {{1}}";
+        await db.Database.ExecuteSqlRawAsync(update, ["current", created.Id], cancellationToken);
+
+        var duplicate = await client.Request(_apiUrl).AllowAnyHttpStatus().PostJsonAsync(Request("current"));
+        duplicate.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
+        var released = await client.Request(_apiUrl).PostJsonAsync(Request("original"));
+        released.StatusCode.Should().Be(StatusCodes.Status201Created);
+
+        CreatePostJsonRequest Request(string codeValue) => new()
+        {
+            Type = postType.TypeName, Title = $"Product {Guid.NewGuid():N}",
+            Meta = new Dictionary<string, JsonNode> { [code.Key] = codeValue },
+        };
+    }
+
+    [IntegrationFact]
     public async Task CreatePostJson_MetaValueAgainstValidator_RejectsInvalidAndAcceptsValid()
     {
         //Arrange

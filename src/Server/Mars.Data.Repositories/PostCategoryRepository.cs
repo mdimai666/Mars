@@ -7,6 +7,7 @@ using Mars.Core.Extensions;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Extensions;
+using Mars.Data.Repositories.Helpers;
 using Mars.Data.Repositories.Mappings;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -77,8 +78,11 @@ internal class PostCategoryRepository : IPostCategoryRepository
 
         var entity = query.ToEntity(pathIds, slugPath);
 
+        if (_marsDbContext.Database.IsNpgsql())
+            return await SaveCategoryAsync(entity, entity.MetaValues, creating: true, cancellationToken);
+
         await _marsDbContext.PostCategories.AddAsync(entity, cancellationToken);
-        await SaveCategoryChangesAsync(cancellationToken);
+        await _marsDbContext.SaveChangesAsync(cancellationToken);
         _marsDbContext.Entry(entity).State = EntityState.Detached;
 
         return entity.Id;
@@ -91,6 +95,14 @@ internal class PostCategoryRepository : IPostCategoryRepository
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
         if (query.Id == query.ParentId) throw new ArgumentException();
+
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            var category = new PostCategoryEntity().UpdateEntity(query, [query.Id], '/' + query.Slug);
+            var meta = query.MetaValues?.Select(value => value.ToEntity<PostCategoryMetaValueEntity>());
+            await SaveCategoryAsync(category, meta, creating: false, cancellationToken);
+            return;
+        }
 
         var entity = await _marsDbContext.PostCategories.Include(s => s.PostCategoryType)
                                                 .Include(s => s.MetaValues!)
@@ -109,7 +121,7 @@ internal class PostCategoryRepository : IPostCategoryRepository
             pathIds = [query.Id];
             slugPath = '/' + query.Slug;
         }
-        else if (isParentChanged && !_marsDbContext.Database.IsNpgsql())
+        else if (isParentChanged)
         {
             var parent = await _marsDbContext.PostCategories.FirstAsync(s => s.Id == query.ParentId);
             pathIds = [.. parent.PathIds, query.Id];
@@ -128,23 +140,33 @@ internal class PostCategoryRepository : IPostCategoryRepository
             MetaValuesTools.ModifyMetaValues(_marsDbContext, entity.MetaValues!, query.MetaValues, entity.ModifiedAt!.Value);
         }
 
-        await SaveCategoryChangesAsync(cancellationToken);
+        await _marsDbContext.SaveChangesAsync(cancellationToken);
 
-        if (graphValuesChanged && !_marsDbContext.Database.IsNpgsql())
+        if (graphValuesChanged)
             await RecalculateCategoryPathHierarchyFallback(query.PostCategoryTypeId, query.Id, false, cancellationToken);
 
         _marsDbContext.Entry(entity).State = EntityState.Detached;
     }
 
-    private async Task SaveCategoryChangesAsync(CancellationToken cancellationToken)
+    private async Task<Guid> SaveCategoryAsync(
+        PostCategoryEntity category, IEnumerable<PostCategoryMetaValueEntity>? values, bool creating, CancellationToken cancellationToken)
     {
+        var meta = values is null ? null : PostCommands.SerializeMetaValues(values);
         try
         {
-            await _marsDbContext.SaveChangesAsync(cancellationToken);
+            return await _marsDbContext.Database.SqlQuery<Guid?>($"""
+                SELECT cms.save_post_category({category.Id}, {creating}, {category.Title}, {category.Slug},
+                    {category.Tags.ToArray()}, {category.PostCategoryTypeId}, {category.PostTypeId},
+                    {category.ParentId}, {category.Disabled}, {meta}::jsonb) AS "Value"
+                """).SingleAsync(cancellationToken) ?? throw new NotFoundException();
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { ConstraintName: "cms_post_category_parent" } postgres)
+        catch (PostgresException error) when (error.ConstraintName == "cms_post_category_parent")
         {
-            throw MarsValidationException.FromSingleError("ParentId", postgres.MessageText);
+            throw MarsValidationException.FromSingleError("ParentId", error.MessageText);
+        }
+        catch (PostgresException error) when (error.ConstraintName == "cms_category_meta_owner")
+        {
+            throw MarsValidationException.FromSingleError("MetaValues", error.MessageText);
         }
     }
 
@@ -243,6 +265,12 @@ internal class PostCategoryRepository : IPostCategoryRepository
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            if (await DeleteCategoriesAsync([id], cancellationToken) == 0) throw new NotFoundException();
+            return;
+        }
+
         var entity = await _marsDbContext.PostCategories.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (entity is null) throw new NotFoundException();
@@ -257,8 +285,15 @@ internal class PostCategoryRepository : IPostCategoryRepository
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        return _marsDbContext.PostCategories.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        return _marsDbContext.Database.IsNpgsql()
+            ? DeleteCategoriesAsync(query.Ids.ToArray(), cancellationToken)
+            : _marsDbContext.PostCategories.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
     }
+
+    private Task<int> DeleteCategoriesAsync(Guid[] ids, CancellationToken cancellationToken)
+        => _marsDbContext.Database.SqlQuery<int>($"""
+            SELECT cms.delete_post_categories({ids}) AS "Value"
+            """).SingleAsync(cancellationToken);
 
     /// <summary>
     /// Throws if this class has been disposed.

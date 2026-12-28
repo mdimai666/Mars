@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.PostTypes;
@@ -12,6 +13,7 @@ using Mars.Data.Extensions;
 using Mars.Data.Repositories.Helpers;
 using Mars.Data.Repositories.Mappings;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Mars.Data.Repositories;
 
@@ -73,9 +75,18 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
             : null;
         if (isPostgreSql)
         {
-            await _marsDbContext.Database.SqlQuery<Guid>($"""
-                SELECT id AS "Value" FROM cms.post_types WHERE id = {query.Id} FOR NO KEY UPDATE
-                """).ToListAsync(cancellationToken);
+            try
+            {
+                var versionParameter = query.ExpectedVersion?.ToString(CultureInfo.InvariantCulture);
+                var locked = await _marsDbContext.Database.SqlQuery<bool>($"""
+                    SELECT cms.lock_post_type_edit({query.Id}, {versionParameter}::xid) AS "Value"
+                    """).SingleAsync(cancellationToken);
+                if (!locked) throw new NotFoundException();
+            }
+            catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
+            {
+                throw new ExpiredVersionTokenException("VersionToken Expired", error);
+            }
         }
 
         var entity = await _marsDbContext.PostTypes.Include(s => s.MetaFields!)
@@ -83,7 +94,7 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
                                                     .Include(s => s.Statuses)
                                                     .FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken)
                                                     ?? throw new NotFoundException();
-        if (query.ExpectedVersion is uint expectedVersion && entity.Version != expectedVersion)
+        if (!isPostgreSql && query.ExpectedVersion is uint expectedVersion && entity.Version != expectedVersion)
             throw new ExpiredVersionTokenException("VersionToken Expired");
 
         var oldTypeName = entity.TypeName;

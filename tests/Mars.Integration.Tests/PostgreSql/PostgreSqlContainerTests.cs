@@ -75,6 +75,61 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CmsDatabaseOperations_ReadOnlyRole_CanReadButCannotWriteOrApplySchema()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await db.Database.MigrateAsync(cancellationToken);
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "fixture", Title = "Fixture" };
+        var author = new UserEntity
+        {
+            Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+            UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+        };
+        var post = new PostEntity { Id = Guid.NewGuid(), PostType = type, Slug = "product", Title = "Product", User = author };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "price", Title = "Price", Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        db.PostMetaValues.Add(new PostMetaValueEntity { Post = post, MetaField = price, Type = price.Type, Decimal = 4.125m });
+        await db.SaveChangesAsync(cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE ROLE cms_content_reader;
+            GRANT USAGE ON SCHEMA cms, public TO cms_content_reader;
+            GRANT SELECT ON ALL TABLES IN SCHEMA cms TO cms_content_reader;
+            GRANT SELECT ON public.meta_fields TO cms_content_reader;
+            GRANT EXECUTE ON FUNCTION cms.scalar_eav_column(integer) TO cms_content_reader;
+            """, cancellationToken);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE cms_content_reader", cancellationToken);
+            var activeMenus = await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM cms.read_active_nav_menus(NULL)")
+                .SingleAsync(cancellationToken);
+            activeMenus.Should().Be(0);
+            var storedPrice = await db.Database.SqlQuery<decimal>($"""
+                SELECT "decimal" AS "Value" FROM cms.read_post_meta_values(ARRAY[{post.Id}], ARRAY[{price.Id}], false)
+                """).SingleAsync(cancellationToken);
+            storedPrice.Should().Be(4.125m);
+            var write = await Assert.ThrowsAsync<PostgresException>(async () =>
+                await db.Database.SqlQueryRaw<string>("SELECT cms.lock_writable_post_type('fixture') AS \"Value\"")
+                    .SingleAsync(cancellationToken));
+            write.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE cms_content_reader", cancellationToken);
+            var ddl = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT cms.create_post_type_storage({type.Id})", cancellationToken));
+            ddl.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task CreatePostType_Rollback_RemovesCatalogRowAndExtensionTable()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

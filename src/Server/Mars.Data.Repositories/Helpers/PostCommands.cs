@@ -29,7 +29,7 @@ internal static class PostCommands
         {
             return await db.Database.SqlQuery<Guid>($"""
                 SELECT cms.create_post(
-                    {id}, {query.Type}, {query.UserId}, {query.Title}, {query.Slug}, {query.Tags.ToArray()},
+                    {id}, cms.lock_writable_post_type({query.Type}), {query.UserId}, {query.Title}, {query.Slug}, {query.Tags.ToArray()},
                     {query.Status}, {query.Content}, {query.Excerpt}, {query.LangCode}, {query.CategoryIds.ToArray()}, {metaJson}::jsonb
                 ) AS "Value"
                 """).SingleAsync(cancellationToken);
@@ -50,7 +50,7 @@ internal static class PostCommands
         {
             await db.Database.SqlQuery<Guid>($"""
                 SELECT cms.update_post(
-                    {query.Id}, {version}::xid, {query.Type},
+                    {query.Id}, {version}::xid, cms.lock_writable_post_type({query.Type}),
                     {query.Title}, {query.Slug}, {query.Tags.ToArray()}, {query.Status}, {query.Content},
                     {query.Excerpt}, {query.LangCode}, {query.CategoryIds.ToArray()}, {metaJson}::jsonb
                 ) AS "Value"
@@ -132,17 +132,18 @@ internal static class PostCommands
 
     private static MarsValidationException? ValidationError(PostgresException error) => error.ConstraintName switch
     {
-        "cms_create_post_type" or "cms_update_post_type" => MarsValidationException.FromSingleError("Type", error.MessageText),
+        "cms_create_post_type" or "cms_update_post_type" or "cms_writable_post_type" =>
+            MarsValidationException.FromSingleError("Type", error.MessageText),
         "cms_update_post_fields" => MarsValidationException.FromSingleError("MetaValues", error.MessageText),
         _ => PostScalarStorage.ValidationError(error),
     };
 
-    private static string SerializeMetaValues(IEnumerable<PostMetaValueEntity> metaValues)
+    internal static string SerializeMetaValues(IEnumerable<MetaValueBase> metaValues)
     {
         var values = metaValues.Select(value => new
         {
             Id = value.Id == Guid.Empty ? Guid.CreateVersion7() : value.Id,
-            value.PostId,
+            PostId = (value as PostMetaValueEntity)?.PostId,
             value.MetaFieldId,
             value.Type,
             value.Index,

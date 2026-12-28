@@ -17,7 +17,8 @@ public sealed class PostReferenceStorage
     public static bool IsMapped(MetaFieldType type, string? modelName)
         => type is MetaFieldType.File or MetaFieldType.Image
            || (type == MetaFieldType.Relation
-               && (modelName == "Post" || modelName?.StartsWith("Post.", StringComparison.Ordinal) == true));
+               && (modelName is "Post" or "File" or "User" or "Feedback" or "NavMenu"
+                   || modelName?.StartsWith("Post.", StringComparison.Ordinal) == true));
 
     public static IQueryable<PostReferenceStorage> Query(
         MarsDbContext db, Guid typeId, Guid[] fieldIds, Guid[]? postIds = null)
@@ -28,6 +29,8 @@ public sealed class PostReferenceStorage
                 SELECT value_id, post_id, field_id, "index", target_post_id AS target_id FROM cms.post_reference_values
                 UNION ALL
                 SELECT value_id, post_id, field_id, "index", file_id FROM cms.post_media_values
+                UNION ALL
+                SELECT value_id, post_id, field_id, "index", target_id FROM cms.post_builtin_reference_values
             ) AS reference
             JOIN cms.posts AS post ON post.id = reference.post_id
             WHERE post.post_type_id = {typeId} AND reference.field_id = ANY({fieldIds})
@@ -40,7 +43,7 @@ public sealed class PostReferenceStorage
         var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
         return postgres?.ConstraintName switch
         {
-            "cms_post_reference_model" or "cms_post_media_target" =>
+            "cms_post_reference_model" or "cms_post_media_target" or "cms_post_builtin_reference_target" =>
                 MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText),
             "fk_post_media_file" => MarsValidationException.FromSingleError("MetaValues", "Поле ссылается на отсутствующий файл."),
             "fk_post_reference_target" or "fk_post_reference_target_type" =>

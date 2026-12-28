@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Contracts.Common;
@@ -50,6 +51,9 @@ internal class NavMenuRepository : INavMenuRepository
             RolesInverse = query.RolesInverse,
         };
 
+        if (_marsDbContext.Database.IsNpgsql())
+            return await SaveMenuAsync(entity, creating: true, cancellationToken);
+
         await _marsDbContext.NavMenus.AddAsync(entity, cancellationToken);
         await _marsDbContext.SaveChangesAsync(cancellationToken);
 
@@ -62,27 +66,44 @@ internal class NavMenuRepository : INavMenuRepository
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        var entity = await _marsDbContext.NavMenus.FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken);
-
+        var isPostgreSql = _marsDbContext.Database.IsNpgsql();
+        var entity = isPostgreSql
+            ? new NavMenuEntity { Id = query.Id }
+            : await _marsDbContext.NavMenus.FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken);
         if (entity is null) throw new NotFoundException();
 
-        _marsDbContext.Entry(entity).CurrentValues.SetValues(new
-        {
-            Title = query.Title,
-            Slug = query.Slug,
-            Disabled = query.Disabled,
-            Tags = query.Tags.ToList(),
-            Class = query.Class,
-            Style = query.Style,
-            Roles = query.Roles.ToList(),
-            RolesInverse = query.RolesInverse,
-        });
-        // owned-коллекция не копируется через SetValues — присваивается явно,
-        // иначе изменения пунктов меню не попадают в БД
+        entity.Title = query.Title;
+        entity.Slug = query.Slug;
+        entity.Disabled = query.Disabled;
+        entity.Tags = query.Tags.ToList();
+        entity.Class = query.Class;
+        entity.Style = query.Style;
+        entity.Roles = query.Roles.ToList();
+        entity.RolesInverse = query.RolesInverse;
         entity.MenuItems = MapToItems(query.MenuItems);
+        if (isPostgreSql)
+        {
+            await SaveMenuAsync(entity, creating: false, cancellationToken);
+            return;
+        }
+
         entity.ModifiedAt = DateTimeOffset.Now;
 
         await _marsDbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<Guid> SaveMenuAsync(NavMenuEntity menu, bool creating, CancellationToken cancellationToken)
+    {
+        var id = menu.Id == Guid.Empty && creating ? Guid.CreateVersion7() : menu.Id;
+        var items = JsonSerializer.Serialize(menu.MenuItems.Select(item => new
+        {
+            item.Id, item.ParentId, item.Title, item.Url, item.Icon, item.Roles, item.RolesInverse,
+            item.Class, item.Style, item.OpenInNewTab, item.Disabled, item.IsHeader, item.IsDivider,
+        }));
+        return await _marsDbContext.Database.SqlQuery<Guid?>($"""
+            SELECT cms.save_nav_menu({id}, {creating}, {menu.Title}, {menu.Slug}, {menu.Disabled},
+                {menu.Tags.ToArray()}, {items}::jsonb, {menu.Class}, {menu.Style}, {menu.Roles.ToArray()}, {menu.RolesInverse}) AS "Value"
+            """).SingleAsync(cancellationToken) ?? throw new NotFoundException();
     }
 
     NavMenuItem MapItem(NavMenuItemDto item)
@@ -111,6 +132,12 @@ internal class NavMenuRepository : INavMenuRepository
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            if (await DeleteMenusAsync([id], cancellationToken) == 0) throw new NotFoundException();
+            return;
+        }
+
         var entity = await _marsDbContext.NavMenus.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (entity is null) throw new NotFoundException();
@@ -125,8 +152,15 @@ internal class NavMenuRepository : INavMenuRepository
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        return _marsDbContext.NavMenus.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        return _marsDbContext.Database.IsNpgsql()
+            ? DeleteMenusAsync(query.Ids.ToArray(), cancellationToken)
+            : _marsDbContext.NavMenus.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
     }
+
+    private Task<int> DeleteMenusAsync(Guid[] ids, CancellationToken cancellationToken)
+        => _marsDbContext.Database.SqlQuery<int>($"""
+            SELECT cms.delete_nav_menus({ids}) AS "Value"
+            """).SingleAsync(cancellationToken);
 
     /// <summary>
     /// Throws if this class has been disposed.

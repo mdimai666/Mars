@@ -9,6 +9,7 @@ using Mars.Data.Entities;
 using Mars.Data.Extensions;
 using Mars.Data.Repositories.Mappings;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Mars.Data.Repositories;
 
@@ -62,7 +63,7 @@ internal class PostCategoryRepository : IPostCategoryRepository
         Guid[] pathIds;
         string slugPath;
 
-        if (query.ParentId is null)
+        if (query.ParentId is null || _marsDbContext.Database.IsNpgsql())
         {
             pathIds = [query.Id.Value];
             slugPath = '/' + query.Slug;
@@ -77,7 +78,7 @@ internal class PostCategoryRepository : IPostCategoryRepository
         var entity = query.ToEntity(pathIds, slugPath);
 
         await _marsDbContext.PostCategories.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await SaveCategoryChangesAsync(cancellationToken);
         _marsDbContext.Entry(entity).State = EntityState.Detached;
 
         return entity.Id;
@@ -108,7 +109,7 @@ internal class PostCategoryRepository : IPostCategoryRepository
             pathIds = [query.Id];
             slugPath = '/' + query.Slug;
         }
-        else if (isParentChanged)
+        else if (isParentChanged && !_marsDbContext.Database.IsNpgsql())
         {
             var parent = await _marsDbContext.PostCategories.FirstAsync(s => s.Id == query.ParentId);
             pathIds = [.. parent.PathIds, query.Id];
@@ -127,12 +128,24 @@ internal class PostCategoryRepository : IPostCategoryRepository
             MetaValuesTools.ModifyMetaValues(_marsDbContext, entity.MetaValues!, query.MetaValues, entity.ModifiedAt!.Value);
         }
 
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await SaveCategoryChangesAsync(cancellationToken);
 
-        if (graphValuesChanged)
+        if (graphValuesChanged && !_marsDbContext.Database.IsNpgsql())
             await RecalculateCategoryPathHierarchyFallback(query.PostCategoryTypeId, query.Id, false, cancellationToken);
 
         _marsDbContext.Entry(entity).State = EntityState.Detached;
+    }
+
+    private async Task SaveCategoryChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _marsDbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { ConstraintName: "cms_post_category_parent" } postgres)
+        {
+            throw MarsValidationException.FromSingleError("ParentId", postgres.MessageText);
+        }
     }
 
     public async Task RecalculateCategoryPathHierarchyFallback(Guid postCategoryTypeId, Guid updatingItemId, bool force, CancellationToken cancellationToken)

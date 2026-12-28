@@ -11,6 +11,7 @@ using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.Extensions;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace Mars.Integration.Tests.Controllers.Feedbacks;
 
@@ -76,6 +77,22 @@ public class UpdateFeedbackTests : ApplicationTests
             .ComparingRecordsByValue()
             .ComparingByMembers<UpdateFeedbackRequest>()
             .ExcludingMissingMembers());
+    }
+
+    [IntegrationFact]
+    public async Task MarkRead_AlreadyReadFeedback_PreservesModificationDate()
+    {
+        var client = AppFixture.GetClient();
+        var id = await client.Request(_apiUrl).PostJsonAsync(_fixture.Create<CreateFeedbackRequest>()).ReceiveJson<Guid>();
+        var timestamps = DbContext.Feedbacks.Where(feedback => feedback.Id == id).Select(feedback => feedback.ModifiedAt);
+        var first = await client.Request(_apiUrl, id, "read").PostAsync().ReceiveJson<FeedbackDetailResponse>();
+        var modifiedAt = await timestamps.SingleAsync();
+        var repeated = await client.Request(_apiUrl, id, "read").PostAsync().ReceiveJson<FeedbackDetailResponse>();
+
+        first.IsRead.Should().BeTrue();
+        repeated.IsRead.Should().BeTrue();
+        modifiedAt.Should().NotBeNull();
+        (await timestamps.SingleAsync()).Should().Be(modifiedAt);
     }
 
     [IntegrationFact]

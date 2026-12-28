@@ -154,6 +154,12 @@ internal class PostRepository : IPostRepository
         ArgumentNullException.ThrowIfNull(items, nameof(items));
         if (items.Count == 0) return;
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            await PostCommands.UpsertGeneratedValuesAsync(_marsDbContext, items, cancellationToken);
+            return;
+        }
+
         var postIds = items.Select(s => s.PostId).Distinct().ToList();
         var posts = await _marsDbContext.Posts
             .Include(s => s.MetaValues)

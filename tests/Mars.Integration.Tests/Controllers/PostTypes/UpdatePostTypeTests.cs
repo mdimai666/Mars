@@ -33,6 +33,24 @@ public class UpdatePostTypeTests : ApplicationTests
     }
 
     [IntegrationFact]
+    public async Task UpdatePostType_AuthenticatedNonAdmin_RejectsSchemaChange()
+    {
+        var db = DbContext;
+        var user = _fixture.Create<UserEntity>();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var type = await db.PostTypes.AsNoTracking().FirstAsync(item => item.TypeName == "post");
+        using var client = AppFixture.GetClientForUser(user.Id);
+        var request = _fixture.Create<UpdatePostTypeRequest>() with { Id = type.Id, TypeName = type.TypeName, MetaFields = [] };
+
+        var result = await client.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(request);
+
+        result.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        (await db.PostTypes.AsNoTracking().Where(item => item.Id == type.Id).Select(item => item.Version).SingleAsync())
+            .Should().Be(type.Version);
+    }
+
+    [IntegrationFact]
     public async Task UpdatePostType_ChangeOptionalScalarField_PreservesProductAndColumnName()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

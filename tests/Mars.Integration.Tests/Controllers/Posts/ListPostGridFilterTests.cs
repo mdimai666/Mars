@@ -531,9 +531,10 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var delete = await client.Request("/api/Post", target.Id).AllowAnyHttpStatus().DeleteAsync();
         delete.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await delete.GetStringAsync());
-        var deleteMany = await client.Request("/api/Post/DeleteMany").AppendQueryParam("ids", target.Id)
+        var deleteMany = await client.Request("/api/Post/DeleteMany").AppendQueryParam("ids", new[] { target.Id, otherProduct.Id })
             .AllowAnyHttpStatus().DeleteAsync();
         deleteMany.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await deleteMany.GetStringAsync());
+        (await db.Posts.AnyAsync(post => post.Id == otherProduct.Id, cancellationToken)).Should().BeTrue();
         var deleteType = await client.Request("/api/PostType", manufacturer.Id).AllowAnyHttpStatus().DeleteAsync();
         deleteType.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await deleteType.GetStringAsync());
 
@@ -650,12 +651,17 @@ public partial class ListPostGridFilterTests : ApplicationTests
             Id = Guid.NewGuid(), PostType = type, Key = "cover", Title = "Cover",
             Type = EMetaFieldType.Image, IsNullable = true,
         };
+        var relatedFile = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "related_file", Title = "Related file",
+            Type = EMetaFieldType.Relation, ModelName = "File", IsNullable = true,
+        };
         var userId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken);
         var document = File("document", "pdf");
         var replacement = File("replacement", "pdf");
         var image = File("cover", "jpg");
         db.Files.AddRange(document, replacement, image);
-        db.MetaFields.AddRange(attachment, cover);
+        db.MetaFields.AddRange(attachment, cover, relatedFile);
         await db.SaveChangesAsync(cancellationToken);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
@@ -666,10 +672,12 @@ public partial class ListPostGridFilterTests : ApplicationTests
             {
                 [attachment.Key] = JsonValue.Create(document.Id)!,
                 [cover.Key] = JsonValue.Create(image.Id)!,
+                [relatedFile.Key] = JsonValue.Create(document.Id)!,
             },
         }).ReceiveJson<PostJsonResponse>();
         FileId(created, attachment.Key).Should().Be(document.Id);
         FileId(created, cover.Key).Should().Be(image.Id);
+        FileId(created, relatedFile.Key).Should().Be(document.Id);
 
         var update = new UpdatePostJsonRequest
         {
@@ -679,6 +687,11 @@ public partial class ListPostGridFilterTests : ApplicationTests
         };
         var updated = await client.Request("/api/PostJson").PutJsonAsync(update).ReceiveJson<PostJsonResponse>();
         FileId(updated, attachment.Key).Should().Be(replacement.Id);
+        var invalid = await client.Request("/api/PostJson").AllowAnyHttpStatus().PutJsonAsync(update with
+        {
+            Meta = new Dictionary<string, JsonNode> { [relatedFile.Key] = JsonValue.Create(Guid.NewGuid())! },
+        });
+        invalid.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await invalid.GetStringAsync());
 
         var query = new ListPostQueryRequest { MetaFields = [attachment.Key, cover.Key] };
         var url = client.Request("/api/Post/by-type", type.TypeName, "list/offset").AppendQueryParam(query);
@@ -694,9 +707,11 @@ public partial class ListPostGridFilterTests : ApplicationTests
             Meta = new Dictionary<string, JsonNode> { [attachment.Key] = new JsonArray() },
         });
         await client.Request("/api/Media", image.Id).DeleteAsync();
+        await client.Request("/api/Media", document.Id).DeleteAsync();
         var detail = await client.Request("/api/PostJson", created.Id).GetJsonAsync<PostJsonResponse>();
         detail.Meta.GetValueOrDefault(attachment.Key).Should().BeNull();
         detail.Meta[cover.Key].Should().BeNull();
+        detail.Meta[relatedFile.Key].Should().BeNull();
         (await url.GetJsonAsync<ListDataResult<PostListItemResponse>>()).Items.Should().BeEmpty();
 
         FileEntity File(string name, string extension) => new()

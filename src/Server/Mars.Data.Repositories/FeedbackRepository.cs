@@ -36,6 +36,16 @@ internal class FeedbackRepository : IFeedbackRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            var id = Guid.CreateVersion7();
+            var kind = (int)TypeParse(query.Type);
+            return await _marsDbContext.Database.SqlQuery<Guid>($"""
+                SELECT cms.create_feedback({id}, {query.Title}, {kind}, {query.Content},
+                    {query.Email}, {query.Phone}, {query.FilledUsername}, {query.AuthorizedUserId}) AS "Value"
+                """).SingleAsync(cancellationToken);
+        }
+
         var entity = new FeedbackEntity
         {
             Title = query.Title,
@@ -61,6 +71,16 @@ internal class FeedbackRepository : IFeedbackRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            var kind = (int)TypeParse(query.Type);
+            var updated = await _marsDbContext.Database.SqlQuery<bool>($"""
+                SELECT cms.update_feedback_type({query.Id}, {kind}) AS "Value"
+                """).SingleAsync(cancellationToken);
+            if (!updated) throw new NotFoundException();
+            return;
+        }
+
         var entity = await _marsDbContext.Feedbacks.FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken);
 
         if (entity is null) throw new NotFoundException();
@@ -79,6 +99,12 @@ internal class FeedbackRepository : IFeedbackRepository, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            if (await DeleteFeedbacksAsync([id], cancellationToken) == 0) throw new NotFoundException();
+            return;
+        }
+
         var entity = await _marsDbContext.Feedbacks.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (entity is null) throw new NotFoundException();
@@ -91,6 +117,11 @@ internal class FeedbackRepository : IFeedbackRepository, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
+
+        if (_marsDbContext.Database.IsNpgsql())
+            return await _marsDbContext.Database.SqlQuery<bool?>($"""
+                SELECT cms.mark_feedback_read({id}) AS "Value"
+                """).SingleAsync(cancellationToken) ?? throw new NotFoundException();
 
         var entity = await _marsDbContext.Feedbacks.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
@@ -187,6 +218,13 @@ internal class FeedbackRepository : IFeedbackRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        return _marsDbContext.Feedbacks.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        return _marsDbContext.Database.IsNpgsql()
+            ? DeleteFeedbacksAsync(query.Ids.ToArray(), cancellationToken)
+            : _marsDbContext.Feedbacks.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
     }
+
+    private Task<int> DeleteFeedbacksAsync(Guid[] ids, CancellationToken cancellationToken)
+        => _marsDbContext.Database.SqlQuery<int>($"""
+            SELECT cms.delete_feedbacks({ids}) AS "Value"
+            """).SingleAsync(cancellationToken);
 }

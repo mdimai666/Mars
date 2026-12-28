@@ -23,7 +23,7 @@ internal static class PostCommands
     internal static async Task<Guid> CreateAsync(MarsDbContext db, CreatePostQuery query, CancellationToken cancellationToken)
     {
         var id = query.Id.GetValueOrDefault() == Guid.Empty ? Guid.CreateVersion7() : query.Id!.Value;
-        var metaJson = SerializeMetaValues(query.MetaValues);
+        var metaJson = SerializeMetaValues(query.MetaValues.Select(value => value.ToEntity<PostMetaValueEntity>()));
 
         try
         {
@@ -43,7 +43,8 @@ internal static class PostCommands
     internal static async Task UpdateAsync(MarsDbContext db, UpdatePostQuery query, CancellationToken cancellationToken)
     {
         var version = await ReadVersionAsync(db, query.Id, cancellationToken);
-        var metaJson = query.MetaValues is null ? null : SerializeMetaValues(query.MetaValues);
+        var metaJson = query.MetaValues is null ? null
+            : SerializeMetaValues(query.MetaValues.Select(value => value.ToEntity<PostMetaValueEntity>()));
 
         try
         {
@@ -69,6 +70,38 @@ internal static class PostCommands
     {
         var version = await ReadVersionAsync(db, id, cancellationToken);
         await DeleteAsync(db, [id], version, cancellationToken);
+    }
+
+    internal static async Task UpsertGeneratedValuesAsync(
+        MarsDbContext db, IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
+    {
+        var fieldIds = items.Select(item => item.MetaField.Id).Distinct().ToArray();
+        var fields = await db.MetaFields.AsNoTracking().Where(field => fieldIds.Contains(field.Id))
+            .ToDictionaryAsync(field => field.Id, cancellationToken);
+        var values = new Dictionary<(Guid, Guid), PostMetaValueEntity>();
+        foreach (var item in items)
+        {
+            if (!fields.TryGetValue(item.MetaField.Id, out var field)) throw new NotFoundException();
+            var value = new PostMetaValueEntity { PostId = item.PostId, MetaFieldId = field.Id, Type = field.Type };
+            value.Set(field, item.Value);
+            values[(item.PostId, field.Id)] = value;
+        }
+        var metaJson = SerializeMetaValues(values.Values);
+
+        try
+        {
+            await db.Database.SqlQuery<int>($"""
+                SELECT cms.upsert_generated_post_meta_values({metaJson}::jsonb) AS "Value"
+                """).SingleAsync(cancellationToken);
+        }
+        catch (PostgresException error) when (error.ConstraintName == "cms_generated_post_meta_owner")
+        {
+            throw new NotFoundException(error.MessageText);
+        }
+        catch (PostgresException error) when (ValidationError(error) is { } validation)
+        {
+            throw validation;
+        }
     }
 
     internal static async Task<int> DeleteAsync(
@@ -104,11 +137,12 @@ internal static class PostCommands
         _ => PostScalarStorage.ValidationError(error),
     };
 
-    private static string SerializeMetaValues(IEnumerable<ModifyMetaValueDetailQuery> metaValues)
+    private static string SerializeMetaValues(IEnumerable<PostMetaValueEntity> metaValues)
     {
-        var values = metaValues.Select(value => value.ToEntity<PostMetaValueEntity>()).Select(value => new
+        var values = metaValues.Select(value => new
         {
             Id = value.Id == Guid.Empty ? Guid.CreateVersion7() : value.Id,
+            value.PostId,
             value.MetaFieldId,
             value.Type,
             value.Index,

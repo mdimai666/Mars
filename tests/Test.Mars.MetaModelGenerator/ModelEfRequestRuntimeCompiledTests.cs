@@ -80,10 +80,14 @@ public class ModelEfRequestRuntimeCompiledTests : MetaModelGeneratorTests
 
         //Act
         var result = SelectQuery(query, compiledType);
+        var cmsQuery = (IQueryable)compiledType.GetMethod("Query", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [ef, query])!;
 
         //Assert
         typeof(PostEntity).IsAssignableFrom(compiledType);
         result.Should().NotBeNull();
+        var cmsPosts = Enumerable.Cast<PostEntity>(cmsQuery).ToDictionary(post => post.Id);
+        cmsPosts.Should().HaveCount(posts.Count);
         foreach (var _mtPost in (result as IEnumerable<object>))
         {
             var mtPost = _mtPost as IBasicUserEntity;
@@ -99,6 +103,8 @@ public class ModelEfRequestRuntimeCompiledTests : MetaModelGeneratorTests
             //Assert.Equalen(mfValue, mtFieldValue);
             //mfValue.Should().BeEquivalentTo(mtFieldValue);
             mtFieldValue.Should().BeEquivalentTo(mfValue);
+            var cmsFieldValue = compiledType.GetProperty(mfKey)!.GetValue(cmsPosts[post.Id]);
+            cmsFieldValue.Should().BeEquivalentTo(mfValue);
         }
     }
 

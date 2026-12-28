@@ -224,6 +224,10 @@
 - Чтение метаполей карточки и грида использует `cms.read_post_meta_values`.
   При изменении типа PostgreSQL обновляет каталог и таблицу в одной транзакции.
   Миграция `RemoveCmsPostTypeViews` удаляет прежние представления `mt_view_*` CMS.
+- Шаблоны и Nodes используют прежний синтаксис QueryLang, например
+  `ef.product.OrderByDescending(CreatedAt).Take(10)` в шаблоне. QueryLang читает
+  свойства модели через операцию CMS. Сгенерированный C# даёт тот же источник
+  через `ProductMto.Query(db, db.Posts.Where(post => post.PostType.TypeName == "product"))`.
 
 ## Решения и конвенции — чего придерживаться
 

@@ -31,6 +31,13 @@ public class GenSourceCodeMaster
         var sb = new StringBuilder();
 
         var selectExpression = GenSourceCodeMasterHelper.AddTabsToLines(SelectExpressionString(baseEntityType, fields, newClassName));
+        var cmsSelector = baseEntityType == typeof(PostEntity)
+            ? $$"""
+                public static IQueryable<{{newClassName}}> Query(
+                    global::Mars.Data.Contexts.MarsDbContext db, IQueryable<{{nameof(PostEntity)}}> posts)
+                    => posts.Select(global::Mars.Data.Extensions.PostModelProjection.Bind(db, {{selectExpressionGetterName}}));
+                """
+            : "";
 
         var code = $$"""
             /// <summary>
@@ -43,6 +50,8 @@ public class GenSourceCodeMaster
 
                 // select expression
                 {{selectExpression}}
+
+                {{GenSourceCodeMasterHelper.AddTabsToLines(cmsSelector)}}
             }
             """;
 

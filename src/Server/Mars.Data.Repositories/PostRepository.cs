@@ -6,7 +6,6 @@ using Mars.Cms.Contracts.PostTypes;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Contracts.Common;
 using Mars.Contracts.Extensions;
-using Mars.Core.Exceptions;
 using Mars.Core.Extensions;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
@@ -86,160 +85,32 @@ internal class PostRepository : IPostRepository
             post.MetaValues = values[post.Id].ToList();
     }
 
-    public async Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken)
+    public Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        if (_marsDbContext.Database.IsNpgsql())
-            return await PostCommands.CreateAsync(_marsDbContext, query, cancellationToken);
-
-        var postType = await _marsDbContext.PostTypes.Include(s => s.Statuses)
-                                                     .FirstAsync(s => s.TypeName == query.Type);
-
-        var entity = query.ToEntity(postType);
-
-        await _marsDbContext.Posts.AddAsync(entity, cancellationToken);
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
-        _marsDbContext.Entry(entity).State = EntityState.Detached;
-
-        return entity.Id;
+        ArgumentNullException.ThrowIfNull(query);
+        return PostCommands.CreateAsync(_marsDbContext, query, cancellationToken);
     }
 
-    public async Task Update(UpdatePostQuery query, CancellationToken cancellationToken)
+    public Task<long> Update(UpdatePostQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            await PostCommands.UpdateAsync(_marsDbContext, query, cancellationToken);
-            return;
-        }
-
-        var entity = await _marsDbContext.Posts.Include(s => s.PostType)
-                                                    .ThenInclude(s => s!.Statuses)
-                                                .Include(s => s.MetaValues!)
-                                                    .ThenInclude(s => s.MetaField)
-                                                .Include(s => s.PostPostCategories)
-                                                .FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken)
-                                                ?? throw new NotFoundException();
-
-        entity.UpdateEntity(query);
-
-        if (query.MetaValues is not null)
-        {
-            MetaValuesTools.ModifyMetaValues(_marsDbContext, entity.MetaValues!, query.MetaValues, entity.ModifiedAt!.Value);
-        }
-
-        var targetType = entity.PostType!;
-        if (targetType.TypeName != query.Type)
-        {
-            targetType = await _marsDbContext.PostTypes.Include(s => s.Statuses)
-                                                       .FirstAsync(s => s.TypeName == query.Type);
-            entity.PostTypeId = targetType.Id;
-        }
-        entity.StatusId = PostMapping.ResolveStatusId(targetType, query.Status);
-
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
-        _marsDbContext.Entry(entity).State = EntityState.Detached;
+        ArgumentNullException.ThrowIfNull(query);
+        return PostCommands.UpdateAsync(_marsDbContext, query, cancellationToken);
     }
 
-    public async Task UpsertMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
+    public Task UpsertMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(items, nameof(items));
-        if (items.Count == 0) return;
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            await PostCommands.UpsertGeneratedValuesAsync(_marsDbContext, items, cancellationToken);
-            return;
-        }
-
-        var postIds = items.Select(s => s.PostId).Distinct().ToList();
-        var posts = await _marsDbContext.Posts
-            .Include(s => s.MetaValues)
-            .Where(s => postIds.Contains(s.Id))
-            .ToListAsync(cancellationToken);
-
-        var fieldIds = items.Select(s => s.MetaField.Id).Distinct().ToList();
-        var fields = await _marsDbContext.MetaFields
-            .Where(s => fieldIds.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, cancellationToken);
-
-        foreach (var item in items)
-        {
-            var post = posts.FirstOrDefault(s => s.Id == item.PostId)
-                ?? throw new NotFoundException($"post '{item.PostId}' not found");
-            var field = fields[item.MetaField.Id];
-
-            var row = post.MetaValues!.Where(v => v.MetaFieldId == field.Id)
-                                      .OrderBy(v => v.Index)
-                                      .FirstOrDefault();
-
-            if (row is null)
-            {
-                row = new PostMetaValueEntity
-                {
-                    Id = Guid.NewGuid(),
-                    PostId = post.Id,
-                    MetaFieldId = field.Id,
-                    Type = field.Type,
-                    Index = 0,
-                    CreatedAt = DateTimeOffset.Now,
-                };
-                post.MetaValues.Add(row);
-                await _marsDbContext.PostMetaValues.AddAsync(row, cancellationToken);
-            }
-
-            row.Set(field, item.Value);
-            row.ModifiedAt = DateTimeOffset.Now;
-        }
-
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
+        ArgumentNullException.ThrowIfNull(items);
+        return items.Count == 0 ? Task.CompletedTask : PostCommands.UpsertGeneratedValuesAsync(_marsDbContext, items, cancellationToken);
     }
 
-    public async Task Delete(Guid id, CancellationToken cancellationToken)
+    public Task<int> DeleteMany(IReadOnlyDictionary<Guid, long> versions, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            await PostCommands.DeleteAsync(_marsDbContext, id, cancellationToken);
-            return;
-        }
-
-        var entity = await _marsDbContext.Posts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        _marsDbContext.Remove(entity);
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
-    }
-
-    public async Task<int> DeleteMany(DeleteManyPostQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        if (_marsDbContext.Database.IsNpgsql())
-            return await PostCommands.DeleteAsync(_marsDbContext, query.Ids.ToArray(), expectedVersion: null, cancellationToken);
-
-
-        try
-        {
-            return await _marsDbContext.Posts.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
-        }
-        catch (Exception error) when (PostReferenceStorage.ValidationError(error) is { } validation)
-        {
-            throw validation;
-        }
+        ArgumentNullException.ThrowIfNull(versions);
+        return PostCommands.DeleteAsync(_marsDbContext, versions, cancellationToken);
     }
 
     /// <summary>

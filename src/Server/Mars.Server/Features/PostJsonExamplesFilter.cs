@@ -46,6 +46,7 @@ public class PostJsonExamplesFilter : IOperationFilter
             {
                 var example = new UpdatePostJsonRequest
                 {
+                    ExpectedVersion = 123,
                     Id = Guid.Empty,
                     Title = "Sample Post",
                     Type = "post",

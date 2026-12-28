@@ -253,7 +253,7 @@ public class PostTypeEditModel : IBasicEntity
 
     public static Task DeleteAction(IMarsWebApiClient client, PostTypeEditModel postType)
     {
-        return client.PostType.Delete(postType.Id);
+        return client.PostType.Delete(postType.Id, postType.ExpectedVersion);
     }
 
     public CreatePostTypeRequest ToCreateRequest()

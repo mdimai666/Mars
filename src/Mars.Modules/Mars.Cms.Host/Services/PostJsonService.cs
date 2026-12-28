@@ -174,6 +174,7 @@ internal class PostJsonService : IPostJsonService
     UpdatePostQuery ToUpdateQuery(UpdatePostJsonQuery query, IReadOnlyCollection<ModifyMetaValueDetailQuery>? meta, PostTypeDetail postType)
         => new()
         {
+            ExpectedVersion = query.ExpectedVersion,
             Id = query.Id,
             Title = query.Title,
             Slug = query.Slug,

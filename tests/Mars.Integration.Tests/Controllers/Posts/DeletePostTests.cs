@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Mars.Integration.Tests.Controllers.Posts;
 
-/// <seealso cref="PostController.Delete(Guid, CancellationToken)"/>
+/// <seealso cref="PostController.Delete(Guid, CancellationToken, long?)"/>
 public class DeletePostTests : ApplicationTests
 {
     const string _apiUrl = "/api/Post";

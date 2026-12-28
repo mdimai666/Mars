@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Globalization;
 using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
@@ -333,11 +332,11 @@ public partial class ListPostGridFilterTests : ApplicationTests
         await db.SaveChangesAsync(cancellationToken);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
-        var updated = await UpdatePriceAsync(first, 12.25m);
+        await UpdatePriceAsync(first, 12.25m);
         await UpdatePriceAsync(second, 30.5m);
         await AssertPriceAsync(first, 12.25m);
 
-        await UpdatePriceAsync(first, 42.375m);
+        var updated = await UpdatePriceAsync(first, 42.375m);
         await AssertPriceAsync(first, 42.375m);
 
         var sort = PostTypeGridConstants.MetaSortPrefix + field.Key;
@@ -380,12 +379,12 @@ public partial class ListPostGridFilterTests : ApplicationTests
             var post = await client.Request("/api/PostJson", id).GetJsonAsync<PostJsonResponse>();
             var update = new UpdatePostJsonRequest
             {
-                Id = id, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
+                Id = id, ExpectedVersion = post.Version, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
                 Content = null, Status = "draft", Excerpt = null, LangCode = null,
                 Meta = new Dictionary<string, JsonNode> { [field.Key] = JsonValue.Create(price)! },
             };
-            await client.Request("/api/PostJson").PutJsonAsync(update);
-            return update;
+            var saved = await client.Request("/api/PostJson").PutJsonAsync(update).ReceiveJson<PostJsonResponse>();
+            return update with { ExpectedVersion = saved.Version };
         }
 
         async Task AssertPriceAsync(Guid postId, decimal expected)
@@ -587,7 +586,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         var version = await posts.Select(post => post.Version).SingleAsync(cancellationToken);
         var request = new UpdatePostJsonRequest
         {
-            Id = product.Id, Type = newType.TypeName, Title = "Listed product", Slug = product.Slug, Tags = [],
+            Id = product.Id, ExpectedVersion = product.Version, Type = newType.TypeName, Title = "Listed product", Slug = product.Slug, Tags = [],
             Status = "listed", Content = null, Excerpt = null, LangCode = null, Meta = Values(manufacturer.Id),
         };
 
@@ -614,8 +613,8 @@ public partial class ListPostGridFilterTests : ApplicationTests
             .Decimal.Should().Be(18.75m);
 
         var stale = await Assert.ThrowsAsync<PostgresException>(async () =>
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT cms.update_post({product.Id}, {version.ToString(CultureInfo.InvariantCulture)}::xid,
+            await db.Database.SqlQuery<long>($"""
+                SELECT cms.update_post({product.Id}, {version},
                     {oldType.TypeName}, 'Stale edit', {product.Slug}, ARRAY[]::text[], 'draft',
                     NULL, NULL, '', ARRAY[]::uuid[], NULL) AS "Value"
                 """).SingleAsync(cancellationToken));
@@ -685,7 +684,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var update = new UpdatePostJsonRequest
         {
-            Id = created.Id, Type = type.TypeName, Title = created.Title, Slug = created.Slug, Tags = [],
+            Id = created.Id, ExpectedVersion = created.Version, Type = type.TypeName, Title = created.Title, Slug = created.Slug, Tags = [],
             Content = null, Status = null, Excerpt = null, LangCode = null,
             Meta = new Dictionary<string, JsonNode> { [attachment.Key] = JsonValue.Create(replacement.Id)! },
         };
@@ -693,6 +692,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         FileId(updated, attachment.Key).Should().Be(replacement.Id);
         var invalid = await client.Request("/api/PostJson").AllowAnyHttpStatus().PutJsonAsync(update with
         {
+            ExpectedVersion = updated.Version,
             Meta = new Dictionary<string, JsonNode> { [relatedFile.Key] = JsonValue.Create(Guid.NewGuid())! },
         });
         invalid.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await invalid.GetStringAsync());
@@ -708,6 +708,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         await client.Request("/api/PostJson").PutJsonAsync(update with
         {
+            ExpectedVersion = updated.Version,
             Meta = new Dictionary<string, JsonNode> { [attachment.Key] = new JsonArray() },
         });
         await client.Request("/api/Media", image.Id).DeleteAsync();
@@ -798,7 +799,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var update = new UpdatePostJsonRequest
         {
-            Id = created.Id, Type = type.TypeName, Title = created.Title, Slug = created.Slug, Tags = [],
+            Id = created.Id, ExpectedVersion = created.Version, Type = type.TypeName, Title = created.Title, Slug = created.Slug, Tags = [],
             Content = null, Excerpt = null, LangCode = null, Status = null,
             Meta = new Dictionary<string, JsonNode> { [labels.Key] = Choices(first, second) },
         };
@@ -809,6 +810,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         (await StoredLabelsAsync()).Should().Equal(first, second);
         await client.Request("/api/PostJson").PutJsonAsync(update with
         {
+            ExpectedVersion = updated.Version,
             Meta = new Dictionary<string, JsonNode> { [labels.Key] = Choices() },
         });
         (await StoredLabelsAsync()).Should().BeEmpty();
@@ -888,7 +890,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var update = new UpdatePostJsonRequest
         {
-            Id = id, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
+            Id = id, ExpectedVersion = post.Version, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
             Content = null, Status = "draft", Excerpt = null, LangCode = null,
             Meta = Values(75.5m, 5m, 75.5m),
         };
@@ -897,7 +899,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
             .Should().Equal(75.5m, 5m, 75.5m);
         (await ReadStoredAsync()).Select(value => value.Decimal).Should().Equal(75.5m, 5m, 75.5m);
 
-        await client.Request("/api/PostJson").PutJsonAsync(update with { Meta = Values() });
+        await client.Request("/api/PostJson").PutJsonAsync(update with { ExpectedVersion = updated.Version, Meta = Values() });
         (await ReadStoredAsync()).Should().BeEmpty();
         var empty = await ListOffsetAsync(client, query with { Filters = [new() { Key = prices.Key, Op = PostGridFilterOps.Empty }] });
         empty.Items.Select(item => item.Id).Should().BeEquivalentTo([id, blankId]);

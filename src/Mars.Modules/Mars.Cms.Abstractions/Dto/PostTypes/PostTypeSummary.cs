@@ -6,6 +6,8 @@ namespace Mars.Cms.Abstractions.Dto.PostTypes;
 
 public record PostTypeSummary : IHasId
 {
+    public uint Version { get; init; }
+
     public required Guid Id { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public required string Title { get; init; }

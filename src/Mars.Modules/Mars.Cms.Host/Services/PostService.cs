@@ -160,10 +160,10 @@ internal class PostService : IPostService
     public async Task<PostDetail> Update(UpdatePostQuery query, CancellationToken cancellationToken)
     {
         await _validatorFactory.ValidateAndThrowAsync(query, cancellationToken);
-        //await _validatorFactory.ValidateAndThrowAsync<UpdatePostQueryValidator, UpdatePostQuery>(query, cancellationToken);
 
-        await _postRepository.Update(query, cancellationToken);
-        var updated = await GetDetail(query.Id, renderContent: false, cancellationToken);
+        var version = await _postRepository.Update(query, cancellationToken);
+        var detail = await GetDetail(query.Id, renderContent: false, cancellationToken);
+        var updated = detail with { Version = version };
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.PostUpdate(updated.Type), updated);
         _eventManager.TriggerEvent(payload);
@@ -171,13 +171,13 @@ internal class PostService : IPostService
         return updated;
     }
 
-    public async Task<PostSummary> Delete(Guid id, CancellationToken cancellationToken)
+    public async Task<PostSummary> Delete(Guid id, CancellationToken cancellationToken, long? expectedVersion = null)
     {
         await _validatorFactory.ValidateAndThrowAsync<Guid, DeletePostQueryValidator>(id, cancellationToken);
 
         var post = await Get(id, cancellationToken) ?? throw new NotFoundException();
 
-        await _postRepository.Delete(id, cancellationToken);
+        await _postRepository.DeleteMany(new Dictionary<Guid, long> { [id] = expectedVersion ?? post.Version }, cancellationToken);
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.PostDelete(post.Type), post);
         _eventManager.TriggerEvent(payload);
@@ -190,7 +190,8 @@ internal class PostService : IPostService
 
         var posts = await _postRepository.ListAll(new() { Type = null, Ids = query.Ids }, cancellationToken);
 
-        await _postRepository.DeleteMany(query, cancellationToken);
+        if (posts.Count != query.Ids.Distinct().Count()) throw new NotFoundException();
+        await _postRepository.DeleteMany(posts.ToDictionary(item => item.Id, item => item.Version), cancellationToken);
 
         foreach (var post in posts)
         {

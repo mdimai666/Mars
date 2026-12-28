@@ -13,6 +13,8 @@ public class UpdatePostJsonQueryValidator : AbstractValidator<UpdatePostJsonQuer
                                         IPostRepository postRepository,
                                         IMetaValuesValidator metaValuesValidator)
     {
+        RuleFor(x => x.ExpectedVersion).NotNull();
+
         RuleFor(x => x)
             .CustomAsync(async (x, context, cancellationToken) =>
             {

@@ -77,6 +77,7 @@ public class UpdatePostJsonTests : ApplicationTests
         var post = _fixture.Create<UpdatePostJsonRequest>() with
         {
             Id = createdPost.Id,
+            ExpectedVersion = createdPost.Version,
             Meta = metaValuesUpdateList!
         };
 
@@ -146,6 +147,7 @@ public class UpdatePostJsonTests : ApplicationTests
         var post = _fixture.Create<UpdatePostJsonRequest>() with
         {
             Id = createdPost.Id,
+            ExpectedVersion = createdPost.Version,
             Meta = metaValuesUpdateList!
         };
 
@@ -198,7 +200,7 @@ public class UpdatePostJsonTests : ApplicationTests
         ef.Posts.Add(createdPost);
         ef.SaveChanges();
 
-        var request = _fixture.Create<UpdatePostJsonRequest>() with { Status = "invalid_status_name", Id = createdPost.Id };
+        var request = _fixture.Create<UpdatePostJsonRequest>() with { Status = "invalid_status_name", Id = createdPost.Id, ExpectedVersion = createdPost.Version };
 
         //Act
         var validate = await client.Request(_apiUrl).PutJsonAsync(request).ReceiveValidationError();

@@ -21,7 +21,7 @@ public interface IPostTypeServiceClient
     Task<PostTypeSummaryResponse> Update(UpdatePostTypeRequest request);
     Task<ListDataResult<PostTypeListItemResponse>> List(ListPostTypeQueryRequest filter);
     Task<PagingResult<PostTypeListItemResponse>> ListTable(TablePostTypeQueryRequest filter);
-    Task Delete(Guid id);
+    Task Delete(Guid id, uint? expectedVersion = null);
     Task DeleteMany(Guid[] ids);
     Task<PostTypeEditViewModel> GetEditModel(Guid id);
 

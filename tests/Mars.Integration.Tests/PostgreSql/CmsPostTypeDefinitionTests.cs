@@ -27,7 +27,7 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
             ["type_name"] = "stage_two_product",
             ["title"] = "Product",
             ["tags"] = new JsonArray(),
-            ["enabled_features"] = new JsonArray(),
+            ["enabled_features"] = new JsonArray("Status"),
             ["disabled"] = false,
             ["visibility"] = 0,
             ["fields"] = new JsonArray(Field(fieldId, "stock", 9), Field(selectId, "state", 30,
@@ -37,7 +37,7 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
 
         (await SaveAsync(writer, null, create: true)).Should().Be(typeId);
         await using (var create = new NpgsqlCommand("""
-            SELECT cms.create_post(@id, cms.lock_writable_post_type('stage_two_product'), @author,
+            SELECT cms.create_post(@id, 'stage_two_product', @author,
                 'Product', 'stage-two-product', '{}'::text[], 'draft', '', '', '', '{}'::uuid[],
                 jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'meta_field_id', @field,
                     'type', 9, 'index', 0, 'int', 2147483647)))
@@ -48,6 +48,10 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
             create.Parameters.AddWithValue("field", fieldId);
             (await create.ExecuteScalarAsync(cancellationToken)).Should().Be(postId);
         }
+
+        await using var getPostVersion = new NpgsqlCommand("SELECT version FROM cms.posts WHERE id = @post", observer);
+        getPostVersion.Parameters.AddWithValue("post", postId);
+        var openedPostVersion = (long)(await getPostVersion.ExecuteScalarAsync(cancellationToken))!;
 
         var before = await ReadAsync();
         var version = Version(before);
@@ -80,6 +84,9 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
         var invalid = await Assert.ThrowsAsync<PostgresException>(() => SaveAsync(writer, changedVersion, create: false));
         invalid.ConstraintName.Should().Be("cms_required_scalar_value");
         JsonNode.DeepEquals(await ReadAsync(), changed).Should().BeTrue();
+        var fields = definition["fields"]!.AsArray();
+        fields.RemoveAt(fields.Count - 1);
+        fields.RemoveAt(0);
 
         await using var storage = new NpgsqlCommand("""
             SELECT storage.table_name::text, field.column_name::text, value."long",
@@ -101,8 +108,54 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
             reader.GetBoolean(3).Should().BeTrue();
         }
 
-        await using var drop = new NpgsqlCommand("SELECT cms.delete_post_type_definitions(ARRAY[@type])", writer);
+        await using var saveOpenedForm = new NpgsqlCommand("""
+            SELECT cms.update_post(@post, @version, 'stage_two_renamed_product',
+                'Product', 'stage-two-product', '{}'::text[], 'draft', '', '', '', '{}'::uuid[],
+                jsonb_build_array(jsonb_build_object('meta_field_id', @field, 'type', 9, 'int', -123)))
+            """, writer);
+        saveOpenedForm.Parameters.AddWithValue("post", postId);
+        saveOpenedForm.Parameters.AddWithValue("field", fieldId);
+        saveOpenedForm.Parameters.AddWithValue("version", openedPostVersion);
+        ((long)(await saveOpenedForm.ExecuteScalarAsync(cancellationToken))!).Should().BeGreaterThan(openedPostVersion);
+        await using (var reader = await storage.ExecuteReaderAsync(cancellationToken))
+        {
+            (await reader.ReadAsync(cancellationToken)).Should().BeTrue();
+            reader.GetInt64(2).Should().Be(-123L);
+        }
+
+        await using var drop = new NpgsqlCommand("""
+            SELECT cms.delete_post_type_definitions(ARRAY[@type], ARRAY[@version::xid])
+            """, observer);
         drop.Parameters.AddWithValue("type", typeId);
+        drop.Parameters.AddWithValue("version", changedVersion);
+
+        await using (var transaction = await writer.BeginTransactionAsync(cancellationToken))
+        {
+            definition["title"] = "Changed before delete";
+            (await SaveAsync(writer, changedVersion, create: false)).Should().Be(typeId);
+            var competingDelete = drop.ExecuteScalarAsync(cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            await using var blocked = new NpgsqlCommand("SELECT @writer = ANY(pg_blocking_pids(@deleter))", writer, transaction);
+            blocked.Parameters.AddWithValue("writer", writer.ProcessID);
+            blocked.Parameters.AddWithValue("deleter", observer.ProcessID);
+            while ((bool)(await blocked.ExecuteScalarAsync(timeout.Token))! == false)
+                await Task.Delay(20, timeout.Token);
+
+            await transaction.CommitAsync(cancellationToken);
+            (await Assert.ThrowsAsync<PostgresException>(() => competingDelete))
+                .ConstraintName.Should().Be("cms_post_type_edit_version");
+        }
+
+        var afterConflict = await ReadAsync();
+        afterConflict["type"]!["title"]!.GetValue<string>().Should().Be("Changed before delete");
+        await using (var reader = await storage.ExecuteReaderAsync(cancellationToken))
+        {
+            (await reader.ReadAsync(cancellationToken)).Should().BeTrue();
+            reader.GetInt64(2).Should().Be(-123L);
+        }
+
+        drop.Parameters["version"].Value = Version(afterConflict);
         (await drop.ExecuteScalarAsync(cancellationToken)).Should().Be(1);
 
         async Task<object?> SaveAsync(NpgsqlConnection connection, string? expectedVersion, bool create)

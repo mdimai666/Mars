@@ -119,14 +119,25 @@ internal static class PostTypeDefinitions
         }
     }
 
-    internal static async Task<int> DeleteAsync(MarsDbContext db, Guid[] ids, CancellationToken cancellationToken)
+    internal static async Task<int> DeleteAsync(MarsDbContext db, IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken)
     {
         RequirePostgreSql(db);
+        var entries = versions.ToArray();
+        var ids = entries.Select(entry => entry.Key).ToArray();
+        var expectedVersions = entries.Select(entry => entry.Value.ToString(CultureInfo.InvariantCulture)).ToArray();
         try
         {
             return await db.Database.SqlQuery<int>($"""
-                SELECT cms.delete_post_type_definitions({ids}) AS "Value"
+                SELECT cms.delete_post_type_definitions({ids}, {expectedVersions}::xid[]) AS "Value"
                 """).SingleAsync(cancellationToken);
+        }
+        catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
+        {
+            throw new ExpiredVersionTokenException("VersionToken Expired", error);
+        }
+        catch (PostgresException error) when (error.ConstraintName == "cms_internal_post_type")
+        {
+            throw MarsValidationException.FromSingleError("TypeName", error.MessageText);
         }
         catch (PostgresException error) when (PostScalarStorage.ValidationError(error) is { } validation)
         {

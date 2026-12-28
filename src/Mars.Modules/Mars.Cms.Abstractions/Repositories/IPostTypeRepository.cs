@@ -31,8 +31,7 @@ public interface IPostTypeRepository
     /// Delete
     /// </summary>
     /// <exception cref="NotFoundException"/>
-    Task Delete(Guid id, CancellationToken cancellationToken);
-    Task<int> DeleteMany(DeleteManyPostTypeQuery query, CancellationToken cancellationToken);
+    Task<int> DeleteMany(IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<PostTypeSummary>> ListAll(CancellationToken cancellationToken);
     Task<IReadOnlyCollection<PostTypeSummary>> ListAllActive(CancellationToken cancellationToken);

@@ -24,6 +24,7 @@ public static class PostJsonRequestExtensions
     public static UpdatePostJsonQuery ToQuery(this UpdatePostJsonRequest request, Guid userId)
         => new()
         {
+            ExpectedVersion = request.ExpectedVersion,
             Id = request.Id,
             Title = request.Title,
             Type = request.Type,

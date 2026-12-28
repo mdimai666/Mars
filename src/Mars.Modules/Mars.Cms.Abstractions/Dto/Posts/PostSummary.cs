@@ -5,6 +5,8 @@ namespace Mars.Cms.Abstractions.Dto.Posts;
 
 public record PostSummary : IBasicEntity
 {
+    public long Version { get; init; }
+
     public required Guid Id { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public required DateTimeOffset? ModifiedAt { get; init; }

@@ -74,22 +74,11 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
             create: false, saveOptions: query.SystemFields is not null, cancellationToken);
     }
 
-    public async Task Delete(Guid id, CancellationToken cancellationToken)
+    public Task<int> DeleteMany(IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
-
-        if (await PostTypeDefinitions.DeleteAsync(_marsDbContext, [id], cancellationToken) == 0)
-            throw new NotFoundException();
-    }
-
-    public async Task<int> DeleteMany(DeleteManyPostTypeQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        return await PostTypeDefinitions.DeleteAsync(_marsDbContext, query.Ids.ToArray(), cancellationToken);
+        ArgumentNullException.ThrowIfNull(versions);
+        return PostTypeDefinitions.DeleteAsync(_marsDbContext, versions, cancellationToken);
     }
 
     /// <summary>

@@ -30,7 +30,7 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
         _ = nameof(IPostJsonServiceClient.Update);
         var client = GetWebApiClient();
         var entity = await CreateEntity<PostEntity>();
-        SetupMetaFields([new MetaFieldEntity { Type = EMetaFieldType.Image, Key = "img", Title = "Image" }]);
+        SetupMetaFields([new MetaFieldEntity { Type = EMetaFieldType.Image, Key = "img", Title = "Image", IsNullable = true }]);
         var file = _fixture.CreateImagePng();
         var ef = AppFixture.MarsDbContext();
         ef.Files.Add(file);
@@ -39,6 +39,7 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
         var request = _fixture.Create<UpdatePostJsonRequest>() with
         {
             Id = entity.Id,
+            ExpectedVersion = entity.Version,
             Type = "post",
             Meta = new Dictionary<string, JsonNode>
             {
@@ -63,11 +64,12 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
         _ = nameof(IPostJsonServiceClient.Update);
         var client = GetWebApiClient();
         var entity = await CreateEntity<PostEntity>();
-        SetupMetaFields([new MetaFieldEntity { Type = EMetaFieldType.String, Key = "strs", Title = "Strings", IsMultiple = true }]);
+        SetupMetaFields([new MetaFieldEntity { Type = EMetaFieldType.String, Key = "strs", Title = "Strings", IsNullable = true, IsMultiple = true }]);
 
         var request = _fixture.Create<UpdatePostJsonRequest>() with
         {
             Id = entity.Id,
+            ExpectedVersion = entity.Version,
             Type = "post",
             Meta = new Dictionary<string, JsonNode>
             {
@@ -115,6 +117,7 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
         var request = _fixture.Create<UpdatePostJsonRequest>() with
         {
             Id = got.Id,
+            ExpectedVersion = got.Version,
             Title = "новый заголовок",
             Type = got.Type,
             Slug = got.Slug,

@@ -21,6 +21,7 @@ public class PostEditModel : IBasicEntity
 {
     [Display(Name = nameof(AppRes.Id), ResourceType = typeof(AppRes))]
     public Guid Id { get; set; }
+    public long Version { get; private set; }
 
     [Display(Name = nameof(AppRes.CreationDate), ResourceType = typeof(AppRes))]
     public DateTimeOffset CreatedAt { get; set; }
@@ -116,17 +117,19 @@ public class PostEditModel : IBasicEntity
         {
             var created = await client.Post.Create(post.ToCreateRequest());
             post.Id = created.Id;
+            post.Version = created.Version;
         }
         else
         {
-            await client.Post.Update(post.ToUpdateRequest());
+            var updated = await client.Post.Update(post.ToUpdateRequest());
+            post.Version = updated.Version;
         }
         return post;
     }
 
     public static Task DeleteAction(IMarsWebApiClient client, PostEditModel postType)
     {
-        return client.Post.Delete(postType.Id);
+        return client.Post.Delete(postType.Id, postType.Version);
     }
 
     public CreatePostRequest ToCreateRequest()
@@ -149,6 +152,7 @@ public class PostEditModel : IBasicEntity
         => new()
         {
             Id = Id,
+            ExpectedVersion = Version,
             Title = Title,
             Slug = Slug,
             LangCode = LangCode,
@@ -168,6 +172,7 @@ public class PostEditModel : IBasicEntity
         => new()
         {
             Id = response.Id,
+            Version = response.Version,
             CreatedAt = response.CreatedAt,
             ModifiedAt = response.ModifiedAt,
             Title = response.Title,

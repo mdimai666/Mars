@@ -102,6 +102,7 @@ public sealed class PostUniqueValidatorTests : ApplicationTests
             => _fixture.Create<UpdatePostRequest>() with
             {
                 Id = postA.Id,
+                ExpectedVersion = postA.Version,
                 Type = typeName,
                 Status = null,
                 CategoryIds = [],

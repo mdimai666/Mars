@@ -99,6 +99,8 @@ public class PostTypeController : ControllerBase
         return (await _postTypeService.ListTable(request.ToQuery(), cancellationToken)).ToResponse();
     }
 
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesErrorResponseType(typeof(void))]
@@ -106,11 +108,13 @@ public class PostTypeController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(HttpConstants.UserActionErrorCode466, Type = typeof(UserActionResult))]
-    public Task Delete(Guid id, CancellationToken cancellationToken)
+    public Task Delete(Guid id, CancellationToken cancellationToken, [FromQuery] uint? expectedVersion = null)
     {
-        return _postTypeService.Delete(id, cancellationToken);
+        return _postTypeService.Delete(id, cancellationToken, expectedVersion);
     }
 
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [HttpDelete("DeleteMany")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesErrorResponseType(typeof(void))]

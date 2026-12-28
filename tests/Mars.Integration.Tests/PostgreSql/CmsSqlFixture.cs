@@ -65,6 +65,7 @@ public sealed class CmsSqlFixture : IAsyncLifetime
 
             GRANT USAGE ON SCHEMA cms TO cms_test_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cms TO cms_test_app;
+            ALTER DEFAULT PRIVILEGES IN SCHEMA cms GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cms_test_app;
             """, owner);
         seed.Parameters.AddWithValue("user_type_id", Guid.NewGuid());
         seed.Parameters.AddWithValue("author_id", AuthorId);

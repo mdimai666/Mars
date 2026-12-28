@@ -12,6 +12,7 @@ internal static class PostTypeMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             Title = entity.Title,
             TypeName = entity.TypeName,

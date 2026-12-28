@@ -15,12 +15,11 @@ public interface IPostRepository : IDisposable
     Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken);
 
     /// <exception cref="NotFoundException"/>
-    Task Update(UpdatePostQuery query, CancellationToken cancellationToken);
+    Task<long> Update(UpdatePostQuery query, CancellationToken cancellationToken);
 
     Task UpsertMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken);
 
     /// <exception cref="NotFoundException"/>
-    Task Delete(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<PostSummary>> ListAll(ListAllPostQuery query, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<PostDetail>> ListAllDetail(ListAllPostQuery query, CancellationToken cancellationToken);
@@ -40,5 +39,5 @@ public interface IPostRepository : IDisposable
 
     Task<int> CountByTypeAsync(Guid postTypeId, CancellationToken cancellationToken);
     Task<PostDetail?> GetFirstByTypeAsync(string typeName, CancellationToken cancellationToken);
-    Task<int> DeleteMany(DeleteManyPostQuery query, CancellationToken cancellationToken);
+    Task<int> DeleteMany(IReadOnlyDictionary<Guid, long> versions, CancellationToken cancellationToken);
 }

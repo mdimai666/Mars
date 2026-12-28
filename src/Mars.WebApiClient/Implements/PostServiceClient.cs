@@ -34,8 +34,9 @@ internal class PostServiceClient : BasicServiceClient, IPostServiceClient
                     .PutJsonAsync(request)
                     .ReceiveJson<PostDetailResponse>();
 
-    public Task Delete(Guid id)
+    public Task Delete(Guid id, long? expectedVersion = null)
         => _client.Request($"{_basePath}{_controllerName}", id)
+                    .AppendQueryParam(new { expectedVersion })
                     .OnError(OnStatus404ThrowException)
                     .DeleteAsync();
 

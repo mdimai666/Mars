@@ -9,7 +9,6 @@ namespace Mars.Cms.Abstractions.Dto.PostTypes;
 public record PostTypeDetail : PostTypeSummary
 {
     public required DateTimeOffset? ModifiedAt { get; init; }
-    public uint Version { get; init; }
 
     public required IReadOnlyCollection<PostStatusDto> PostStatusList { get; init; }
     public required IReadOnlyCollection<MetaFieldDto> MetaFields { get; init; }

@@ -15,7 +15,7 @@ public interface IPostTypeService
     Task<PostTypeDetail> Create(CreatePostTypeQuery query, CancellationToken cancellationToken);
     Task<PostTypeEditViewModel> GetEditModel(Guid id, CancellationToken cancellationToken);
     Task<PostTypeDetail> Update(UpdatePostTypeQuery query, CancellationToken cancellationToken);
-    Task<PostTypeSummary> Delete(Guid id, CancellationToken cancellationToken);
+    Task<PostTypeSummary> Delete(Guid id, CancellationToken cancellationToken, uint? expectedVersion = null);
     Task<IReadOnlyCollection<PostTypeSummary>> DeleteMany(DeleteManyPostTypeQuery query, CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<MetaRelationModel>> AllMetaRelationsStructure();

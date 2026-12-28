@@ -55,25 +55,25 @@ public sealed class CmsSingleScalarTests(CmsSqlFixture fixture) : IClassFixture<
         await AssertPriceAsync(79m);
 
         (await ExecuteAsync("""
-            SELECT cms.update_post(@post, (SELECT xmin FROM cms.posts WHERE id = @post),
+            SELECT cms.update_post(@post, (SELECT version FROM cms.posts WHERE id = @post),
                 'product', 'Moved product', 'late-price-product', '{}'::text[], '', '', '', '', '{}'::uuid[], '[]'::jsonb)
-            """)).Should().Be(postId);
+            """)).Should().BeOfType<long>();
         (await ExecuteAsync($"SELECT count(*) FROM {table} WHERE post_id = @post")).Should().Be(0L);
         var targetTable = $"cms.post_type_{fixture.TypeId:N}";
         (await ExecuteAsync($"SELECT count(*) FROM {targetTable} WHERE post_id = @post")).Should().Be(1L);
-        (await ExecuteAsync("SELECT cms.delete_posts(ARRAY[@post], NULL)")).Should().Be(1);
+        (await ExecuteAsync("SELECT cms.delete_posts(ARRAY[@post], ARRAY(SELECT version FROM cms.posts WHERE id = @post))")).Should().Be(1);
         (await ExecuteAsync($"SELECT count(*) FROM {targetTable} WHERE post_id = @post")).Should().Be(0L);
-        (await ExecuteAsync("SELECT cms.delete_post_type_definitions(ARRAY[@type])")).Should().Be(1);
+        (await ExecuteAsync("SELECT cms.delete_post_type_definitions(ARRAY[@type], ARRAY(SELECT xmin FROM cms.post_types WHERE id = @type))")).Should().Be(1);
         (await ExecuteAsync("SELECT to_regclass('cms.post_type_' || replace(@type::text, '-', '')) IS NULL")).Should().Be(true);
 
         async Task UpdateAsync(decimal? price)
         {
             (await ExecuteAsync("""
-                SELECT cms.update_post(@post, (SELECT xmin FROM cms.posts WHERE id = @post),
+                SELECT cms.update_post(@post, (SELECT version FROM cms.posts WHERE id = @post),
                     'late_price_product', 'Product', 'late-price-product', '{}'::text[], '', '', '', '', '{}'::uuid[],
                     CASE WHEN @price IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object(
                         'meta_field_id', @field, 'decimal', @price)) END)
-                """, price)).Should().Be(postId);
+                """, price)).Should().BeOfType<long>();
         }
 
         async Task<Guid?> AssertPriceAsync(decimal? expected)

@@ -56,20 +56,175 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var oldVersion = await ReadProductAsync(connection, postId, 12.50m, cancellationToken);
 
         await using var update = new NpgsqlCommand("""
-            SELECT cms.update_post(@post, @version::xid, cms.lock_writable_post_type('product'),
-                'Updated product', @slug, '{}'::text[], '', '', '', '', '{}'::uuid[], NULL::jsonb)
+            SELECT cms.update_post(@post, @version, 'product',
+                'Product', @slug, '{}'::text[], '', '', '', '', '{}'::uuid[],
+                jsonb_build_array(jsonb_build_object('meta_field_id', @field, 'type', 15, 'decimal', @price)))
             """, connection);
         update.Parameters.AddWithValue("post", postId);
         update.Parameters.AddWithValue("slug", postId.ToString("N"));
         update.Parameters.AddWithValue("version", oldVersion);
-        (await update.ExecuteScalarAsync(cancellationToken)).Should().Be(postId);
-        var version = await ReadProductAsync(connection, postId, 12.50m, cancellationToken);
-        version.Should().NotBe(oldVersion);
+        update.Parameters.AddWithValue("field", fixture.PriceFieldId);
+        update.Parameters.AddWithValue("price", 21m);
+        var version = (long)(await update.ExecuteScalarAsync(cancellationToken))!;
+        version.Should().BeGreaterThan(oldVersion);
+        (await ReadProductAsync(connection, postId, 21m, cancellationToken)).Should().Be(version);
 
+        update.Parameters["price"].Value = 99m;
         var failure = await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteScalarAsync(cancellationToken));
         failure.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
         failure.ConstraintName.Should().Be("cms_update_post_version");
-        (await ReadProductAsync(connection, postId, 12.50m, cancellationToken)).Should().Be(version);
+        (await ReadProductAsync(connection, postId, 21m, cancellationToken)).Should().Be(version);
+    }
+
+    [Fact]
+    public async Task UpsertGeneratedValues_SameTransaction_AdvancesVersionAndRejectsOpenedForm()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = fixture.CreateApplicationConnection();
+        await connection.OpenAsync(ct);
+        var postId = Guid.NewGuid();
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await CreatePostAsync(connection, transaction, postId, 12.50m, ct);
+        var openedVersion = await ReadProductAsync(connection, postId, 12.50m, ct, transaction);
+
+        await using var generate = new NpgsqlCommand("""
+            SELECT cms.upsert_generated_post_meta_values(jsonb_build_array(jsonb_build_object(
+                'post_id', @post, 'meta_field_id', @field, 'type', 15, 'decimal', @price)))
+            """, connection, transaction);
+        generate.Parameters.AddWithValue("post", postId);
+        generate.Parameters.AddWithValue("field", fixture.PriceFieldId);
+        generate.Parameters.AddWithValue("price", 22m);
+        (await generate.ExecuteScalarAsync(ct)).Should().Be(1);
+        var generatedVersion = await ReadProductAsync(connection, postId, 22m, ct, transaction);
+        generatedVersion.Should().BeGreaterThan(openedVersion);
+        await transaction.CommitAsync(ct);
+
+        await using var save = new NpgsqlCommand("""
+            SELECT cms.update_post(@post, @version, 'product', 'Product', @slug,
+                '{}'::text[], '', '', '', '', '{}'::uuid[], '[]'::jsonb)
+            """, connection);
+        save.Parameters.AddWithValue("post", postId);
+        save.Parameters.AddWithValue("version", openedVersion);
+        save.Parameters.AddWithValue("slug", postId.ToString("N"));
+        (await Assert.ThrowsAsync<PostgresException>(() => save.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_update_post_version");
+        (await ReadProductAsync(connection, postId, 22m, ct)).Should().Be(generatedVersion);
+    }
+
+    [Fact]
+    public async Task UpsertGeneratedValues_InvalidSecondValue_RollsBackWholeBatch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = fixture.CreateApplicationConnection();
+        await connection.OpenAsync(ct);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await CreatePostAsync(connection, null, first, 10m, ct);
+        await CreatePostAsync(connection, null, second, 20m, ct);
+        var firstVersion = await ReadProductAsync(connection, first, 10m, ct);
+        var secondVersion = await ReadProductAsync(connection, second, 20m, ct);
+
+        await using var command = new NpgsqlCommand("""
+            SELECT cms.upsert_generated_post_meta_values(jsonb_build_array(
+                jsonb_build_object('post_id', @first, 'meta_field_id', @field, 'type', 15, 'decimal', 100),
+                jsonb_build_object('post_id', @second, 'meta_field_id', @field, 'type', 18, 'string_short', 'invalid')))
+            """, connection);
+        command.Parameters.AddWithValue("first", first);
+        command.Parameters.AddWithValue("second", second);
+        command.Parameters.AddWithValue("field", fixture.PriceFieldId);
+        (await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_update_post_fields");
+
+        (await ReadProductAsync(connection, first, 10m, ct)).Should().Be(firstVersion);
+        (await ReadProductAsync(connection, second, 20m, ct)).Should().Be(secondVersion);
+    }
+
+    [Fact]
+    public async Task DeletePosts_OneStaleVersion_RollsBackWholeBatch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = fixture.CreateApplicationConnection();
+        await connection.OpenAsync(ct);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await CreatePostAsync(connection, null, first, 10m, ct);
+        await CreatePostAsync(connection, null, second, 20m, ct);
+        var firstVersion = await ReadProductAsync(connection, first, 10m, ct);
+        var secondVersion = await ReadProductAsync(connection, second, 20m, ct);
+        await using var delete = new NpgsqlCommand("SELECT cms.delete_posts(@ids, @versions)", connection);
+        delete.Parameters.AddWithValue("ids", new[] { first, second });
+        delete.Parameters.AddWithValue("versions", new[] { firstVersion, secondVersion - 1 });
+        (await Assert.ThrowsAsync<PostgresException>(() => delete.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_delete_post_version");
+        (await ReadProductAsync(connection, first, 10m, ct)).Should().Be(firstVersion);
+        (await ReadProductAsync(connection, second, 20m, ct)).Should().Be(secondVersion);
+
+        delete.Parameters["versions"].Value = new[] { firstVersion, secondVersion };
+        (await delete.ExecuteScalarAsync(ct)).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task WritePost_DisabledTypeOrInvalidStatus_RejectsDirectSql()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var owner = fixture.CreateCatalogConnection();
+        await owner.OpenAsync(ct);
+        await using var connection = fixture.CreateApplicationConnection();
+        await connection.OpenAsync(ct);
+        var post = Guid.NewGuid();
+        var type = $"post_{post:N}";
+        await using var definition = new NpgsqlCommand("""
+            INSERT INTO cms.post_types (id, type_name, title, tags, disabled, visibility, enabled_features)
+            VALUES (@post, @type, 'Status test', '{}', false, 0, '["Status"]');
+            INSERT INTO cms.post_statuses (id, post_type_id, slug, title, color, "order")
+            VALUES (gen_random_uuid(), @post, 'draft', 'Draft', '', 0);
+            """, owner);
+        definition.Parameters.AddWithValue("post", post);
+        definition.Parameters.AddWithValue("type", type);
+        await definition.ExecuteNonQueryAsync(ct);
+        await using var seed = new NpgsqlCommand("""
+            SELECT cms.create_post(@post, @type, @author, 'Status test', 'status-test', '{}'::text[],
+                @status, '', '', '', '{}'::uuid[], '[]'::jsonb)
+            """, connection);
+        seed.Parameters.AddWithValue("post", post);
+        seed.Parameters.AddWithValue("type", type);
+        seed.Parameters.AddWithValue("author", fixture.AuthorId);
+        seed.Parameters.AddWithValue("status", "missing");
+        (await Assert.ThrowsAsync<PostgresException>(() => seed.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_post_status");
+        seed.Parameters["status"].Value = "draft";
+        (await seed.ExecuteScalarAsync(ct)).Should().Be(post);
+
+        await using var update = new NpgsqlCommand("""
+            SELECT cms.update_post(@post, (SELECT version FROM cms.posts WHERE id = @post), @type,
+                'Changed title', 'status-test', '{}'::text[], @status, '', '', '', '{}'::uuid[], NULL)
+            """, connection);
+        update.Parameters.AddWithValue("post", post);
+        update.Parameters.AddWithValue("type", type);
+        update.Parameters.AddWithValue("status", "missing");
+        (await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_post_status");
+
+        await using var change = new NpgsqlCommand("UPDATE cms.post_types SET enabled_features = '[]' WHERE id = @type", owner);
+        change.Parameters.AddWithValue("type", post);
+        await change.ExecuteNonQueryAsync(ct);
+        update.Parameters["status"].Value = "draft";
+        (await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_post_status");
+
+        change.CommandText = "UPDATE cms.post_types SET disabled = true WHERE id = @type";
+        await change.ExecuteNonQueryAsync(ct);
+        update.Parameters["status"].Value = "";
+        (await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_writable_post_type");
+        seed.Parameters["post"].Value = Guid.NewGuid();
+        seed.Parameters["status"].Value = "";
+        (await Assert.ThrowsAsync<PostgresException>(() => seed.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_writable_post_type");
+
+        await using var check = new NpgsqlCommand("SELECT title FROM cms.posts WHERE id = @post", connection);
+        check.Parameters.AddWithValue("post", post);
+        (await check.ExecuteScalarAsync(ct)).Should().Be("Status test");
     }
 
     [Fact]
@@ -102,7 +257,7 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var actor = JsonSerializer.Serialize(new { user_id = fixture.AuthorId, roles = new[] { "Manager" } });
         await using var command = new NpgsqlCommand("""
             SELECT cms.create_post(
-                @post, cms.lock_writable_post_type('product'), (@actor::jsonb->>'user_id')::uuid,
+                @post, 'product', (@actor::jsonb->>'user_id')::uuid,
                 'Product', @slug, '{}'::text[], '', '', '', '', '{}'::uuid[],
                 (SELECT jsonb_agg(jsonb_build_object(
                     'id', gen_random_uuid(), 'meta_field_id', @field, 'type', 15, 'index', 0, 'decimal', @price))
@@ -117,11 +272,11 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         return (Guid)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    private async Task<string> ReadProductAsync(NpgsqlConnection connection, Guid postId,
+    private async Task<long> ReadProductAsync(NpgsqlConnection connection, Guid postId,
         decimal price, CancellationToken cancellationToken, NpgsqlTransaction? transaction = null)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT post.xmin::text, post.user_id, value.id, value."decimal", storage.applied_version
+            SELECT post.version, post.user_id, value.id, value."decimal", storage.applied_version
             FROM cms.posts AS post
             JOIN cms.post_type_storage AS storage ON storage.post_type_id = post.post_type_id
             CROSS JOIN cms.read_post_meta_values(ARRAY[@post], ARRAY[@field], false) AS value
@@ -132,8 +287,8 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         command.Parameters.AddWithValue("type", fixture.TypeId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         (await reader.ReadAsync(cancellationToken)).Should().BeTrue();
-        var version = reader.GetString(0);
-        version.Should().MatchRegex("^[0-9]+$");
+        var version = reader.GetInt64(0);
+        version.Should().BePositive();
         reader.GetGuid(1).Should().Be(fixture.AuthorId);
         reader.GetGuid(2).Should().NotBeEmpty();
         reader.GetDecimal(3).Should().Be(price);

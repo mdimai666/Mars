@@ -186,6 +186,7 @@ public class MarsPostTools
 
             var query = new UpdatePostJsonQuery
             {
+                ExpectedVersion = dto.Version,
                 Id = dto.Id,
                 Title = string.IsNullOrEmpty(title) ? dto.Title : title,
                 Type = dto.Type,

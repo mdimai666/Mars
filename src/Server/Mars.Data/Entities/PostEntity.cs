@@ -99,7 +99,7 @@ public class PostEntity : IBasicUserEntity, ISoftDeletable//, IPost, ICommentsSu
     //}
 
     [Timestamp]
-    public uint Version { get; init; }
+    public long Version { get; init; }
 
     //=====================================
     //Category

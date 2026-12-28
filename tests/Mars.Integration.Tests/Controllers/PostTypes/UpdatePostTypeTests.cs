@@ -89,6 +89,12 @@ public class UpdatePostTypeTests : ApplicationTests
         var saved = await firstEditor.Request(_apiUrl, type.Id).GetJsonAsync<PostTypeDetailResponse>();
         saved.Title.Should().Be(responses[0].StatusCode == StatusCodes.Status200OK ? firstEdit.Title : secondEdit.Title);
         saved.Version.Should().NotBe(openedType.Version);
+
+        var staleDelete = await secondEditor.Request(_apiUrl, type.Id)
+            .SetQueryParam("expectedVersion", openedType.Version).AllowAnyHttpStatus()
+            .DeleteAsync(cancellationToken: cancellationToken);
+        staleDelete.StatusCode.Should().Be(460, await staleDelete.GetStringAsync());
+        (await firstEditor.Request(_apiUrl, type.Id).GetJsonAsync<PostTypeDetailResponse>()).Version.Should().Be(saved.Version);
     }
 
     [IntegrationFact]
@@ -228,6 +234,10 @@ public class UpdatePostTypeTests : ApplicationTests
         db.MetaFields.Add(field);
         await db.SavePostsWithMetaAsync([new() { Post = post, MetaField = field, Type = field.Type, Int = int.MaxValue }],
             cancellationToken);
+        var opened = (await client.Request("/api/Post/edit", post.Id)
+            .GetJsonAsync<PostEditViewModel>(cancellationToken: cancellationToken)).Post;
+        var openedStock = opened.MetaValues.Single();
+        openedStock.Int.Should().Be(int.MaxValue);
         var stock = _fixture.Create<UpdateMetaFieldRequest>() with
         {
             Id = field.Id, Key = field.Key, Title = field.Title, Type = MetaFieldType.Long,
@@ -246,11 +256,22 @@ public class UpdatePostTypeTests : ApplicationTests
         projected.Int.Should().BeNull();
         projected.Long.Should().Be(int.MaxValue);
 
+        var edited = await client.Request("/api/Post").PutJsonAsync(new UpdatePostRequest
+        {
+            Id = opened.Id, ExpectedVersion = opened.Version, Type = opened.Type, Title = opened.Title,
+            Slug = opened.Slug, Status = opened.Status, Tags = opened.Tags, Content = opened.Content,
+            Excerpt = opened.Excerpt, LangCode = opened.LangCode, CategoryIds = opened.CategoryIds,
+            MetaValues = [_fixture.UpdateSimpleCreateMetaValueRequest(openedStock.Id, openedStock.MetaField!.Id, EMetaFieldType.Int)
+                with { Int = 123 }],
+        }, cancellationToken: cancellationToken).ReceiveJson<PostDetailResponse>();
+        edited.Version.Should().BeGreaterThan(opened.Version);
+        (await values.SingleAsync(cancellationToken)).Long.Should().Be(123L);
+
         var rejected = await client.Request(_apiUrl).AllowAnyHttpStatus()
             .PutJsonAsync(request with { MetaFields = [stock with { Type = MetaFieldType.Int }],
                 ExpectedVersion = (await client.Request(_apiUrl, type.Id).GetJsonAsync<PostTypeDetailResponse>()).Version });
         rejected.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await rejected.GetStringAsync());
-        (await values.SingleAsync(cancellationToken)).Long.Should().Be(int.MaxValue);
+        (await values.SingleAsync(cancellationToken)).Long.Should().Be(123L);
         (await db.MetaFields.AsNoTracking().SingleAsync(value => value.Id == field.Id, cancellationToken))
             .Type.Should().Be(EMetaFieldType.Long);
     }

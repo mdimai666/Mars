@@ -219,7 +219,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
                 """).SingleAsync(cancellationToken);
             storedPrice.Should().Be(4.125m);
             var write = await Assert.ThrowsAsync<PostgresException>(async () =>
-                await db.Database.SqlQueryRaw<string>("SELECT cms.lock_writable_post_type('fixture') AS \"Value\"")
+                await db.Database.SqlQueryRaw<string>("SELECT type_id::text AS \"Value\" FROM cms.resolve_post_write_target('fixture', '', ARRAY[]::uuid[])")
                     .SingleAsync(cancellationToken));
             write.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
             await transaction.RollbackAsync(cancellationToken);
@@ -1002,6 +1002,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             _factory.OnModelCreating(builder);
             builder.Entity<NonPostMetaFieldEntity>().ToTable("non_post_fields", "public");
             builder.Entity<MetaFieldEntity>().ToTable("meta_fields", "public");
+            builder.Entity<PostEntity>().Ignore(post => post.Version);
             builder.Entity<PostMetaValueEntity>().Metadata.SetSqlQuery(null);
             builder.Entity<PostMetaValueEntity>().ToTable("post_meta_values", "cms")
                 .Property(value => value.CreatedAt).HasDefaultValueSql("now()");

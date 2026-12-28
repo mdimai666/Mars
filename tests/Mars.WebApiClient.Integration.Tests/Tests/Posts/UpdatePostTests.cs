@@ -36,6 +36,7 @@ public sealed class UpdatePostTests : BaseWebApiClientTests
         var request = _fixture.Create<UpdatePostRequest>() with
         {
             Id = entity.Id,
+            ExpectedVersion = entity.Version,
             Title = "new Title",
             Type = "post",
         };

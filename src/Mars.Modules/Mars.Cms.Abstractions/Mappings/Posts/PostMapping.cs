@@ -13,6 +13,7 @@ public static class PostMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             Title = entity.Title,
             Type = entity.Type,
@@ -26,6 +27,7 @@ public static class PostMapping
       => new()
       {
           Id = entity.Id,
+          Version = entity.Version,
           CreatedAt = entity.CreatedAt,
           Title = entity.Title,
           Type = entity.Type,
@@ -55,6 +57,7 @@ public static class PostMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             ModifiedAt = entity.ModifiedAt,
             Title = entity.Title,

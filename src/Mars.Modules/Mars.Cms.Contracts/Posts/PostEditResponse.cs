@@ -6,6 +6,8 @@ namespace Mars.Cms.Contracts.Posts;
 
 public record PostEditResponse : IBasicEntityResponse
 {
+    public long Version { get; init; }
+
     [Display(Name = "ИД")]
     public required Guid Id { get; init; }
 

@@ -124,6 +124,7 @@ public class PostController : ControllerBase
 
     [HttpPut]
     [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PostDetailResponse))]
     [ProducesErrorResponseType(typeof(void))]
@@ -226,6 +227,8 @@ public class PostController : ControllerBase
         return values;
     }
 
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [HttpDelete("{id:guid}")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -234,11 +237,13 @@ public class PostController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(HttpConstants.UserActionErrorCode466, Type = typeof(UserActionResult))]
-    public Task Delete(Guid id, CancellationToken cancellationToken)
+    public Task Delete(Guid id, CancellationToken cancellationToken, [FromQuery] long? expectedVersion = null)
     {
-        return _postService.Delete(id, cancellationToken);
+        return _postService.Delete(id, cancellationToken, expectedVersion);
     }
 
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [HttpDelete("DeleteMany")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]

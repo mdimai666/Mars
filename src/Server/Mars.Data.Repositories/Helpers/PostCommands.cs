@@ -29,7 +29,7 @@ internal static class PostCommands
         {
             return await db.Database.SqlQuery<Guid>($"""
                 SELECT cms.create_post(
-                    {id}, cms.lock_writable_post_type({query.Type}), {query.UserId}, {query.Title}, {query.Slug}, {query.Tags.ToArray()},
+                    {id}, {query.Type}, {query.UserId}, {query.Title}, {query.Slug}, {query.Tags.ToArray()},
                     {query.Status}, {query.Content}, {query.Excerpt}, {query.LangCode}, {query.CategoryIds.ToArray()}, {metaJson}::jsonb
                 ) AS "Value"
                 """).SingleAsync(cancellationToken);
@@ -40,17 +40,16 @@ internal static class PostCommands
         }
     }
 
-    internal static async Task UpdateAsync(MarsDbContext db, UpdatePostQuery query, CancellationToken cancellationToken)
+    internal static async Task<long> UpdateAsync(MarsDbContext db, UpdatePostQuery query, CancellationToken cancellationToken)
     {
-        var version = await ReadVersionAsync(db, query.Id, cancellationToken);
         var metaJson = query.MetaValues is null ? null
             : SerializeMetaValues(query.MetaValues.Select(value => value.ToEntity<PostMetaValueEntity>()));
 
         try
         {
-            await db.Database.SqlQuery<Guid>($"""
+            return await db.Database.SqlQuery<long>($"""
                 SELECT cms.update_post(
-                    {query.Id}, {version}::xid, cms.lock_writable_post_type({query.Type}),
+                    {query.Id}, {query.ExpectedVersion}::bigint, {query.Type},
                     {query.Title}, {query.Slug}, {query.Tags.ToArray()}, {query.Status}, {query.Content},
                     {query.Excerpt}, {query.LangCode}, {query.CategoryIds.ToArray()}, {metaJson}::jsonb
                 ) AS "Value"
@@ -66,22 +65,13 @@ internal static class PostCommands
         }
     }
 
-    internal static async Task DeleteAsync(MarsDbContext db, Guid id, CancellationToken cancellationToken)
-    {
-        var version = await ReadVersionAsync(db, id, cancellationToken);
-        await DeleteAsync(db, [id], version, cancellationToken);
-    }
-
     internal static async Task UpsertGeneratedValuesAsync(
         MarsDbContext db, IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
     {
-        var fieldIds = items.Select(item => item.MetaField.Id).Distinct().ToArray();
-        var fields = await db.MetaFields.AsNoTracking().Where(field => fieldIds.Contains(field.Id))
-            .ToDictionaryAsync(field => field.Id, cancellationToken);
         var values = new Dictionary<(Guid, Guid), PostMetaValueEntity>();
         foreach (var item in items)
         {
-            if (!fields.TryGetValue(item.MetaField.Id, out var field)) throw new NotFoundException();
+            var field = item.MetaField.ToEntity();
             var value = new PostMetaValueEntity { PostId = item.PostId, MetaFieldId = field.Id, Type = field.Type };
             value.Set(field, item.Value);
             values[(item.PostId, field.Id)] = value;
@@ -105,12 +95,15 @@ internal static class PostCommands
     }
 
     internal static async Task<int> DeleteAsync(
-        MarsDbContext db, Guid[] ids, string? expectedVersion, CancellationToken cancellationToken)
+        MarsDbContext db, IReadOnlyDictionary<Guid, long> versions, CancellationToken cancellationToken)
     {
+        var entries = versions.ToArray();
+        var ids = entries.Select(entry => entry.Key).ToArray();
+        var expectedVersions = entries.Select(entry => entry.Value).ToArray();
         try
         {
             return await db.Database.SqlQuery<int>($"""
-                SELECT cms.delete_posts({ids}, {expectedVersion}::xid) AS "Value"
+                SELECT cms.delete_posts({ids}, {expectedVersions}) AS "Value"
                 """).SingleAsync(cancellationToken);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_delete_post_version")
@@ -123,17 +116,14 @@ internal static class PostCommands
         }
     }
 
-    private static async Task<string> ReadVersionAsync(MarsDbContext db, Guid id, CancellationToken cancellationToken)
-    {
-        var version = await db.Posts.Where(post => post.Id == id).Select(post => (uint?)post.Version)
-            .SingleOrDefaultAsync(cancellationToken) ?? throw new NotFoundException();
-        return version.ToString(CultureInfo.InvariantCulture);
-    }
-
     private static MarsValidationException? ValidationError(PostgresException error) => error.ConstraintName switch
     {
-        "cms_create_post_type" or "cms_update_post_type" or "cms_writable_post_type" =>
-            MarsValidationException.FromSingleError("Type", error.MessageText),
+        "cms_writable_post_type" => MarsValidationException.FromSingleError("Type", error.MessageText),
+        "cms_post_status" => MarsValidationException.FromSingleError("Status", error.MessageText),
+        "cms_post_categories" or "fk_post_post_categories_entity_post_categories_post_category_id" =>
+            MarsValidationException.FromSingleError("CategoryIds", error.MessageText),
+        "cms_single_post_type" => MarsValidationException.FromSingleError("Type", error.MessageText),
+        "cms_single_post_delete" => MarsValidationException.FromSingleError("Id", error.MessageText),
         "cms_update_post_fields" => MarsValidationException.FromSingleError("MetaValues", error.MessageText),
         _ => PostScalarStorage.ValidationError(error),
     };

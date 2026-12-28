@@ -33,6 +33,8 @@ public record CreatePostRequest
 
 public record UpdatePostRequest
 {
+    public long? ExpectedVersion { get; init; }
+
     public required Guid Id { get; init; }
 
     [Required]

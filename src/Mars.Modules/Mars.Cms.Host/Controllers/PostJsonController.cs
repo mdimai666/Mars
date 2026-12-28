@@ -90,6 +90,7 @@ public class PostJsonController : ControllerBase
 
     [HttpPut]
     [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesErrorResponseType(typeof(void))]

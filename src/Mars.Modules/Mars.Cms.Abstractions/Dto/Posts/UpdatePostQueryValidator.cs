@@ -14,6 +14,8 @@ public class UpdatePostQueryValidator : AbstractValidator<UpdatePostQuery>
                                     IMetaValuesValidator metaValuesValidator,
                                     PostFormRulesValidator postFormRules)
     {
+        RuleFor(x => x.ExpectedVersion).NotNull();
+
         RuleFor(x => x).SetValidator(new GeneralPostQueryValidator(metaModelTypesLocator, postCategoryRepository, postFormRules));
 
         RuleFor(x => x.MetaValues).ValidateMetaValues(metaValuesValidator, MetaValueOwnerCatalog.Post, x => x.Id);

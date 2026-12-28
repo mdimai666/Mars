@@ -96,13 +96,13 @@ internal class PostTypeService : IPostTypeService
         return updated;
     }
 
-    public async Task<PostTypeSummary> Delete(Guid id, CancellationToken cancellationToken)
+    public async Task<PostTypeSummary> Delete(Guid id, CancellationToken cancellationToken, uint? expectedVersion = null)
     {
         await _validatorFactory.ValidateAndThrowAsync<Guid, DeletePostTypeQueryValidator>(id, cancellationToken);
 
-        var postType = await Get(id, cancellationToken);
+        var postType = await Get(id, cancellationToken) ?? throw new NotFoundException();
 
-        await _postTypeRepository.Delete(id, cancellationToken);
+        await _postTypeRepository.DeleteMany(new Dictionary<Guid, uint> { [id] = expectedVersion ?? postType.Version }, cancellationToken);
 
         _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
 
@@ -117,7 +117,8 @@ internal class PostTypeService : IPostTypeService
 
         var postTypes = await _postTypeRepository.ListAllIds(query.Ids, cancellationToken);
 
-        await _postTypeRepository.DeleteMany(query, cancellationToken);
+        if (postTypes.Count != query.Ids.Distinct().Count()) throw new NotFoundException();
+        await _postTypeRepository.DeleteMany(postTypes.ToDictionary(item => item.Id, item => item.Version), cancellationToken);
 
         _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
 

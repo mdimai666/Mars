@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Controllers.PostTypes;
 
-/// <seealso cref="PostTypeController.Delete(Guid, CancellationToken)"/>
+/// <seealso cref="PostTypeController.Delete(Guid, CancellationToken, uint?)"/>
 public class DeletePostTypeTests : ApplicationTests
 {
     const string _apiUrl = "/api/PostType";

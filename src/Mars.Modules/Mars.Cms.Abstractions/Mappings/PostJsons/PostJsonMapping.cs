@@ -19,6 +19,7 @@ public static class PostJsonMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             Title = entity.Title,
             CreatedAt = entity.CreatedAt,
             ModifiedAt = entity.ModifiedAt,
@@ -41,6 +42,7 @@ public static class PostJsonMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             Title = entity.Title,
             CreatedAt = entity.CreatedAt,
             ModifiedAt = entity.ModifiedAt,
@@ -106,6 +108,7 @@ public static class PostJsonMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             Slug = entity.Slug,
             Title = entity.Title,

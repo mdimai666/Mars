@@ -22,7 +22,7 @@ public interface IPostServiceClient
     Task<PagingResult<PostListItemResponse>> ListTable(TablePostQueryRequest filter);
     Task<ListDataResult<PostListItemResponse>> List(string postType, ListPostQueryRequest filter);
     Task<PagingResult<PostListItemResponse>> ListTable(string postType, TablePostQueryRequest filter);
-    Task Delete(Guid id);
+    Task Delete(Guid id, long? expectedVersion = null);
     Task DeleteMany(Guid[] ids);
 
     Task<PostEditViewModel> GetEditModel(Guid id);

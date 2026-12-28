@@ -951,11 +951,11 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasColumnName("user_id")
                         .HasComment("ИД пользователя");
 
-                    b.Property<uint>("Version")
+                    b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_posts");

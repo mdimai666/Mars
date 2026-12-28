@@ -37,12 +37,13 @@ public sealed class UpdatePostJsonTests : BaseWebApiClientTests
         _ = nameof(IPostJsonServiceClient.Update);
         var client = GetWebApiClient();
         var entity = await CreateEntity<PostEntity>();
-        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1" };
+        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1", IsNullable = true };
         SetupMetaFields([mf]);
 
         var request = _fixture.Create<UpdatePostJsonRequest>() with
         {
             Id = entity.Id,
+            ExpectedVersion = entity.Version,
             Title = "new Title",
             Type = "post",
             Meta = new Dictionary<string, JsonNode>

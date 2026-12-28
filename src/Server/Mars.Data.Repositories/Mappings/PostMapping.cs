@@ -1,6 +1,5 @@
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Contracts.PostTypes;
-using Mars.Core.Utils;
 using Mars.Data.Entities;
 
 namespace Mars.Data.Repositories.Mappings;
@@ -11,6 +10,7 @@ internal static class PostMapping
         => posts.Select(p => new PostSummary
         {
             Id = p.Id,
+            Version = p.Version,
             CreatedAt = p.CreatedAt,
             ModifiedAt = p.ModifiedAt,
             Title = p.Title,
@@ -31,6 +31,7 @@ internal static class PostMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             ModifiedAt = entity.ModifiedAt,
             Title = entity.Title,
@@ -46,6 +47,7 @@ internal static class PostMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             Title = entity.Title,
             Type = entity.PostType!.TypeName,
@@ -65,6 +67,7 @@ internal static class PostMapping
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             Title = entity.Title,
             Type = entity.PostType!.TypeName,
@@ -100,78 +103,11 @@ internal static class PostMapping
             DisplayName = string.Join(' ', entity.LastName, entity.FirstName),
         };
 
-    public static PostEntity ToEntity(this CreatePostQuery query, PostTypeEntity postType)
-    {
-        var postEntity = new PostEntity()
-        {
-            Id = query.Id ?? Guid.Empty,
-            Slug = query.Slug,
-            Title = query.Title,
-            PostTypeId = postType.Id,
-            Tags = query.Tags.ToList(),
-            StatusId = ResolveStatusId(postType, query.Status),
-            UserId = query.UserId,
-            Content = query.Content,
-
-            Excerpt = query.Excerpt,
-            LangCode = query.LangCode,
-            MetaValues = query.MetaValues.ToEntity<PostMetaValueEntity>(),
-        };
-        postEntity.PostPostCategories = query.CategoryIds.Select(categoryId =>
-            new PostPostCategoriesEntity
-            {
-                Post = postEntity,
-                PostCategoryId = categoryId
-            }).ToList();
-
-        return postEntity;
-    }
-
-    /// <summary>
-    /// Резолвит строку-слаг статуса в ИД статуса типа; пусто/нет такого — null
-    /// </summary>
-    public static Guid? ResolveStatusId(PostTypeEntity postType, string? statusSlug)
-    {
-        if (string.IsNullOrEmpty(statusSlug)) return null;
-        return postType.Statuses?.FirstOrDefault(s => s.Slug == statusSlug)?.Id;
-    }
-
-    public static PostEntity UpdateEntity(this PostEntity entity, UpdatePostQuery query)
-    {
-        entity.Title = query.Title;
-        entity.Slug = query.Slug;
-        entity.Tags = query.Tags.ToList();
-        entity.Content = query.Content;
-        entity.Excerpt = query.Excerpt;
-        entity.LangCode = query.LangCode;
-
-        var existIds = entity.PostPostCategories!.Select(s => s.PostCategoryId).ToList();
-        var categoryDiff = DiffList.FindDifferences(existIds, query.CategoryIds);
-        if (categoryDiff.HasChanges)
-        {
-            foreach (var id in categoryDiff.ToRemove)
-            {
-                var item = entity.PostPostCategories!.First(s => s.PostCategoryId == id);
-                entity.PostPostCategories.Remove(item);
-            }
-            foreach (var id in categoryDiff.ToAdd)
-            {
-                entity.PostPostCategories.Add(new()
-                {
-                    PostId = entity.Id,
-                    PostCategoryId = id,
-                });
-            }
-        }
-
-        entity.ModifiedAt = DateTimeOffset.Now;
-        return entity;
-    }
-
     public static PostDetailWithType ToDetailWithType(this PostEntity entity)
         => new()
         {
             Id = entity.Id,
+            Version = entity.Version,
             CreatedAt = entity.CreatedAt,
             Title = entity.Title,
             Type = entity.PostType!.TypeName,

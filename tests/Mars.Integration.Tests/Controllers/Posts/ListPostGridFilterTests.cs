@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
 using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
@@ -16,6 +17,7 @@ using Mars.Integration.Tests.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Mars.Integration.Tests.Controllers.Posts;
 
@@ -546,6 +548,88 @@ public partial class ListPostGridFilterTests : ApplicationTests
         {
             [relation.Key] = JsonValue.Create(manufacturerId)!,
             [price.Key] = JsonValue.Create(productPrice)!,
+        };
+    }
+
+    [IntegrationFact]
+    public async Task UpdatePost_ChangeTypeAndStatus_ValidatesAndReplacesFieldsAtomically()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        await using var db = DbContext;
+        var maker = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = $"maker_{_run}", Title = "Manufacturer" };
+        var oldType = ProductType("draft_product", "draft");
+        var newType = ProductType("listed_product", "listed");
+        var oldPrice = Field(oldType, "price", EMetaFieldType.Decimal);
+        var newPrice = Field(newType, "price", EMetaFieldType.Decimal, isNullable: false);
+        var relation = Field(newType, "manufacturer", EMetaFieldType.Relation);
+        relation.ModelName = $"Post.{maker.TypeName}";
+        db.PostTypes.Add(maker);
+        db.MetaFields.AddRange(oldPrice, newPrice, relation);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var manufacturer = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
+        {
+            Type = maker.TypeName, Title = "Manufacturer",
+        }).ReceiveJson<PostJsonResponse>();
+        var product = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
+        {
+            Type = oldType.TypeName, Title = "Draft product", Status = "draft",
+            Meta = new Dictionary<string, JsonNode> { [oldPrice.Key] = JsonValue.Create(12.5m)! },
+        }).ReceiveJson<PostJsonResponse>();
+        var posts = db.Posts.AsNoTracking().Where(post => post.Id == product.Id);
+        var version = await posts.Select(post => post.Version).SingleAsync(cancellationToken);
+        var request = new UpdatePostJsonRequest
+        {
+            Id = product.Id, Type = newType.TypeName, Title = "Listed product", Slug = product.Slug, Tags = [],
+            Status = "listed", Content = null, Excerpt = null, LangCode = null, Meta = Values(manufacturer.Id),
+        };
+
+        var rejected = await client.Request("/api/PostJson").AllowAnyHttpStatus()
+            .PutJsonAsync(request with { Meta = Values(Guid.NewGuid()) });
+        rejected.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await rejected.GetStringAsync());
+        var unchanged = await posts.SingleAsync(cancellationToken);
+        unchanged.PostTypeId.Should().Be(oldType.Id);
+        unchanged.StatusId.Should().Be(oldType.Statuses.Single().Id);
+        unchanged.Title.Should().Be(product.Title);
+        unchanged.Version.Should().Be(version);
+        (await PostScalarStorage.Query(db, oldType.Id, [oldPrice.Id], [product.Id]).SingleAsync(cancellationToken))
+            .Decimal.Should().Be(12.5m);
+
+        var updated = await client.Request("/api/PostJson").PutJsonAsync(request).ReceiveJson<PostJsonResponse>();
+        updated.Type.Should().Be(newType.TypeName);
+        updated.Title.Should().Be(request.Title);
+        ((JsonElement)updated.Meta[newPrice.Key]!).GetDecimal().Should().Be(18.75m);
+        ((JsonElement)updated.Meta[relation.Key]!).GetProperty("id").GetGuid().Should().Be(manufacturer.Id);
+        (await posts.Select(post => post.StatusId).SingleAsync(cancellationToken)).Should().Be(newType.Statuses.Single().Id);
+        (await db.PostMetaValues.AnyAsync(value => value.PostId == product.Id && value.MetaFieldId == oldPrice.Id, cancellationToken))
+            .Should().BeFalse();
+        (await PostScalarStorage.Query(db, newType.Id, [newPrice.Id], [product.Id]).SingleAsync(cancellationToken))
+            .Decimal.Should().Be(18.75m);
+
+        var stale = await Assert.ThrowsAsync<PostgresException>(async () =>
+            await db.Database.SqlQuery<Guid>($"""
+                SELECT cms.update_post({product.Id}, {version.ToString(CultureInfo.InvariantCulture)}::xid,
+                    {oldType.TypeName}, 'Stale edit', {product.Slug}, ARRAY[]::text[], 'draft',
+                    NULL, NULL, '', ARRAY[]::uuid[], NULL) AS "Value"
+                """).SingleAsync(cancellationToken));
+        stale.ConstraintName.Should().Be("cms_update_post_version");
+        (await posts.Select(post => post.Title).SingleAsync(cancellationToken)).Should().Be(request.Title);
+
+        PostTypeEntity ProductType(string name, string status) => new()
+        {
+            Id = Guid.NewGuid(), TypeName = $"{name}_{_run}", Title = name, EnabledFeatures = [PostTypeConstants.Features.Status],
+            Statuses = [new PostStatusEntity { Id = Guid.NewGuid(), Slug = status, Title = status }],
+        };
+        static MetaFieldEntity Field(PostTypeEntity type, string key, EMetaFieldType fieldType, bool isNullable = true) => new()
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = key, Title = key, Type = fieldType, IsNullable = isNullable,
+        };
+        Dictionary<string, JsonNode> Values(Guid manufacturerId) => new()
+        {
+            [newPrice.Key] = JsonValue.Create(18.75m)!,
+            [relation.Key] = JsonValue.Create(manufacturerId)!,
         };
     }
 

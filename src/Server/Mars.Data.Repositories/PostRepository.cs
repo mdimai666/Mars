@@ -193,7 +193,7 @@ internal class PostRepository : IPostRepository
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
         if (_marsDbContext.Database.IsNpgsql())
-            return await PostCreation.CreateAsync(_marsDbContext, query, cancellationToken);
+            return await PostCommands.CreateAsync(_marsDbContext, query, cancellationToken);
 
         var postType = await _marsDbContext.PostTypes.Include(s => s.Statuses)
                                                      .FirstAsync(s => s.TypeName == query.Type);
@@ -212,6 +212,12 @@ internal class PostRepository : IPostRepository
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
+
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            await PostCommands.UpdateAsync(_marsDbContext, query, cancellationToken);
+            return;
+        }
 
         var entity = await _marsDbContext.Posts.Include(s => s.PostType)
                                                     .ThenInclude(s => s!.Statuses)
@@ -296,6 +302,12 @@ internal class PostRepository : IPostRepository
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            await PostCommands.DeleteAsync(_marsDbContext, id, cancellationToken);
+            return;
+        }
+
         var entity = await _marsDbContext.Posts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (entity is null) throw new NotFoundException();
@@ -309,6 +321,10 @@ internal class PostRepository : IPostRepository
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
+
+        if (_marsDbContext.Database.IsNpgsql())
+            return await PostCommands.DeleteAsync(_marsDbContext, query.Ids.ToArray(), expectedVersion: null, cancellationToken);
+
 
         try
         {

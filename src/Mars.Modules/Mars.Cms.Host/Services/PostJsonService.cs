@@ -144,7 +144,9 @@ internal class PostJsonService : IPostJsonService
                             ?? throw new NotFoundException($"Post type '{query.Type}' not found");
         var existPost = await _postRepository.GetPostEditDetail(query.Id, cancellationToken)
                             ?? throw new NotFoundException($"Post with id '{query.Id}' not found");
-        var meta = UpdateJsonMetaValuesToModifyDto(query.Meta, postType.MetaFields, existPost.MetaValues, postType.TypeName);
+        var meta = existPost.Type == postType.TypeName
+            ? UpdateJsonMetaValuesToModifyDto(query.Meta, postType.MetaFields, existPost.MetaValues, postType.TypeName)
+            : CreateJsonMetaValuesToModifyDto(query.Meta, postType.MetaFields, postType.TypeName);
         var updateQuery = ToUpdateQuery(query, meta, postType);
 
         var post = await _postService.Update(updateQuery, cancellationToken);

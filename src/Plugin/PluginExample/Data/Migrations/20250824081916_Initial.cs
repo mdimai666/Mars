@@ -31,7 +31,7 @@ namespace PluginExample.Data.Migrations
                     table.ForeignKey(
                         name: "fk_news_users_user_id",
                         column: x => x.user_id,
-                        principalSchema: "public",
+                        principalSchema: "core",
                         principalTable: "users",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);

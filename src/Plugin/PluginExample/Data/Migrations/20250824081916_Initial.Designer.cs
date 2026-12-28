@@ -968,7 +968,7 @@ namespace PluginExample.Data.Migrations
                     b.HasIndex("UserTypeId")
                         .HasDatabaseName("ix_users_user_type_id");
 
-                    b.ToTable("users", "public", t =>
+                    b.ToTable("users", "core", t =>
                         {
                             t.ExcludeFromMigrations();
                         });

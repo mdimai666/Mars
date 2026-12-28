@@ -209,6 +209,55 @@ public class UpdatePostTypeTests : ApplicationTests
     }
 
     [IntegrationFact]
+    public async Task UpdatePostType_AddOptionalFieldAfterListValuesExist_ReturnsCurrentEditModelAndForm()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var db = AppFixture.MarsDbContext();
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "editproduct", Title = "Product" };
+        var sizes = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "sizes", Title = "Sizes",
+            Type = EMetaFieldType.Int, IsNullable = true, IsMultiple = true,
+        };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "edit-product", Title = "Product",
+            UserId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken),
+        };
+        db.PostMetaValues.AddRange(
+            new PostMetaValueEntity { Post = post, MetaField = sizes, Type = sizes.Type, Index = 0, Int = 10 },
+            new PostMetaValueEntity { Post = post, MetaField = sizes, Type = sizes.Type, Index = 1, Int = 20 });
+        await db.SaveChangesAsync(cancellationToken);
+
+        var sizesRequest = _fixture.Create<UpdateMetaFieldRequest>() with
+        {
+            Id = sizes.Id, Key = sizes.Key, Title = sizes.Title, Type = MetaFieldType.Int,
+            IsNullable = true, IsMultiple = true, Disabled = false, ModelName = null, Options = null,
+            Variants = null, Default = null, MinValue = null, MaxValue = null,
+        };
+        var stock = sizesRequest with { Id = Guid.NewGuid(), Key = "stock", Title = "Stock", IsMultiple = false };
+        var before = await client.Request("/api/Post", "edit", post.Id).GetJsonAsync<PostEditViewModel>();
+
+        var request = _fixture.Create<UpdatePostTypeRequest>() with
+        {
+            Id = type.Id, TypeName = type.TypeName, MetaFields = [sizesRequest, stock], PostStatusList = [],
+            Disabled = false, ExpectedVersion = before.PostType.Version,
+        };
+        await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
+
+        var edit = await client.Request("/api/Post", "edit", post.Id).GetJsonAsync<PostEditViewModel>();
+        edit.Post.MetaValues.Where(value => value.MetaField!.Id == sizes.Id).Select(value => value.Int)
+            .Should().Equal(10, 20);
+        edit.Post.MetaValues.Should().ContainSingle(value => value.MetaField!.Id == stock.Id);
+        edit.Form.Field(sizes.Key).Should().NotBeNull();
+        edit.Form.Field(stock.Key).Should().NotBeNull();
+
+        var form = await client.Request(_apiUrl, "form", type.Id).GetJsonAsync<FormDefinition>();
+        form.Field(stock.Key).Should().NotBeNull();
+    }
+
+    [IntegrationFact]
     public async Task UpdatePostType_RequiredScalarsWithDefaults_FillsLegacyPostsAndEnforcesNotNull()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

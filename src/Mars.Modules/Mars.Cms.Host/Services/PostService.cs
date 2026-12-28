@@ -25,6 +25,7 @@ namespace Mars.Cms.Host.Services;
 internal class PostService : IPostService
 {
     private readonly IPostRepository _postRepository;
+    private readonly IPostTypeRepository _postTypeRepository;
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
     private readonly IEventManager _eventManager;
     private readonly IRequestContext _requestContext;
@@ -35,6 +36,7 @@ internal class PostService : IPostService
 
     public PostService(
         IPostRepository postRepository,
+        IPostTypeRepository postTypeRepository,
         IMetaModelTypesLocator metaModelTypesLocator,
         IEventManager eventManager,
         IRequestContext requestContext,
@@ -44,6 +46,7 @@ internal class PostService : IPostService
         IFormDefinitionNormalizer formNormalizer)
     {
         _postRepository = postRepository;
+        _postTypeRepository = postTypeRepository;
         _metaModelTypesLocator = metaModelTypesLocator;
         _eventManager = eventManager;
         _requestContext = requestContext;
@@ -201,38 +204,28 @@ internal class PostService : IPostService
     public async Task<PostEditViewModel> GetEditModel(Guid id, CancellationToken cancellationToken)
     {
         var post = await _postRepository.GetPostEditDetail(id, cancellationToken) ?? throw new NotFoundException();
-        var postType = _metaModelTypesLocator.GetPostTypeByName(post.Type);
+        var postType = await _postTypeRepository.GetDetailByName(post.Type, cancellationToken) ?? throw new NotFoundException();
 
-        if (post.MetaValues.Count != postType.MetaFields.Count)
-        {
-            post = post with { MetaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(post.MetaValues, postType.MetaFields) };
-        }
+        return BuildEditModel(post, postType);
+    }
+
+    public async Task<PostEditViewModel> GetEditModelBlank(string type, CancellationToken cancellationToken)
+    {
+        var postType = await _postTypeRepository.GetDetailByName(type, cancellationToken) ?? throw new NotFoundException();
+
+        return BuildEditModel(GetPostBlank(postType), postType);
+    }
+
+    private PostEditViewModel BuildEditModel(PostEditDetail post, PostTypeDetail postType)
+    {
+        var metaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(post.MetaValues, postType.MetaFields);
 
         return new()
         {
-            Post = post.ToResponse(),
+            Post = (post with { MetaValues = metaValues }).ToResponse(),
             PostType = postType.ToResponse(),
             Form = PostFormBuilder.Build(postType, _formNormalizer),
         };
-    }
-
-    public Task<PostEditViewModel> GetEditModelBlank(string type, CancellationToken cancellationToken)
-    {
-        var postType = _metaModelTypesLocator.GetPostTypeByName(type) ?? throw new NotFoundException();
-
-        var post = GetPostBlank(postType);
-
-        if (post.MetaValues.Count != postType.MetaFields.Count)
-        {
-            post = post with { MetaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(post.MetaValues, postType.MetaFields) };
-        }
-
-        return Task.FromResult<PostEditViewModel>(new()
-        {
-            Post = post.ToResponse(),
-            PostType = postType.ToResponse(),
-            Form = PostFormBuilder.Build(postType, _formNormalizer),
-        });
     }
 
     public PostEditDetail GetPostBlank(PostTypeDetail postType)

@@ -180,9 +180,9 @@ internal class PostTypeService : IPostTypeService
         _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
     }
 
-    public PostTypePresentationEditViewModel? GetPresentationEditModel(Guid id, CancellationToken cancellationToken)
+    public async Task<PostTypePresentationEditViewModel?> GetPresentationEditModel(Guid id, CancellationToken cancellationToken)
     {
-        var postType = _metaModelTypesLocator.GetPostTypeById(id);
+        var postType = await _postTypeRepository.GetDetail(id, cancellationToken);
         if (postType == null) return null;
 
         return new()
@@ -195,9 +195,9 @@ internal class PostTypeService : IPostTypeService
         };
     }
 
-    public FormDefinition? GetFormDefinition(Guid id, bool saved, CancellationToken cancellationToken)
+    public async Task<FormDefinition?> GetFormDefinition(Guid id, bool saved, CancellationToken cancellationToken)
     {
-        var postType = _metaModelTypesLocator.GetPostTypeById(id);
+        var postType = await _postTypeRepository.GetDetail(id, cancellationToken);
         if (postType is null) return null;
 
         return PostFormBuilder.Build(saved ? postType : postType with { Form = null }, _formNormalizer);

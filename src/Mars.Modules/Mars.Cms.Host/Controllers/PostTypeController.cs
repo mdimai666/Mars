@@ -161,9 +161,9 @@ public class PostTypeController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(HttpConstants.UserActionErrorCode466, Type = typeof(UserActionResult))]
-    public PostTypePresentationEditViewModel GetPresentationEditModel(Guid id, CancellationToken cancellationToken)
+    public async Task<PostTypePresentationEditViewModel> GetPresentationEditModel(Guid id, CancellationToken cancellationToken)
     {
-        return _postTypeService.GetPresentationEditModel(id, cancellationToken) ?? throw new NotFoundException();
+        return await _postTypeService.GetPresentationEditModel(id, cancellationToken) ?? throw new NotFoundException();
     }
 
     [HttpPut("presentation/update")]
@@ -188,6 +188,6 @@ public class PostTypeController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public FormDefinition GetFormDefinition(Guid id, [FromQuery] bool saved = true, CancellationToken cancellationToken = default)
-        => _postTypeService.GetFormDefinition(id, saved, cancellationToken) ?? throw new NotFoundException();
+    public async Task<FormDefinition> GetFormDefinition(Guid id, [FromQuery] bool saved = true, CancellationToken cancellationToken = default)
+        => await _postTypeService.GetFormDefinition(id, saved, cancellationToken) ?? throw new NotFoundException();
 }

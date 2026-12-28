@@ -22,11 +22,11 @@ public interface IPostTypeService
     Task<ListDataResult<MetaValueRelationModelSummary>> ListMetaValueRelationModels(MetaValueRelationModelsListQuery query, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<Guid, MetaValueRelationModelSummary>> GetMetaValueRelationModels(string modelName, Guid[] ids, CancellationToken cancellationToken);
     Task UpdatePresentation(UpdatePostTypePresentationQuery query, CancellationToken cancellationToken);
-    PostTypePresentationEditViewModel? GetPresentationEditModel(Guid id, CancellationToken cancellationToken);
+    Task<PostTypePresentationEditViewModel?> GetPresentationEditModel(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
     /// Определение формы редактирования поста типа. <paramref name="saved"/> = false — дерево
     /// по умолчанию, без сохранённой раскладки (сброс в дизайнере формы).
     /// </summary>
-    FormDefinition? GetFormDefinition(Guid id, bool saved, CancellationToken cancellationToken);
+    Task<FormDefinition?> GetFormDefinition(Guid id, bool saved, CancellationToken cancellationToken);
 }

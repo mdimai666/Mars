@@ -2,6 +2,7 @@ using AutoFixture;
 using Flurl.Http;
 using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.Extensions;
+using Mars.SiteEngine.Host.Services;
 using Mars.Test.Common.FixtureCustomizes;
 
 [assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
@@ -31,6 +32,7 @@ public abstract class BaseAppFrontTests<TAppFixture> where TAppFixture : Applica
         AppFixture.DbFixture.Reset().RunSync();
         AppFixture.Seed().RunSync();
         AppFixture.ResetMocks();
+        AppFixture.ServiceProvider.MigrateAppFrontToOption(AppFixture.Configuration);
 
         _fixtureLazy = new Lazy<IFixture>(() =>
         {

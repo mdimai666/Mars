@@ -15,7 +15,7 @@ namespace Mars.SiteEngine.Integration.Tests.ScribanEngine;
 /// что у дефолтного движка. Живёт в общей коллекции: один процесс = одно приложение.
 /// </summary>
 [Collection(HandlebarsAppFrontCollection.CollectionName)]
-public class ScribanAppFrontTests : BaseAppFrontTests<HandlebarsAppFrontApplicationFixture>, IDefaultRenderEngineTests
+public class ScribanAppFrontTests : BaseAppFrontTests<HandlebarsAppFrontApplicationFixture>
 {
     const string Slug = "sbn-theme";
     const string Mount = "/sbn";

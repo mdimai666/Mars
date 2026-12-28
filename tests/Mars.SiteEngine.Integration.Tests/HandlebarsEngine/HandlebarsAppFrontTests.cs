@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Mars.SiteEngine.Integration.Tests.HandlebarsEngine;
 
 [Collection(HandlebarsAppFrontCollection.CollectionName)]
-public class HandlebarsAppFrontTests : BaseAppFrontTests<HandlebarsAppFrontApplicationFixture>, IDefaultRenderEngineTests
+public class HandlebarsAppFrontTests : BaseAppFrontTests<HandlebarsAppFrontApplicationFixture>
 {
     public HandlebarsAppFrontTests(HandlebarsAppFrontApplicationFixture appFixture) : base(appFixture)
     {

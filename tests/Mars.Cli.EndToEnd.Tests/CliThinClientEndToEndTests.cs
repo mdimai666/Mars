@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using Mars.CommandLine.Remote;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
+using Testcontainers.PostgreSql;
 
 namespace Mars.Cli.EndToEnd.Tests;
 
@@ -12,7 +14,7 @@ namespace Mars.Cli.EndToEnd.Tests;
 /// Запускальные тесты вынесены в отдельный проект: Mars.Server.Tests — для кодовых тестов, не для запуска процессов.
 /// Требует собранный Mars.WebApp (Debug), иначе тест пропускается.
 /// </summary>
-public class CliThinClientEndToEndTests
+public class CliThinClientEndToEndTests(CliDatabaseFixture database) : IClassFixture<CliDatabaseFixture>
 {
     [Fact]
     public async Task ModuleCommand_ServerRunning_ForwardsAndStreamsResult()
@@ -160,15 +162,13 @@ public class CliThinClientEndToEndTests
         Assert.True(!stdout.Contains(">RUN"), dump); // до запуска сервера не дошло
     }
 
-    static string NewWorkDir()
+    string NewWorkDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"mars-cli-e2e-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
 
         // базовый appsettings.json из сборки WebApp (секции OpenTelemetry и пр.),
         // иначе ConfigureBuilder падает на отсутствующих настройках;
-        // appsettings.Local.json сверху — InMemory-провайдер, чтобы собрать приложение без реальной БД;
-        // AutoMigrate отключён: InMemory-провайдер не поддерживает миграции
         var marsDll = FindMarsDll();
         if (marsDll is not null)
         {
@@ -184,16 +184,11 @@ public class CliThinClientEndToEndTests
                 CopyDirectory(resDir, Path.Combine(dir, "Res"));
         }
 
-        File.WriteAllText(Path.Combine(dir, "appsettings.Local.json"), """
+        File.WriteAllText(Path.Combine(dir, "appsettings.Local.json"), JsonSerializer.Serialize(new
         {
-          "ConnectionStrings": {
-            "DefaultConnection": "InMemoryDb"
-          },
-          "AppDatabaseMigrationOptions": {
-            "AutoMigrate": false
-          }
-        }
-        """);
+            ConnectionStrings = new { DefaultConnection = database.ConnectionString },
+            AppDatabaseMigrationOptions = new { AutoMigrate = true },
+        }));
         return dir;
     }
 
@@ -283,4 +278,15 @@ public class CliThinClientEndToEndTests
         var candidate = Path.Combine(repoRoot, "src", "Mars.WebApp", "bin", cfg, "net10.0", "Mars.dll");
         return File.Exists(candidate) ? candidate : null;
     }
+}
+
+public sealed class CliDatabaseFixture : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:15-alpine").Build();
+
+    public string ConnectionString => _database.GetConnectionString();
+
+    public async ValueTask InitializeAsync() => await _database.StartAsync(TestContext.Current.CancellationToken);
+
+    public ValueTask DisposeAsync() => _database.DisposeAsync();
 }

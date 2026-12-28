@@ -158,7 +158,7 @@ public sealed class CreatePostTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task CreatePost_ForDisabledType_Fails400()
+    public async Task CreatePost_DisabledTypeForNonAdmin_ReportsTypeAsMissing()
     {
         //Arrange
         _ = nameof(PostRepository.Create);
@@ -178,7 +178,7 @@ public sealed class CreatePostTests : ApplicationTests
         //Assert
         validate.Errors.Should().HaveCount(1);
         validate.Errors.ElementAt(0).Key.Should().Be(nameof(CreatePostRequest.Type));
-        validate.Errors.ElementAt(0).Value.Should().Contain($"post type '{postTypeRequest.TypeName}' is disabled");
+        validate.Errors.ElementAt(0).Value.Should().Contain($"post type '{postTypeRequest.TypeName}' not exist");
     }
 
 }

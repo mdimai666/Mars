@@ -9,6 +9,7 @@ using Mars.Datasource.Contracts.Query;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Mars.WebApiClient.Integration.Tests.Tests.Datasources;
 
@@ -169,20 +170,23 @@ public class DataSourceTests : BaseWebApiClientTests
         var client = GetWebApiClient();
         var view = $"ds_test_view_{Guid.NewGuid():N}";
 
-        var created = await client.Datasource().Modify("default", new DatasourceRequest { Query = $"CREATE VIEW \"{view}\" AS SELECT 1 AS id" });
-        created.Ok.Should().BeTrue(created.Message);
+        await using var owner = new NpgsqlConnection(AppFixture.DbFixture.ConnectionString);
+        await owner.OpenAsync();
+        await using var create = new NpgsqlCommand($"CREATE VIEW public.\"{view}\" AS SELECT 1 AS id", owner);
+        await create.ExecuteNonQueryAsync();
 
         try
         {
             //Act
-            var result = await client.Datasource().ViewDefinition("default", null, view);
+            var result = await client.Datasource().ViewDefinition("default", "public", view);
 
             //Assert
             result.Sql.Should().Contain("id");
         }
         finally
         {
-            await client.Datasource().Modify("default", new DatasourceRequest { Query = $"DROP VIEW \"{view}\"" });
+            await using var drop = new NpgsqlCommand($"DROP VIEW public.\"{view}\"", owner);
+            await drop.ExecuteNonQueryAsync();
         }
     }
 
@@ -211,12 +215,17 @@ public class DataSourceTests : BaseWebApiClientTests
         var client = GetWebApiClient();
 
         //Act
-        var result = await client.Datasource().Query("default", new DatasourceRequest { Query = "SELECT COUNT(id) FROM cms.posts" });
+        var result = await client.Datasource().Query("default",
+            new DatasourceRequest { Query = "SELECT cms.list_posts(NULL, '{\"take\":1}') ->> 'total' AS total" });
 
         //Assert
         result.Ok.Should().BeTrue(result.Message);
         result.Fields.Should().NotBeEmpty();
         result.Rows.Should().HaveCount(1);
+
+        var denied = await client.Datasource().Query("default", new DatasourceRequest { Query = "SELECT COUNT(id) FROM cms.posts" });
+        denied.Ok.Should().BeFalse();
+        denied.Message.Should().Contain("42501");
     }
 
     [IntegrationFact]

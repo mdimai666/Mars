@@ -1,22 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using AutoFixture;
 using FluentAssertions;
-using Mars.Cms.Abstractions.Services;
+using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostJsons;
+using Mars.Cms.Contracts.PostTypes;
 using Mars.Data.Entities;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
-using Mars.Test.Common.FixtureCustomizes;
 using Mars.WebApiClient.Integration.Tests.GeneralTestAbstractions;
 using Mars.WebApiClient.Interfaces;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.WebApiClient.Integration.Tests.Tests.PostJsons;
 
 public class CreatePostJsonTests : BaseWebApiClientTests
 {
+    private const string PostTypeName = "post_json";
     GeneralCreateTests<PostEntity, CreatePostJsonRequest, PostJsonResponse> _createTest;
 
     public CreatePostJsonTests(ApplicationFixture appFixture) : base(appFixture)
@@ -36,17 +34,26 @@ public class CreatePostJsonTests : BaseWebApiClientTests
     {
         //Arrange
         _ = nameof(IPostJsonServiceClient.Create);
-        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1" };
-        SetupMetaFields([mf]);
-
-        //Act
-        await _createTest.ValidRequest_ShouldSuccess(req => req with
+        var client = GetWebApiClient();
+        await CreatePostTypeAsync(client);
+        var request = new CreatePostJsonRequest
         {
+            Type = PostTypeName,
+            Title = "Post with an integer field",
+            Slug = "post-with-integer-field",
             Meta = new Dictionary<string, JsonNode>
             {
                 ["int1"] = JsonValue.Create(42)!
             }
-        });
+        };
+
+        //Act
+        var created = await client.PostJson.Create(request);
+
+        //Assert
+        var saved = await client.PostJson.Get(created.Id);
+        saved.Should().NotBeNull();
+        ((JsonElement)saved!.Meta["int1"]!).GetInt32().Should().Be(42);
     }
 
     [IntegrationFact]
@@ -61,13 +68,12 @@ public class CreatePostJsonTests : BaseWebApiClientTests
         //Arrange
         _ = nameof(IPostJsonServiceClient.Create);
         var client = GetWebApiClient();
-        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1" };
-        SetupMetaFields([mf]);
+        await CreatePostTypeAsync(client);
 
-        var json = """
+        var json = $$"""
             {
                 "title": "Title 1",
-                "type":"post",
+                "type": "{{PostTypeName}}",
                 "meta": {
                     "int1": 123
                 }
@@ -83,13 +89,38 @@ public class CreatePostJsonTests : BaseWebApiClientTests
 
     }
 
-    private void SetupMetaFields(List<MetaFieldEntity> metaFields)
+    private static Task CreatePostTypeAsync(IMarsWebApiClient client) => client.PostType.Create(new CreatePostTypeRequest
     {
-        var ef = AppFixture.MarsDbContext();
-        var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
-        postType.MetaFields = metaFields;
-        ef.MetaFields.AddRange(metaFields);
-        ef.SaveChanges();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
-    }
+        Id = Guid.NewGuid(),
+        Title = "JSON posts",
+        TypeName = PostTypeName,
+        Tags = [],
+        PostStatusList = [],
+        EnabledFeatures = [],
+        Disabled = false,
+        Visibility = PostTypeVisibility.Public,
+        MetaFields =
+        [
+            new CreateMetaFieldRequest
+            {
+                Id = Guid.NewGuid(),
+                Title = "Int 1",
+                Key = "int1",
+                Type = MetaFieldType.Int,
+                MinValue = null,
+                MaxValue = null,
+                Description = "",
+                IsNullable = false,
+                IsMultiple = false,
+                Default = null,
+                Options = null,
+                Order = 0,
+                Tags = [],
+                Hidden = false,
+                Disabled = false,
+                ModelName = null,
+                Variants = [],
+            },
+        ],
+    });
 }

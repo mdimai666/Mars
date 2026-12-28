@@ -51,7 +51,8 @@ public class DatabaseFirstCmsTests(E2EServerFixture appFixture) : BaseE2ETests(a
         await SelectFieldTypeAsync(priceField, "Числовые", "Дробное");
         await SaveAsync("PostType", "PUT", 200);
 
-        await SetPriceAsync(first, "245");
+        await SetPriceAsync(first, "240");
+        var priceUpdate = await SetPriceAsync(first, "245");
         await SetPriceAsync(second, "210");
         await SetPriceAsync(outOfRange, "501");
         await SetPriceAsync(otherProduct, "220");
@@ -59,6 +60,20 @@ public class DatabaseFirstCmsTests(E2EServerFixture appFixture) : BaseE2ETests(a
         var card = await client.Request($"api/Post/{first.Id}").GetJsonAsync<PostDetailResponse>();
         card.MetaValues["price"].Single().Value!.ToString().Should().Be("245");
         card.MetaValues["manufacturer"].Single().Value!.ToString().Should().Be(manufacturer.Id.ToString());
+
+        var submitted = JsonSerializer.Deserialize<UpdatePostRequest>(priceUpdate.Request.PostData!, JsonOptions);
+        var stale = await client.Request("api/Post").AllowAnyHttpStatus().PutJsonAsync(submitted);
+        stale.StatusCode.Should().Be(460);
+        using var guest = AppFixture.GetClient(isAnonymous: true);
+        var denied = await guest.Request("api/Post").AllowAnyHttpStatus().PutJsonAsync(submitted);
+        denied.StatusCode.Should().Be(401);
+        var blockedDelete = await client.Request("api/Post", manufacturer.Id)
+            .AllowAnyHttpStatus().DeleteAsync();
+        blockedDelete.StatusCode.Should().Be(400);
+
+        var afterRejectedWrites = await client.Request("api/Post", first.Id).GetJsonAsync<PostDetailResponse>();
+        afterRejectedWrites.Version.Should().Be(card.Version);
+        afterRejectedWrites.MetaValues["price"].Single().Value!.ToString().Should().Be("245");
 
         var firstPage = await ReadGridAsync(0);
         var secondPage = await ReadGridAsync(1);
@@ -161,12 +176,12 @@ public class DatabaseFirstCmsTests(E2EServerFixture appFixture) : BaseE2ETests(a
         return created;
     }
 
-    private async Task SetPriceAsync(PostDetailResponse post, string price)
+    private async Task<IResponse> SetPriceAsync(PostDetailResponse post, string price)
     {
         await Page.GotoAsync($"{BaseUrl}/dev/EditPost/product/{post.Id}");
         await PostField("price").FillAsync(price);
         await PostField("price").PressAsync("Tab");
-        await SaveAsync("Post", "PUT", 200);
+        return await SaveAsync("Post", "PUT", 200);
     }
 
     private ILocator PostField(string key) => Page.Locator($"[data-key='{key}'] input").First;

@@ -13,6 +13,7 @@ using Mars.Integration.Tests.Extensions;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
+using Npgsql;
 using System.Text.Json.Nodes;
 
 namespace Mars.Integration.Tests.Controllers.PostTypes;
@@ -27,7 +28,7 @@ public class UpdatePostTypeTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task UpdatePostType_AddAndRenameOptionalDecimalField_PreservesProductAndColumn()
+    public async Task UpdatePostType_ChangeOptionalScalarField_PreservesProductAndColumnName()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var client = AppFixture.GetClient();
@@ -71,17 +72,35 @@ public class UpdatePostTypeTests : ApplicationTests
 
         var tableName = $"post_type_{postType.Id:N}";
         var columnName = $"field_{price.Id:N}";
-        await AssertStorageAsync();
+        await AssertStorageAsync("numeric", 2);
 
+        var renamedPrice = price with { Key = "sale_price" };
         await client.Request(_apiUrl)
-                    .PutJsonAsync(request with { MetaFields = [price with { Key = "sale_price" }] })
+                    .PutJsonAsync(request with { MetaFields = [renamedPrice] })
                     .CatchUserActionError();
 
         (await db.MetaFields.AsNoTracking().SingleAsync(field => field.Id == price.Id, cancellationToken))
             .Key.Should().Be("sale_price");
         (await db.Posts.AsNoTracking().SingleAsync(post => post.Id == product.Id, cancellationToken))
             .Title.Should().Be(product.Title);
-        await AssertStorageAsync();
+        await AssertStorageAsync("numeric", 2);
+
+        await client.Request(_apiUrl)
+                    .PutJsonAsync(request with { MetaFields = [renamedPrice with { Type = MetaFieldType.Int }] })
+                    .CatchUserActionError();
+        await AssertStorageAsync("integer", 3);
+
+        // Both identifiers contain only fixed prefixes and GUID hex digits.
+        const int storedPrice = 125;
+        var insertPrice = $"INSERT INTO cms.{tableName} (post_id, {columnName}) VALUES ({{0}}, {{1}})";
+        await db.Database.ExecuteSqlRawAsync(insertPrice, [product.Id, storedPrice], cancellationToken);
+        var error = await Assert.ThrowsAsync<PostgresException>(async () =>
+            await db.MetaFields.Where(field => field.Id == price.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(field => field.IsNullable, false), cancellationToken));
+        error.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
+        await AssertStorageAsync("integer", 3);
+        var readPrice = $"SELECT {columnName} AS \"Value\" FROM cms.{tableName} WHERE post_id = {{0}}";
+        (await db.Database.SqlQueryRaw<int>(readPrice, product.Id).SingleAsync(cancellationToken)).Should().Be(storedPrice);
 
         await client.Request(_apiUrl).PutJsonAsync(request with { MetaFields = [] }).CatchUserActionError();
         var columnRemoved = await db.Database.SqlQuery<bool>($"""
@@ -90,12 +109,12 @@ public class UpdatePostTypeTests : ApplicationTests
                     SELECT 1 FROM information_schema.columns
                     WHERE table_schema = 'cms' AND table_name = {tableName} AND column_name = {columnName}
                 )
-                AND (SELECT applied_version FROM cms.post_type_storage WHERE post_type_id = {postType.Id}) = 3
+                AND (SELECT applied_version FROM cms.post_type_storage WHERE post_type_id = {postType.Id}) = 4
                 AS "Value"
             """).SingleAsync(cancellationToken);
         columnRemoved.Should().BeTrue();
 
-        async Task AssertStorageAsync()
+        async Task AssertStorageAsync(string dataType, long version)
         {
             var storageMatches = await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (
@@ -106,8 +125,8 @@ public class UpdatePostTypeTests : ApplicationTests
                         ON col.table_schema = 'cms' AND col.table_name = storage.table_name
                         AND col.column_name = field.column_name
                     WHERE field.field_id = {price.Id} AND field.post_type_id = {postType.Id}
-                        AND field.column_name = {columnName} AND storage.applied_version = 2
-                        AND col.data_type = 'numeric' AND col.is_nullable = 'YES'
+                        AND field.column_name = {columnName} AND storage.applied_version = {version}
+                        AND col.data_type = {dataType} AND col.is_nullable = 'YES'
                 ) AS "Value"
                 """).SingleAsync(cancellationToken);
             storageMatches.Should().BeTrue();

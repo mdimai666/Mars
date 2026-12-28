@@ -53,6 +53,16 @@ public sealed class CreatePostTypeTests : ApplicationTests
         var client = AppFixture.GetClient();
 
         var postTypeRequest = _fixture.Create<CreatePostTypeRequest>();
+        var optionalDecimalField = postTypeRequest.MetaFields.First() with
+        {
+            Type = MetaFieldType.Decimal,
+            IsNullable = true,
+            IsMultiple = false,
+        };
+        postTypeRequest = postTypeRequest with
+        {
+            MetaFields = [optionalDecimalField, .. postTypeRequest.MetaFields.Skip(1).Select(field => field with { IsNullable = false })],
+        };
 
         //Act
         var res = await client.Request(_apiUrl).PostJsonAsync(postTypeRequest).CatchUserActionError();
@@ -62,14 +72,12 @@ public sealed class CreatePostTypeTests : ApplicationTests
         res.StatusCode.Should().Be(StatusCodes.Status201Created);
         result.Should().NotBeNull();
         var ef = AppFixture.MarsDbContext();
-        var expectedVersion = 1L + postTypeRequest.MetaFields.Count(field =>
-            field.Type == MetaFieldType.Decimal && field.IsNullable && !field.IsMultiple);
         var storageExists = await ef.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
                 SELECT 1
                 FROM cms.post_type_storage
                 WHERE post_type_id = {postTypeRequest.Id}
-                  AND applied_version = {expectedVersion}
+                  AND applied_version = 2
                   AND to_regclass('cms.' || quote_ident(table_name)) IS NOT NULL
             ) AS "Value"
             """).SingleAsync(TestContext.Current.CancellationToken);

@@ -194,6 +194,68 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             """).SingleAsync(cancellationToken);
     }
 
+    [Fact]
+    public async Task Migrate_ExistingScalarFieldDefinitions_BackfillsOnlyOptionalScalars()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previousMigration = "20261228090000_CreateCmsPostTypeFieldStorage";
+        await migrator.MigrateAsync(previousMigration, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var expected = new Dictionary<EMetaFieldType, string>
+        {
+            [EMetaFieldType.Bool] = "boolean",
+            [EMetaFieldType.Int] = "integer",
+            [EMetaFieldType.Long] = "bigint",
+            [EMetaFieldType.Float] = "double precision",
+            [EMetaFieldType.Decimal] = "numeric",
+            [EMetaFieldType.DateTime] = "timestamp without time zone",
+            [EMetaFieldType.String] = "character varying(256)",
+            [EMetaFieldType.Text] = "text",
+        };
+        var fields = expected.Keys.ToDictionary(fieldType => fieldType, fieldType => CreateField(fieldType, fieldType.ToString()));
+        db.MetaFields.AddRange(fields.Values);
+        db.MetaFields.AddRange(
+            CreateField(EMetaFieldType.Int, "required", nullable: false),
+            CreateField(EMetaFieldType.String, "multiple", multiple: true),
+            CreateField(EMetaFieldType.Relation, "relation"));
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        var columns = await ReadColumnsAsync();
+        columns.Should().BeEquivalentTo(expected.Select(pair => FormatColumn(fields[pair.Key], pair.Value)));
+
+        await migrator.MigrateAsync(previousMigration, cancellationToken);
+        (await ReadColumnsAsync()).Should().Equal(FormatColumn(fields[EMetaFieldType.Decimal], "numeric"));
+
+        MetaFieldEntity CreateField(EMetaFieldType fieldType, string key, bool nullable = true, bool multiple = false)
+            => new()
+            {
+                Id = Guid.NewGuid(),
+                PostType = type,
+                Key = key,
+                Title = key,
+                Type = fieldType,
+                IsNullable = nullable,
+                IsMultiple = multiple,
+            };
+
+        static string FormatColumn(MetaFieldEntity field, string sqlType) => $"{field.Id:D}:field_{field.Id:N}:{sqlType}";
+
+        Task<List<string>> ReadColumnsAsync() => db.Database.SqlQuery<string>($"""
+            SELECT field.field_id || ':' || field.column_name || ':' ||
+                pg_catalog.format_type(attribute.atttypid, attribute.atttypmod) AS "Value"
+            FROM cms.post_type_field_storage AS field
+            JOIN cms.post_type_storage AS storage USING (post_type_id)
+            JOIN pg_catalog.pg_attribute AS attribute
+                ON attribute.attrelid = to_regclass('cms.' || quote_ident(storage.table_name))
+                AND attribute.attname = field.column_name AND NOT attribute.attisdropped
+            WHERE field.post_type_id = {type.Id} AND NOT attribute.attnotnull
+            """).ToListAsync(cancellationToken);
+    }
+
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()
     {
         ConnectionString = _postgreSqlContainer.GetConnectionString(),

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AutoFixture;
 using FluentAssertions;
 using Mars.Cms.Abstractions.Dto.MetaFields;
@@ -89,6 +90,8 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         (await Page(ordered + ".Skip(200)")).Should().BeEmpty();
         (await Page(ordered + ".Take(10)")).Select(row => row.Id).Should().Equal(expected[..10]);
         (await Page(ordered + ".Skip(10).Take(10).ToList()")).Select(row => row.Id).Should().Equal(expected[10..20]);
+        var ascending = posts.OrderBy(row => int.Parse(row.Slug[^3..]) / 2).ThenBy(row => row.Id).Take(10);
+        (await Page($"{typeName}.OrderBy(price).Take(10)")).Select(row => row.Id).Should().Equal(ascending.Select(row => row.Id));
         var last = await _handler.Handle($"{typeName}.FirstOrDefault(price == 62)", new(), cancellationToken);
         last.Should().BeAssignableTo<PostQueryModel>().Which.Slug.Should().Be("querylang-page-124");
         var contains = await Page($"""{typeName}.Where(p => p.Title.Contains("(100%) and _"))""");
@@ -104,8 +107,15 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var request = new CmsQueryRepository.Query([new("price", ">=", 0)], "price", true, 10, 10, CmsQueryRepository.Result.List);
         await using var command = repository.BuildCommand(typeof(PostQueryModel), definition, request);
         command.Parameters[0].Value.Should().Be("""{"user_id":null,"roles":[]}""");
-        command.Parameters.Skip(1).Select(parameter => parameter.Value).Should()
-            .Equal(definition.Id, definition.Id, definition.MetaFields.Single().Id, 0, 10, 10, true);
+        command.CommandText.Should().Be("SELECT value::text FROM cms.query_content($1::jsonb, $2, $3::uuid, $4::jsonb) AS value");
+        command.Parameters[1].Value.Should().Be("post");
+        command.Parameters[2].Value.Should().Be(definition.Id);
+        using var payload = JsonDocument.Parse((string)command.Parameters[3].Value!);
+        payload.RootElement.GetProperty("filters")[0].GetProperty("field").GetString().Should().Be("price");
+        payload.RootElement.GetProperty("filters")[0].GetProperty("value").GetInt32().Should().Be(0);
+        payload.RootElement.GetProperty("sort").GetString().Should().Be("price");
+        payload.RootElement.GetProperty("skip").GetInt32().Should().Be(10);
+        payload.RootElement.GetProperty("take").GetInt32().Should().Be(10);
         var rawPage = await repository.ExecuteAsync(typeof(PostQueryModel), definition, request, cancellationToken);
         rawPage.Should().BeOfType<PostQueryModel[]>().Which.Select(row => row.Id).Should().Equal(expected[10..20]);
         var rawCount = await repository.ExecuteAsync(typeof(PostQueryModel), definition,

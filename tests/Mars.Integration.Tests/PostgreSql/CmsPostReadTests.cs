@@ -74,6 +74,35 @@ public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsS
             .Should().Be(true);
         (await ReadAsync("SELECT cms.read_post(NULL::jsonb, @id)", ("id", component))).GetProperty("id").GetGuid().Should().Be(component);
 
+        var equalPrice = Guid.NewGuid();
+        var missingPrice = Guid.NewGuid();
+        await CreateAsync(equalPrice, "product", [new { meta_field_id = fixture.PriceFieldId, @decimal = 42.50m }]);
+        await CreateAsync(missingPrice, "product", []);
+        foreach (var descending in new[] { false, true })
+        {
+            var order = descending ? "-meta.price" : "meta.price";
+            var gridPage = await ReadAsync("SELECT cms.read_post_grid(NULL::jsonb, @query::jsonb)",
+                ("query", JsonSerializer.Serialize(new { type = "product", sort = order, take = 3, public_only = true })));
+            var queryPage = await ReadAsync("""
+                SELECT jsonb_agg(value ORDER BY ordinal)
+                FROM cms.query_content(NULL::jsonb, 'post', @type, @query::jsonb) WITH ORDINALITY AS page(value, ordinal)
+                """, ("type", fixture.TypeId),
+                ("query", JsonSerializer.Serialize(new { result = "List", sort = "price", descending, take = 3, public_only = true })));
+            var expected = new[] { product, equalPrice }.Order().Append(missingPrice).ToArray();
+            gridPage.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Should().Equal(expected);
+            queryPage.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Should().Equal(expected);
+        }
+
+        (await ReadAsync("""
+            SELECT cms.query_content(NULL::jsonb, 'post', @type,
+                '{"result":"Count","filters":[{"field":"price","op":"==","value":null}]}')
+            """, ("type", fixture.TypeId))).GetInt32().Should().Be(1);
+        (await ReadAsync("""
+            SELECT cms.query_content(NULL::jsonb, 'post', NULL,
+                jsonb_build_object('result', 'Any', 'public_only', true,
+                    'filters', jsonb_build_array(jsonb_build_object('field', 'Id', 'op', '==', 'value', @id::uuid))))
+            """, ("id", component))).GetBoolean().Should().BeFalse();
+
         Task<object?> CreateAsync(Guid id, string type, object[] values)
             => ExecuteAsync(app, """
                 SELECT cms.create_post(jsonb_build_object('user_id', @author::uuid, 'roles', '[]'::jsonb), @id, @type, 'Test', @slug, '{}'::text[],

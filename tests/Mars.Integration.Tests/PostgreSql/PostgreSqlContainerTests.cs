@@ -712,7 +712,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         await db.Posts.Where(post => post.Id == target.Id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.PostTypeId, productType.Id), cancellationToken);
         (await PostReferenceStorage.Query(db, productType.Id, [generic.Id], [source.Id]).SingleAsync(cancellationToken))
-            .TargetPostId.Should().Be(target.Id);
+            .TargetId.Should().Be(target.Id);
 
         PostEntity Post(PostTypeEntity type, string slug)
             => new() { Id = Guid.NewGuid(), PostType = type, Slug = slug, Title = slug, User = user };
@@ -720,8 +720,75 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         async Task AssertValidReferenceAsync()
         {
             var stored = await PostReferenceStorage.Query(db, productType.Id, [relation.Id], [source.Id]).SingleAsync(cancellationToken);
-            stored.TargetPostId.Should().Be(target.Id);
+            stored.TargetId.Should().Be(target.Id);
             stored.Index.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task Migrate_ExistingPostMedia_BackfillsValidFilesAndCascadesOnFileDeletion()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228112000_SyncCmsPostReferenceValues";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "article", Title = "Article" };
+        var user = new UserEntity
+        {
+            Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+            UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+        };
+        var file = new FileEntity
+        {
+            Id = Guid.NewGuid(), User = user, FileName = "cover.jpg", FileExt = "jpg",
+            FilePhysicalPath = "cover.jpg", FileVirtualPath = "/cover.jpg",
+        };
+        var post = new PostEntity { Id = Guid.NewGuid(), PostType = type, User = user, Title = "Article", Slug = "article" };
+        var field = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "images", Title = "Images",
+            Type = EMetaFieldType.Image, IsNullable = true, IsMultiple = true,
+        };
+        var missing = Guid.NewGuid();
+        db.Files.Add(file);
+        db.PostMetaValues.AddRange(new[] { file.Id, missing, file.Id }.Select((fileId, index) => new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = post, MetaField = field, Type = field.Type, ModelId = fileId, Index = index,
+        }));
+        await db.SaveChangesAsync(cancellationToken);
+
+        var references = PostReferenceStorage.Query(db, type.Id, [field.Id], [post.Id]);
+        var values = db.PostMetaValues.Where(value => value.PostId == post.Id && value.MetaFieldId == field.Id);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertBackfillAsync();
+        await migrator.MigrateAsync(previous, cancellationToken);
+        (await values.OrderBy(value => value.Index).Select(value => value.ModelId).ToListAsync(cancellationToken))
+            .Should().Equal(file.Id, missing, file.Id);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertBackfillAsync();
+
+        var invalid = await Assert.ThrowsAsync<PostgresException>(() => values.Where(value => value.Index == 0)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.ModelId, missing), cancellationToken));
+        invalid.ConstraintName.Should().Be("cms_post_media_target");
+        await AssertBackfillAsync();
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.Files.Where(item => item.Id == file.Id).ExecuteDeleteAsync(cancellationToken);
+            (await references.AnyAsync(cancellationToken)).Should().BeFalse();
+            await transaction.RollbackAsync(cancellationToken);
+        }
+        await AssertBackfillAsync();
+        await db.Files.Where(item => item.Id == file.Id).ExecuteDeleteAsync(cancellationToken);
+        (await references.AnyAsync(cancellationToken)).Should().BeFalse();
+
+        async Task AssertBackfillAsync()
+        {
+            var stored = await references.OrderBy(value => value.Index).ToListAsync(cancellationToken);
+            stored.Select(value => value.Index).Should().Equal(0, 2);
+            stored.Select(value => value.TargetId).Should().Equal(file.Id, file.Id);
         }
     }
 

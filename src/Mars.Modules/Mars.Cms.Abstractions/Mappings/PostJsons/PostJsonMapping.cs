@@ -88,7 +88,9 @@ public static class PostJsonMapping
         }
         else if (metaValue.Type is MetaFieldType.File or MetaFieldType.Image)
         {
-            return fillDict?.GetValueOrDefault((metaValue.Type, null, metaValue.ModelId!.Value))?.ModelDto;
+            return metaValue.ModelId is Guid fileId
+                ? fillDict?.GetValueOrDefault((metaValue.Type, metaValue.MetaField.ModelName, fileId))?.ModelDto
+                : null;
         }
         else if (metaValue.Type == MetaFieldType.Relation)
         {

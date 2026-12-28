@@ -487,7 +487,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         var created = await client.Request("/api/PostJson").PostJsonAsync(productRequest).ReceiveJson<PostJsonResponse>();
         ((JsonElement)created.Meta[relation.Key]!).GetProperty("id").GetGuid().Should().Be(target.Id);
         (await PostReferenceStorage.Query(db, product.Id, [relation.Id], [created.Id]).SingleAsync(cancellationToken))
-            .TargetPostId.Should().Be(target.Id);
+            .TargetId.Should().Be(target.Id);
 
         var query = new ListPostQueryRequest { MetaFields = [relation.Key] };
         var url = client.Request("/api/Post/by-type", product.TypeName, "list/offset").AppendQueryParam(query);
@@ -526,6 +526,81 @@ public partial class ListPostGridFilterTests : ApplicationTests
         (await db.Posts.AnyAsync(post => post.Id == target.Id, cancellationToken)).Should().BeFalse();
 
         Dictionary<string, JsonNode> Link(Guid id) => new() { [relation.Key] = JsonValue.Create(id)! };
+    }
+
+    [IntegrationFact]
+    public async Task PostMedia_ReplaceClearAndDelete_ReadsValidatedFilesInCardAndGrid()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        await using var db = DbContext;
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = $"media_{_run}", Title = "Media" };
+        var attachment = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "attachment", Title = "Attachment",
+            Type = EMetaFieldType.File, IsNullable = true,
+        };
+        var cover = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "cover", Title = "Cover",
+            Type = EMetaFieldType.Image, IsNullable = true,
+        };
+        var userId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken);
+        var document = File("document", "pdf");
+        var replacement = File("replacement", "pdf");
+        var image = File("cover", "jpg");
+        db.Files.AddRange(document, replacement, image);
+        db.MetaFields.AddRange(attachment, cover);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var created = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
+        {
+            Type = type.TypeName, Title = "Post with media",
+            Meta = new Dictionary<string, JsonNode>
+            {
+                [attachment.Key] = JsonValue.Create(document.Id)!,
+                [cover.Key] = JsonValue.Create(image.Id)!,
+            },
+        }).ReceiveJson<PostJsonResponse>();
+        FileId(created, attachment.Key).Should().Be(document.Id);
+        FileId(created, cover.Key).Should().Be(image.Id);
+
+        var update = new UpdatePostJsonRequest
+        {
+            Id = created.Id, Type = type.TypeName, Title = created.Title, Slug = created.Slug, Tags = [],
+            Content = null, Status = null, Excerpt = null, LangCode = null,
+            Meta = new Dictionary<string, JsonNode> { [attachment.Key] = JsonValue.Create(replacement.Id)! },
+        };
+        var updated = await client.Request("/api/PostJson").PutJsonAsync(update).ReceiveJson<PostJsonResponse>();
+        FileId(updated, attachment.Key).Should().Be(replacement.Id);
+
+        var query = new ListPostQueryRequest { MetaFields = [attachment.Key, cover.Key] };
+        var url = client.Request("/api/Post/by-type", type.TypeName, "list/offset").AppendQueryParam(query);
+        AppendGridFilters(url, [new() { Key = attachment.Key, Op = PostGridFilterOps.In, Values = [replacement.Id.ToString()] }]);
+        var filtered = await url.GetJsonAsync<ListDataResult<PostListItemResponse>>();
+        var row = filtered.Items.Should().ContainSingle().Subject;
+        row.Id.Should().Be(created.Id);
+        row.MetaColumns![attachment.Key].Should().NotBeNullOrEmpty();
+        row.MetaColumns[cover.Key].Should().NotBeNullOrEmpty();
+
+        await client.Request("/api/PostJson").PutJsonAsync(update with
+        {
+            Meta = new Dictionary<string, JsonNode> { [attachment.Key] = new JsonArray() },
+        });
+        await client.Request("/api/Media", image.Id).DeleteAsync();
+        var detail = await client.Request("/api/PostJson", created.Id).GetJsonAsync<PostJsonResponse>();
+        detail.Meta.GetValueOrDefault(attachment.Key).Should().BeNull();
+        detail.Meta[cover.Key].Should().BeNull();
+        (await url.GetJsonAsync<ListDataResult<PostListItemResponse>>()).Items.Should().BeEmpty();
+
+        FileEntity File(string name, string extension) => new()
+        {
+            Id = Guid.NewGuid(), UserId = userId, FileName = $"{name}.{extension}", FileExt = extension,
+            FilePhysicalPath = $"{_run}/{name}.{extension}", FileVirtualPath = $"/uploads/{_run}/{name}.{extension}",
+        };
+
+        static Guid FileId(PostJsonResponse post, string key) => ((JsonElement)post.Meta[key]!).GetProperty("id").GetGuid();
     }
 
     [IntegrationFact]

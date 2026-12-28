@@ -12,18 +12,23 @@ public sealed class PostReferenceStorage
     public Guid PostId { get; init; }
     public Guid FieldId { get; init; }
     public int Index { get; init; }
-    public Guid TargetPostId { get; init; }
+    public Guid TargetId { get; init; }
 
     public static bool IsMapped(MetaFieldType type, string? modelName)
-        => type == MetaFieldType.Relation
-           && (modelName == "Post" || modelName?.StartsWith("Post.", StringComparison.Ordinal) == true);
+        => type is MetaFieldType.File or MetaFieldType.Image
+           || (type == MetaFieldType.Relation
+               && (modelName == "Post" || modelName?.StartsWith("Post.", StringComparison.Ordinal) == true));
 
     public static IQueryable<PostReferenceStorage> Query(
         MarsDbContext db, Guid typeId, Guid[] fieldIds, Guid[]? postIds = null)
     {
         var values = db.Database.SqlQuery<PostReferenceStorage>($"""
-            SELECT reference.value_id, reference.post_id, reference.field_id, reference."index", reference.target_post_id
-            FROM cms.post_reference_values AS reference
+            SELECT reference.value_id, reference.post_id, reference.field_id, reference."index", reference.target_id
+            FROM (
+                SELECT value_id, post_id, field_id, "index", target_post_id AS target_id FROM cms.post_reference_values
+                UNION ALL
+                SELECT value_id, post_id, field_id, "index", file_id FROM cms.post_media_values
+            ) AS reference
             JOIN cms.posts AS post ON post.id = reference.post_id
             WHERE post.post_type_id = {typeId} AND reference.field_id = ANY({fieldIds})
             """);
@@ -35,7 +40,9 @@ public sealed class PostReferenceStorage
         var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
         return postgres?.ConstraintName switch
         {
-            "cms_post_reference_model" => MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText),
+            "cms_post_reference_model" or "cms_post_media_target" =>
+                MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText),
+            "fk_post_media_file" => MarsValidationException.FromSingleError("MetaValues", "Поле ссылается на отсутствующий файл."),
             "fk_post_reference_target" or "fk_post_reference_target_type" =>
                 MarsValidationException.FromSingleError("Id", "На пост ссылаются другие записи. Сначала удалите или измените эти связи."),
             _ => null,

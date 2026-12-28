@@ -120,7 +120,7 @@ internal class PostRepository : IPostRepository
                 var stored = await PostReferenceStorage.Query(_marsDbContext, group.Key,
                         references.Select(value => value.MetaFieldId).Distinct().ToArray(),
                         group.Select(post => post.Id).ToArray())
-                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetPostId, cancellationToken);
+                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetId, cancellationToken);
                 foreach (var reference in references)
                 {
                     if (stored.TryGetValue(reference.Id, out var targetId))
@@ -516,7 +516,7 @@ internal class PostRepository : IPostRepository
         {
             var targets = filter.Values.Select(value => Guid.TryParse(value, out var id) ? id : (Guid?)null)
                 .Where(id => id.HasValue).Select(id => id!.Value).ToArray();
-            var matches = references.Where(reference => targets.Contains(reference.TargetPostId)).Select(reference => reference.PostId);
+            var matches = references.Where(reference => targets.Contains(reference.TargetId)).Select(reference => reference.PostId);
             return posts.Where(post => matches.Contains(post.Id));
         }
 

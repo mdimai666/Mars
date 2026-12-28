@@ -70,7 +70,7 @@ internal class MetaFieldMaterializerService : IMetaFieldMaterializerService
 
             var fileRepository = _serviceProvider.GetRequiredService<IFileRepository>();
 
-            var filesDict = (await fileRepository.ListAllDetail(new ListAllFileQuery { Ids = filesIds, IsImage = false }, _hostingInfo, cancellationToken))
+            var filesDict = (await fileRepository.ListAllDetail(new ListAllFileQuery { Ids = filesIds }, _hostingInfo, cancellationToken))
                                     .ToDictionary(s => s.Id);
 
             cancellationToken.ThrowIfCancellationRequested();

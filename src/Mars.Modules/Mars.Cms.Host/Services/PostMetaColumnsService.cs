@@ -93,7 +93,7 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
         var fieldIds = fields.Select(f => f.Id).Where(id => !scalarFields.Contains(id) && !choiceFields.Contains(id)).ToList();
         var values = fieldIds.Count == 0 ? [] : await _marsDbContext.PostMetaValues.AsNoTracking()
                                          .Where(v => postIds.Contains(v.PostId) && fieldIds.Contains(v.MetaFieldId))
-                                         .OrderBy(v => v.Index)
+                                         .OrderBy(v => v.Index).ThenBy(v => v.Id)
                                          .ToListAsync(cancellationToken);
 
         if (_marsDbContext.Database.IsNpgsql())
@@ -104,7 +104,7 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             {
                 var references = await PostReferenceStorage.Query(_marsDbContext, postType.Id,
                         referenceIds.ToArray(), postIds.ToArray())
-                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetPostId, cancellationToken);
+                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetId, cancellationToken);
                 foreach (var value in values.Where(value => referenceIds.Contains(value.MetaFieldId)))
                     value.ModelId = references.TryGetValue(value.Id, out var targetId) ? targetId : null;
             }

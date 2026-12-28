@@ -450,3 +450,6 @@ $RECYCLE.BIN/
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+# Integration test database migration state
+/tests/Mars.Integration.Tests/Data/.migration-state

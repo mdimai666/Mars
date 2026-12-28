@@ -1,230 +1,159 @@
 using Mars.Cms.Abstractions.Dto.Feedbacks;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Contracts.Common;
-using Mars.Contracts.Extensions;
 using Mars.Core.Exceptions;
-using Mars.Data.Contexts;
-using Mars.Data.Entities;
-using Mars.Data.Extensions;
-using Mars.Data.OwnedTypes.Feedbacks;
-using Mars.Data.Repositories.Mappings;
-using Microsoft.EntityFrameworkCore;
+using Mars.Core.Extensions;
+using Mars.Data.Repositories.Helpers;
+using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal class FeedbackRepository : IFeedbackRepository, IDisposable
+internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRepository
 {
-    private readonly MarsDbContext _marsDbContext;
+    private const string Columns = """
+        id, created_at, title, feedback_type, content, coalesce(email, author_email), coalesce(phone, author_phone),
+        coalesce(filled_username, author_name, ''), authorized_user_id IS NOT NULL, is_read
+        """;
     private bool _disposed;
 
-    IQueryable<FeedbackEntity> _listAllQuery => _marsDbContext.Feedbacks.OrderByDescending(s => s.CreatedAt);
-
-    public FeedbackRepository(MarsDbContext marsDbContext)
-    {
-        _marsDbContext = marsDbContext;
-    }
-
     public async Task<FeedbackSummary?> Get(Guid id, CancellationToken cancellationToken)
-        => (await _marsDbContext.Feedbacks.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToSummary();
+        => (await ReadAsync([id], false, MapSummary, cancellationToken)).SingleOrDefault();
 
     public async Task<FeedbackDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-        => (await _marsDbContext.Feedbacks.AsNoTracking().Include(s => s.AuthorizedUser).FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToDetail();
+        => (await ReadAsync([id], true, MapDetail, cancellationToken)).SingleOrDefault();
 
-    public async Task<Guid> Create(CreateFeedbackQuery query, CancellationToken cancellationToken)
+    public Task<Guid> Create(CreateFeedbackQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            var id = Guid.CreateVersion7();
-            var kind = (int)TypeParse(query.Type);
-            return await _marsDbContext.Database.SqlQuery<Guid>($"""
-                SELECT cms.create_feedback({id}, {query.Title}, {kind}, {query.Content},
-                    {query.Email}, {query.Phone}, {query.FilledUsername}, {query.AuthorizedUserId}) AS "Value"
-                """).SingleAsync(cancellationToken);
-        }
-
-        var entity = new FeedbackEntity
-        {
-            Title = query.Title,
-            FeedbackType = TypeParse(query.Type),
-            Content = query.Content,
-            Email = query.Email,
-            Phone = query.Phone,
-            FilledUsername = query.FilledUsername,
-            AuthorizedUserId = query.AuthorizedUserId,
-        };
-
-        await _marsDbContext.Feedbacks.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
-
-        return entity.Id;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(query);
+        var kind = (int)Enum.Parse<FeedbackType>(query.Type);
+        return source.ScalarAsync<Guid>("SELECT cms.create_feedback($1, $2, $3, $4, $5::text, $6::text, $7, $8::uuid)",
+            cancellationToken, Guid.CreateVersion7(), query.Title, kind, query.Content, query.Email, query.Phone,
+            query.FilledUsername, query.AuthorizedUserId);
     }
-
-    EFeedbackType TypeParse(string type) => Enum.Parse<EFeedbackType>(type);
 
     public async Task Update(UpdateFeedbackQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            var kind = (int)TypeParse(query.Type);
-            var updated = await _marsDbContext.Database.SqlQuery<bool>($"""
-                SELECT cms.update_feedback_type({query.Id}, {kind}) AS "Value"
-                """).SingleAsync(cancellationToken);
-            if (!updated) throw new NotFoundException();
-            return;
-        }
-
-        var entity = await _marsDbContext.Feedbacks.FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        _marsDbContext.Entry(entity).CurrentValues.SetValues(new
-        {
-            FeedbackType = TypeParse(query.Type),
-        });
-        entity.ModifiedAt = DateTimeOffset.Now;
-
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    public async Task Delete(Guid id, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            if (await DeleteFeedbacksAsync([id], cancellationToken) == 0) throw new NotFoundException();
-            return;
-        }
-
-        var entity = await _marsDbContext.Feedbacks.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        _marsDbContext.Remove(entity);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(query);
+        var kind = (int)Enum.Parse<FeedbackType>(query.Type);
+        if (!await source.ScalarAsync<bool>("SELECT cms.update_feedback_type($1, $2)", cancellationToken, query.Id, kind))
+            throw new NotFoundException();
     }
 
     public async Task<bool> MarkRead(Guid id, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        if (_marsDbContext.Database.IsNpgsql())
-            return await _marsDbContext.Database.SqlQuery<bool?>($"""
-                SELECT cms.mark_feedback_read({id}) AS "Value"
-                """).SingleAsync(cancellationToken) ?? throw new NotFoundException();
-
-        var entity = await _marsDbContext.Feedbacks.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        if (entity.IsRead) return false;
-
-        entity.IsRead = true;
-        entity.ModifiedAt = DateTimeOffset.Now;
-
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
-        return true;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return await source.ScalarAsync<bool?>("SELECT cms.mark_feedback_read($1)", cancellationToken, id)
+            ?? throw new NotFoundException();
     }
 
-    /// <summary>
-    /// Throws if this class has been disposed.
-    /// </summary>
-    protected void ThrowIfDisposed()
+    public async Task Delete(Guid id, CancellationToken cancellationToken)
     {
-        ObjectDisposedThrowHelper.ThrowIf(_disposed, this);
-    }
-
-    /// <summary>
-    /// Dispose the store
-    /// </summary>
-    public void Dispose()
-    {
-        _disposed = true;
-    }
-
-    private IQueryable<FeedbackEntity> ListAllInternal(ListAllFeedbackQuery query)
-    {
-        return _listAllQuery.AsNoTracking()
-                            .Where(s => (query.Ids == null || query.Ids.Contains(s.Id)));
-    }
-
-    public async Task<IReadOnlyCollection<FeedbackSummary>> ListAll(ListAllFeedbackQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        var list = ListAllInternal(query);
-
-        return (await list.ToListAsync(cancellationToken)).ToSummaryList();
-    }
-
-    public async Task<IReadOnlyCollection<FeedbackDetail>> ListAllDetail(ListAllFeedbackQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        var list = ListAllInternal(query).Include(s => s.AuthorizedUser);
-
-        return (await list.ToListAsync(cancellationToken)).ToDetailList();
-    }
-
-    public async Task<ListDataResult<FeedbackSummary>> List(ListFeedbackQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var queryable = _listAllQuery.AsNoTracking()
-            .Where(s => query.IsRead == null || s.IsRead == query.IsRead)
-            .Where(s => query.Search == null
-                                    || (EF.Functions.ILike(s.Email!, $"%{query.Search}%")
-                                        || EF.Functions.ILike(s.Title, $"%{query.Search}%")));
-
-        var list = await queryable.ToListDataResult(query, cancellationToken);
-
-        return list.ToMap(FeedbackMapping.ToSummaryList);
-    }
-
-    public async Task<PagingResult<FeedbackSummary>> ListTable(ListFeedbackQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var queryable = _listAllQuery.AsNoTracking()
-            .Where(s => query.IsRead == null || s.IsRead == query.IsRead)
-            .Where(s => query.Search == null
-                                    || (EF.Functions.ILike(s.Email!, $"%{query.Search}%")
-                                        || EF.Functions.ILike(s.Title, $"%{query.Search}%")));
-
-        var list = await queryable.ToPagingResult(query, cancellationToken);
-
-        return list.ToMap(FeedbackMapping.ToSummaryList);
+        if (await DeleteFeedbacksAsync([id], cancellationToken) == 0)
+            throw new NotFoundException();
     }
 
     public Task<int> DeleteMany(DeleteManyFeedbackQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        return _marsDbContext.Database.IsNpgsql()
-            ? DeleteFeedbacksAsync(query.Ids.ToArray(), cancellationToken)
-            : _marsDbContext.Feedbacks.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(query);
+        return DeleteFeedbacksAsync(query.Ids.ToArray(), cancellationToken);
     }
 
     private Task<int> DeleteFeedbacksAsync(Guid[] ids, CancellationToken cancellationToken)
-        => _marsDbContext.Database.SqlQuery<int>($"""
-            SELECT cms.delete_feedbacks({ids}) AS "Value"
-            """).SingleAsync(cancellationToken);
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return source.ScalarAsync<int>("SELECT cms.delete_feedbacks($1)", cancellationToken, ids);
+    }
+
+    public Task<int> Count(bool? isRead, DateTimeOffset? createdSince, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return source.ScalarAsync<int>("SELECT cms.count_feedbacks($1::boolean, $2::timestamptz)", cancellationToken,
+            isRead, createdSince?.ToUniversalTime());
+    }
+
+    public void Dispose() => _disposed = true;
+
+    public async Task<IReadOnlyCollection<FeedbackSummary>> ListAll(ListAllFeedbackQuery query, CancellationToken cancellationToken)
+        => await ReadAsync(query.Ids?.ToArray(), false, MapSummary, cancellationToken);
+
+    public async Task<IReadOnlyCollection<FeedbackDetail>> ListAllDetail(ListAllFeedbackQuery query, CancellationToken cancellationToken)
+        => await ReadAsync(query.Ids?.ToArray(), true, MapDetail, cancellationToken);
+
+    private async Task<T[]> ReadAsync<T>(Guid[]? ids, bool includeAuthor, Func<NpgsqlDataReader, T> map,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await using var command = source.CreateCommand($"""
+            SELECT {Columns} FROM cms.read_feedbacks($1::uuid[], NULL, NULL, $2)
+            ORDER BY created_at DESC, id
+            """, ids, includeAuthor);
+        return await CmsSql.ReadAsync(command, map, cancellationToken);
+    }
+
+    public async Task<ListDataResult<FeedbackSummary>> List(ListFeedbackQuery query, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(query);
+
+        var order = CmsSql.Sort(query.Sort, key => key switch
+        {
+            "CreatedAt" => "created_at",
+            "ModifiedAt" => "modified_at",
+            "Title" => "title",
+            "FeedbackType" => "feedback_type",
+            "Content" => "content",
+            "Email" => "feedback.email",
+            "Phone" => "feedback.phone",
+            "FilledUsername" => "feedback.filled_username",
+            "IsRead" => "is_read",
+            "AuthorizedUserId" => "authorized_user_id",
+            _ => "id",
+        });
+        var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
+        await using var command = source.CreateCommand($"""
+            SELECT {Columns}{total}
+            FROM cms.read_feedbacks(NULL, $1::boolean, $2::text, false) AS feedback
+            ORDER BY {order}
+            OFFSET $3 LIMIT $4
+            """, query.IsRead, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+        return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
+    }
+
+    public async Task<PagingResult<FeedbackSummary>> ListTable(ListFeedbackQuery query, CancellationToken cancellationToken)
+    {
+        var result = await List(query, cancellationToken);
+        return result.Items.Count == 0 && !result.HasMoreData
+            ? PagingResult<FeedbackSummary>.Empty()
+            : new(result.Items, query, result.HasMoreData, result.TotalCount);
+    }
+
+    private static FeedbackSummary MapSummary(NpgsqlDataReader row) => new()
+    {
+        Id = row.GetGuid(0),
+        CreatedAt = row.GetFieldValue<DateTimeOffset>(1),
+        Title = row.GetString(2),
+        Type = ((FeedbackType)row.GetInt32(3)).ToString(),
+        Excerpt = row.ReadNullableString(4)?.TextEllipsis(150) ?? "",
+        Email = row.ReadNullableString(5),
+        Phone = row.ReadNullableString(6),
+        FilledUsername = row.GetString(7),
+        IsAuthorizedUser = row.GetBoolean(8),
+        IsRead = row.GetBoolean(9),
+    };
+
+    private static FeedbackDetail MapDetail(NpgsqlDataReader row) => new()
+    {
+        Id = row.GetGuid(0),
+        CreatedAt = row.GetFieldValue<DateTimeOffset>(1),
+        Title = row.GetString(2),
+        Type = ((FeedbackType)row.GetInt32(3)).ToString(),
+        Content = row.ReadNullableString(4) ?? "",
+        Email = row.ReadNullableString(5),
+        Phone = row.ReadNullableString(6),
+        FilledUsername = row.GetString(7),
+        IsAuthorizedUser = row.GetBoolean(8),
+        IsRead = row.GetBoolean(9),
+    };
 }

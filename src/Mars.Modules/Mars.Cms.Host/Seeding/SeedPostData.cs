@@ -1,11 +1,12 @@
 using System.Text.Json.Nodes;
-using Mars.Cms.Contracts.MetaFields;
+using Mars.Cms.Abstractions.Dto.NavMenus;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Core.Extensions;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
-using Mars.Data.OwnedTypes.NavMenus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Feature = Mars.Cms.Contracts.PostTypes.PostTypeConstants.Features;
 
 namespace Mars.Cms.Host.Seeding;
@@ -20,7 +21,7 @@ public static class SeedPostData
         if (ef.PostTypes.Count() > 0) return;
 
         await SeedPostType(ef);
-        await SeedNavMenu(ef);
+        await SeedNavMenu(serviceProvider.GetRequiredService<INavMenuRepository>());
         await SeedPosts(ef);
     }
 
@@ -46,40 +47,42 @@ public static class SeedPostData
 
     }
 
-    static async Task SeedNavMenu(MarsDbContext ef)
+    static async Task SeedNavMenu(INavMenuRepository repository)
     {
-        int count = ef.NavMenus.Count();
-        if (count > 0) return;
+        if ((await repository.List(new() { Take = 1, IncludeTotalCount = false }, CancellationToken.None)).Items.Count > 0)
+            return;
 
-        List<NavMenuEntity> list =
-        [
-            new NavMenuEntity
-            {
-                Id = Guid.NewGuid(),
-                Title = "Главное меню",
-                Slug = "top",
-                MenuItems =
-                [
-                    new NavMenuItem
-                    {
-                        Id = Guid.NewGuid(),
-                        Title = "Главная",
-                        Url = "/",
-                    },
-                    new NavMenuItem
-                    {
-                        Id = Guid.NewGuid(),
-                        Title = "Контакты",
-                        Url = "/contacts",
-                    },
-                ]
-            },
-        ];
-
-        await ef.NavMenus.AddRangeAsync(list);
-        await ef.SaveChangesAsync();
-
+        await repository.Create(new CreateNavMenuQuery
+        {
+            Id = null,
+            Title = "Главное меню",
+            Slug = "top",
+            Disabled = false,
+            Tags = [],
+            Class = "",
+            Style = "",
+            Roles = [],
+            RolesInverse = false,
+            MenuItems = [SeedMenuItem("Главная", "/"), SeedMenuItem("Контакты", "/contacts")],
+        }, CancellationToken.None);
     }
+
+    static NavMenuItemDto SeedMenuItem(string title, string url) => new()
+    {
+        Id = Guid.NewGuid(),
+        ParentId = Guid.Empty,
+        Title = title,
+        Url = url,
+        Icon = null,
+        Roles = [],
+        RolesInverse = false,
+        Class = "",
+        Style = "",
+        OpenInNewTab = false,
+        Disabled = false,
+        IsHeader = false,
+        IsDivider = false,
+    };
 
     static async Task SeedPosts(MarsDbContext ef)
     {

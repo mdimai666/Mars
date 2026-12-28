@@ -1,10 +1,10 @@
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.Feedbacks;
 using Mars.Contracts.Common;
-using Mars.Data.Contexts;
 using Mars.Server.Abstractions.Managers;
 using Mars.Server.Abstractions.Managers.Extensions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Cms.Host.Kpi;
 
@@ -13,12 +13,12 @@ public class FeedbacksTotalKpiHandler : IKpiHandler
     public string Key => FeedbackKpiKeys.Total;
     public string CacheKey => $"kpi:{FeedbackKpiKeys.Total}";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
-    private readonly IMarsDbContextFactory _factory;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IMemoryCache _cache;
 
-    public FeedbacksTotalKpiHandler(IMarsDbContextFactory factory, IMemoryCache cache, IEventManager eventManager)
+    public FeedbacksTotalKpiHandler(IServiceScopeFactory scopeFactory, IMemoryCache cache, IEventManager eventManager)
     {
-        _factory = factory;
+        _scopeFactory = scopeFactory;
         _cache = cache;
 
         eventManager.AddEventListener(eventManager.Defaults.FeedbackAdd(), _ => _cache.Remove(CacheKey));
@@ -32,8 +32,9 @@ public class FeedbacksTotalKpiHandler : IKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                using var context = _factory.CreateInstance();
-                var totalCount = await context.Feedbacks.CountAsync(cancellationToken);
+                using var scope = _scopeFactory.CreateScope();
+                var repository = scope.ServiceProvider.GetRequiredService<IFeedbackRepository>();
+                var totalCount = await repository.Count(null, null, cancellationToken);
                 return new KpiResult(Key, totalCount, Key);
             })!;
     }

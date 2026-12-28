@@ -2,242 +2,152 @@ using System.Text.Json;
 using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Contracts.Common;
-using Mars.Contracts.Extensions;
 using Mars.Core.Exceptions;
-using Mars.Data.Contexts;
-using Mars.Data.Entities;
-using Mars.Data.Extensions;
-using Mars.Data.OwnedTypes.NavMenus;
-using Mars.Data.Repositories.Mappings;
-using Microsoft.EntityFrameworkCore;
+using Mars.Data.Repositories.Helpers;
+using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal class NavMenuRepository : INavMenuRepository
+internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepository
 {
-    private readonly MarsDbContext _marsDbContext;
+    private const string SummaryColumns = "id, created_at, title, slug, disabled, tags";
+    private const string DetailColumns = SummaryColumns + ", modified_at, menu_items, class, style, roles, roles_inverse";
     private bool _disposed;
 
-    IQueryable<NavMenuEntity> _listAllQuery => _marsDbContext.NavMenus.OrderByDescending(s => s.CreatedAt);
-
-    public NavMenuRepository(MarsDbContext marsDbContext)
-    {
-        _marsDbContext = marsDbContext;
-    }
-
     public async Task<NavMenuSummary?> Get(Guid id, CancellationToken cancellationToken)
-        => (await _marsDbContext.NavMenus.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToSummary();
+        => (await ReadAsync([id], false, MapSummary, cancellationToken)).SingleOrDefault();
 
     public async Task<NavMenuDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-        => (await _marsDbContext.NavMenus.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToDetail();
+        => (await ReadAsync([id], false, MapDetail, cancellationToken, detail: true)).SingleOrDefault();
 
     public async Task<Guid> Create(CreateNavMenuQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var entity = new NavMenuEntity
-        {
-            Id = query.Id ?? Guid.Empty,
-            Title = query.Title,
-            Slug = query.Slug,
-            Disabled = query.Disabled,
-            Tags = query.Tags.ToList(),
-            MenuItems = MapToItems(query.MenuItems),
-            Class = query.Class,
-            Style = query.Style,
-            Roles = query.Roles.ToList(),
-            RolesInverse = query.RolesInverse,
-        };
-
-        if (_marsDbContext.Database.IsNpgsql())
-            return await SaveMenuAsync(entity, creating: true, cancellationToken);
-
-        await _marsDbContext.NavMenus.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
-
-        return entity.Id;
+        ArgumentNullException.ThrowIfNull(query);
+        var id = query.Id.GetValueOrDefault();
+        return await SaveAsync(id == Guid.Empty ? Guid.CreateVersion7() : id, true, query.Title, query.Slug,
+            query.Disabled, query.Tags, query.MenuItems, query.Class, query.Style, query.Roles, query.RolesInverse, cancellationToken);
     }
 
     public async Task Update(UpdateNavMenuQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var isPostgreSql = _marsDbContext.Database.IsNpgsql();
-        var entity = isPostgreSql
-            ? new NavMenuEntity { Id = query.Id }
-            : await _marsDbContext.NavMenus.FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken);
-        if (entity is null) throw new NotFoundException();
-
-        entity.Title = query.Title;
-        entity.Slug = query.Slug;
-        entity.Disabled = query.Disabled;
-        entity.Tags = query.Tags.ToList();
-        entity.Class = query.Class;
-        entity.Style = query.Style;
-        entity.Roles = query.Roles.ToList();
-        entity.RolesInverse = query.RolesInverse;
-        entity.MenuItems = MapToItems(query.MenuItems);
-        if (isPostgreSql)
-        {
-            await SaveMenuAsync(entity, creating: false, cancellationToken);
-            return;
-        }
-
-        entity.ModifiedAt = DateTimeOffset.Now;
-
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(query);
+        await SaveAsync(query.Id, false, query.Title, query.Slug, query.Disabled, query.Tags, query.MenuItems,
+            query.Class, query.Style, query.Roles, query.RolesInverse, cancellationToken);
     }
 
-    private async Task<Guid> SaveMenuAsync(NavMenuEntity menu, bool creating, CancellationToken cancellationToken)
+    private async Task<Guid> SaveAsync(Guid id, bool creating, string title, string slug, bool disabled,
+        IReadOnlyCollection<string> tags, IReadOnlyCollection<NavMenuItemDto> menuItems, string cssClass, string style,
+        IReadOnlyCollection<string> roles, bool rolesInverse, CancellationToken cancellationToken)
     {
-        var id = menu.Id == Guid.Empty && creating ? Guid.CreateVersion7() : menu.Id;
-        var items = JsonSerializer.Serialize(menu.MenuItems.Select(item => new
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var items = JsonSerializer.Serialize(menuItems.Select(item => new
         {
             item.Id, item.ParentId, item.Title, item.Url, item.Icon, item.Roles, item.RolesInverse,
             item.Class, item.Style, item.OpenInNewTab, item.Disabled, item.IsHeader, item.IsDivider,
         }));
-        return await _marsDbContext.Database.SqlQuery<Guid?>($"""
-            SELECT cms.save_nav_menu({id}, {creating}, {menu.Title}, {menu.Slug}, {menu.Disabled},
-                {menu.Tags.ToArray()}, {items}::jsonb, {menu.Class}, {menu.Style}, {menu.Roles.ToArray()}, {menu.RolesInverse}) AS "Value"
-            """).SingleAsync(cancellationToken) ?? throw new NotFoundException();
+        return await source.ScalarAsync<Guid?>("""
+            SELECT cms.save_nav_menu($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
+            """, cancellationToken, id, creating, title, slug, disabled, tags.ToArray(), items, cssClass, style,
+            roles.ToArray(), rolesInverse) ?? throw new NotFoundException();
     }
-
-    NavMenuItem MapItem(NavMenuItemDto item)
-        => new()
-        {
-            Id = item.Id,
-            ParentId = item.ParentId,
-            Title = item.Title,
-            Url = item.Url,
-            Icon = item.Icon,
-            Roles = item.Roles.ToList(),
-            RolesInverse = item.RolesInverse,
-            Class = item.Class,
-            Style = item.Style,
-            OpenInNewTab = item.OpenInNewTab,
-            Disabled = item.Disabled,
-            IsHeader = item.IsHeader,
-            IsDivider = item.IsDivider,
-        };
-
-    List<NavMenuItem> MapToItems(IReadOnlyCollection<NavMenuItemDto> items)
-        => items.Select(MapItem).ToList();
 
     public async Task Delete(Guid id, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            if (await DeleteMenusAsync([id], cancellationToken) == 0) throw new NotFoundException();
-            return;
-        }
-
-        var entity = await _marsDbContext.NavMenus.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        _marsDbContext.Remove(entity);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        if (await DeleteMenusAsync([id], cancellationToken) == 0)
+            throw new NotFoundException();
     }
 
     public Task<int> DeleteMany(DeleteManyNavMenuQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        return _marsDbContext.Database.IsNpgsql()
-            ? DeleteMenusAsync(query.Ids.ToArray(), cancellationToken)
-            : _marsDbContext.NavMenus.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(query);
+        return DeleteMenusAsync(query.Ids.ToArray(), cancellationToken);
     }
 
     private Task<int> DeleteMenusAsync(Guid[] ids, CancellationToken cancellationToken)
-        => _marsDbContext.Database.SqlQuery<int>($"""
-            SELECT cms.delete_nav_menus({ids}) AS "Value"
-            """).SingleAsync(cancellationToken);
-
-    /// <summary>
-    /// Throws if this class has been disposed.
-    /// </summary>
-    protected void ThrowIfDisposed()
     {
-        ObjectDisposedThrowHelper.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return source.ScalarAsync<int>("SELECT cms.delete_nav_menus($1)", cancellationToken, ids);
     }
 
-    /// <summary>
-    /// Dispose the store
-    /// </summary>
-    public void Dispose()
-    {
-        _disposed = true;
-    }
-
-    private IQueryable<NavMenuEntity> ListAllInternal(ListAllNavMenuQuery query)
-    {
-        return _listAllQuery.AsNoTracking()
-                            .Where(s => (query.Ids == null || query.Ids.Contains(s.Id)));
-    }
+    public void Dispose() => _disposed = true;
 
     public async Task<IReadOnlyCollection<NavMenuSummary>> ListAll(ListAllNavMenuQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        var list = ListAllInternal(query);
-
-        return (await list.ToListAsync(cancellationToken)).ToSummaryList();
-    }
+        => await ReadAsync(query.Ids?.ToArray(), false, MapSummary, cancellationToken);
 
     public async Task<IReadOnlyCollection<NavMenuDetail>> ListAllActiveDetail(ListAllNavMenuQuery query, CancellationToken cancellationToken)
+        => await ReadAsync(query.Ids?.ToArray(), true, MapDetail, cancellationToken, detail: true);
+
+    private async Task<T[]> ReadAsync<T>(Guid[]? ids, bool active, Func<NpgsqlDataReader, T> map,
+        CancellationToken cancellationToken, bool detail = false)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        var list = ListAllInternal(query);
-
-        var menus = await list.AsNoTracking().Where(s => !s.Disabled).ToListAsync(cancellationToken);
-
-        menus.ForEach(menu => menu.MenuItems = menu.MenuItems.Where(s => !s.Disabled).ToList());
-
-        return menus.ToDetailList();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var columns = detail ? DetailColumns : SummaryColumns;
+        var operation = active ? "cms.read_active_nav_menus($1::uuid[])" : "cms.read_nav_menus($1::uuid[], NULL)";
+        await using var command = source.CreateCommand($"SELECT {columns} FROM {operation} ORDER BY created_at DESC, id", ids);
+        return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
 
     public async Task<ListDataResult<NavMenuSummary>> List(ListNavMenuQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(query);
 
-        var queryable = _listAllQuery.AsNoTracking().Where(s => query.Search == null
-                                    || (EF.Functions.ILike(s.Slug, $"%{query.Search}%")
-                                        || EF.Functions.ILike(s.Title, $"%{query.Search}%")));
-
-        var list = await queryable.ToListDataResult(query, cancellationToken);
-
-        return list.ToMap(NavMenuMapping.ToSummaryList);
-
+        var order = CmsSql.Sort(query.Sort, key => key switch
+        {
+            "CreatedAt" => "created_at",
+            "ModifiedAt" => "modified_at",
+            "Title" => "title",
+            "Slug" => "slug",
+            "Disabled" => "disabled",
+            "Tags" => "tags",
+            "MenuItems" => "menu_items",
+            "Class" => "class",
+            "Style" => "style",
+            "Roles" => "roles",
+            "RolesInverse" => "roles_inverse",
+            _ => "id",
+        });
+        var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
+        await using var command = source.CreateCommand($"""
+            SELECT {SummaryColumns}{total}
+            FROM cms.read_nav_menus(NULL, $1::text)
+            ORDER BY {order}
+            OFFSET $2 LIMIT $3
+            """, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+        return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
     }
 
     public async Task<PagingResult<NavMenuSummary>> ListTable(ListNavMenuQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var queryable = _listAllQuery.AsNoTracking().Where(s => query.Search == null
-                                    || (EF.Functions.ILike(s.Slug, $"%{query.Search}%")
-                                        || EF.Functions.ILike(s.Title, $"%{query.Search}%")));
-
-        var list = await queryable.ToPagingResult(query, cancellationToken);
-
-        return list.ToMap(NavMenuMapping.ToSummaryList);
-
+        var result = await List(query, cancellationToken);
+        return result.Items.Count == 0 && !result.HasMoreData
+            ? PagingResult<NavMenuSummary>.Empty()
+            : new(result.Items, query, result.HasMoreData, result.TotalCount);
     }
 
+    private static NavMenuSummary MapSummary(NpgsqlDataReader row) => new()
+    {
+        Id = row.GetGuid(0),
+        CreatedAt = row.GetFieldValue<DateTimeOffset>(1),
+        Title = row.GetString(2),
+        Slug = row.GetString(3),
+        Disabled = row.GetBoolean(4),
+        Tags = row.GetFieldValue<string[]>(5),
+    };
+
+    private static NavMenuDetail MapDetail(NpgsqlDataReader row) => new()
+    {
+        Id = row.GetGuid(0),
+        CreatedAt = row.GetFieldValue<DateTimeOffset>(1),
+        Title = row.GetString(2),
+        Slug = row.GetString(3),
+        Disabled = row.GetBoolean(4),
+        Tags = row.GetFieldValue<string[]>(5),
+        ModifiedAt = row.IsDBNull(6) ? null : row.GetFieldValue<DateTimeOffset>(6),
+        MenuItems = row.IsDBNull(7) ? [] : JsonSerializer.Deserialize<NavMenuItemDto[]>(row.GetString(7))!,
+        Class = row.GetString(8),
+        Style = row.GetString(9),
+        Roles = row.GetFieldValue<string[]>(10),
+        RolesInverse = row.GetBoolean(11),
+    };
 }

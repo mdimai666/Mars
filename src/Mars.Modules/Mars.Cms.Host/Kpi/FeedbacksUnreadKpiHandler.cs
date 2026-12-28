@@ -1,10 +1,10 @@
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.Feedbacks;
 using Mars.Contracts.Common;
-using Mars.Data.Contexts;
 using Mars.Server.Abstractions.Managers;
 using Mars.Server.Abstractions.Managers.Extensions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Cms.Host.Kpi;
 
@@ -13,12 +13,12 @@ public class FeedbacksUnreadKpiHandler : IKpiHandler
     public string Key => FeedbackKpiKeys.Unread;
     public string CacheKey => $"kpi:{FeedbackKpiKeys.Unread}";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
-    private readonly IMarsDbContextFactory _factory;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IMemoryCache _cache;
 
-    public FeedbacksUnreadKpiHandler(IMarsDbContextFactory factory, IMemoryCache cache, IEventManager eventManager)
+    public FeedbacksUnreadKpiHandler(IServiceScopeFactory scopeFactory, IMemoryCache cache, IEventManager eventManager)
     {
-        _factory = factory;
+        _scopeFactory = scopeFactory;
         _cache = cache;
 
         eventManager.AddEventListener(eventManager.Defaults.FeedbackAdd(), _ => _cache.Remove(CacheKey));
@@ -33,8 +33,9 @@ public class FeedbacksUnreadKpiHandler : IKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                using var context = _factory.CreateInstance();
-                var unreadCount = await context.Feedbacks.CountAsync(s => !s.IsRead, cancellationToken);
+                using var scope = _scopeFactory.CreateScope();
+                var repository = scope.ServiceProvider.GetRequiredService<IFeedbackRepository>();
+                var unreadCount = await repository.Count(false, null, cancellationToken);
                 return new KpiResult(Key, unreadCount, Key);
             })!;
     }

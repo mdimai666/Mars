@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Mars.Data.Infrastructure;
 
@@ -44,7 +45,10 @@ public static class MainDataInfrastructure
         if (isInMemory)
             services.AddDbContext<MarsDbContext>(actionOptBuilder);
         else
+        {
             services.AddDbContextPool<MarsDbContext>(actionOptBuilder);
+            services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+        }
 
         services.AddIdentity<UserEntity, RoleEntity>(options =>
         {

@@ -84,6 +84,14 @@ ASP.NET аутентифицирует пользователя, передаё�
 - [ ] Переключи [QueryLang](../src/Mars.Modules/Mars.QueryLang.Host/Services/QueryLangLinqDatabaseQueryHandler.cs), шаблоны, Nodes, скрипты, плагины, экспорт и генерацию CLR-моделей. Сохрани пользовательский синтаксис запросов. Перегенерируй зависимый код. Проверь группировки, агрегаты, объединения, проекции и связанные посты.
 - [ ] Сверь [список потребителей](./MetaModelGeneratorInitiative.md). Удали неиспользуемые EF-сущности, DbSet, маппинги и обходные ветки CMS. Проверь, что ядро, Media и внешние источники DataSource работают в своих границах.
 
+Подэтапы для продолжения:
+
+- [x] **7.1. Меню и обратная связь.** Перевести репозитории, начальное меню и счётчики обратной связи на именованные операции через Npgsql.
+- [ ] **7.2. Каталог и категории.** Перевести `PostCategoryRepository` и `PostCategoryTypeRepository`, включая чтение дерева, перенос поддеревьев, метаполя, массовое удаление и подсчёты. Перенести `PostTypeRepository.UpdatePresentation` в SQL вместе с обновлением раскладки формы и удалить EF-ветки каталога.
+- [ ] **7.3. Транспорт постов и метаполя.** Переключить `PostRepository`, `PostReads`, `PostCommands` и `PostTypeDefinitions` на Npgsql и самостоятельные DTO. Проверить `MetaQueryFieldResolver`, обратные ссылки, `CentralSearchService`, массовые действия, KPI и экспорт через штатные сервисы.
+- [ ] **7.4. QueryLang и генерируемые модели.** Согласованно заменить `QueryLangLinqDatabaseQueryHandler`, `PostModelProjection`, `GenSourceCodeMaster`, `MetaEntityTypeProvider` и `MtoRelationMaterializer`. Включить типизированные связи Post, Feedback и NavMenu, Handlebars, Scriban, Nodes, скрипты и плагины. Сверить генерируемые селекторы и сохранить синтаксис, группировки, агрегаты, объединения и проекции.
+- [ ] **7.5. Очистка и проверка потребителей.** Проверить оставшиеся обращения к CMS из начальных данных постов и категорий, плагинов и `DummyAct`. Убрать EF-маппинги и DbSet, когда уйдут их потребители. Проверить границы EF ядра, Media и внешнего DataSource.
+
 Готово, когда штатные потребители не зависят от внутренней структуры таблиц CMS, старых представлений или EF-модели постов.
 
 ## 8. Права и изоляция операций
@@ -215,3 +223,15 @@ PostgreSQL применяет фильтры к физическому хран�
 - Сборка выдала прежние предупреждения `NU1902`, `NU1903` и `CS8604`. Бенчмарки не запускались.
 
 Следующий этап — остальные операции CMS и потребители. Начальные точки — категории, меню, обратная связь, `MetaQueryFieldResolver` и QueryLang.
+
+### Результат подэтапа 7.1
+
+`NavMenuRepository` и `FeedbackRepository` используют `NpgsqlDataSource` и возвращают DTO CMS. Миграция `AddNavMenuAndFeedbackReads` добавляет `cms.read_nav_menus`, `cms.read_feedbacks` и `cms.count_feedbacks`. Активное меню читает существующая `cms.read_active_nav_menus`, сохраняя порядок и родительские ID пунктов. Поиск, сортировка, ограничение страницы и подсчёт выполняются PostgreSQL. Начальное меню записывается через репозиторий. KPI общего числа, непрочитанных и новых за неделю вызывают операцию подсчёта. EF-ветки репозиториев и их маппинги удалены, поэтому эти CMS-репозитории требуют PostgreSQL.
+
+`PostRepository` уже вызывает именованные SQL-операции. `MarsDbContext` используется для запуска команд; `PostEntity` используется как формат десериализации в `PostReads` и источник для `PostMapping`. Их можно заменить на Npgsql и DTO результата SQL, сохранив контракты чтения карточки, формы и грида. EF-сущности, которые пока нужны `PostModelProjection` и `MtoRelationMaterializer`, удаляются после переключения генератора и QueryLang. У `PostTypeRepository` отдельный незавершённый путь записи презентации через EF.
+
+- `dotnet test --no-restore --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj` с фильтрами `Mars.Integration.Tests.Controllers.Feedbacks.*`, `Mars.Integration.Tests.Controllers.NavMenus.*`, `Mars.Integration.Tests.PostgreSql.FeedbackRepositoryTests` и `Mars.Integration.Tests.PostgreSql.NavMenuRepositoryTests` — 42 теста прошли на PostgreSQL 15 без пропусков.
+- `dotnet test --no-restore --project tests/Mars.Server.Tests/Mars.Server.Tests.csproj` с фильтрами `Mars.Server.Tests.Feedbacks.*` и `*NavMenuServiceTests` — 23 теста прошли без пропусков.
+- `dotnet test --no-restore --project tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj` с фильтрами `Mars.WebApiClient.Integration.Tests.Tests.Feedbacks.*` и `Mars.WebApiClient.Integration.Tests.Tests.NavMenus.*` — 29 тестов прошли на PostgreSQL 15 без пропусков.
+
+Следующий подэтап — 7.2, категории и каталог. При повторной проверке сборки учитывать существующие предупреждения `NU1902`, `NU1903` и `CS8604`. Бенчмарки не запускались.

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
@@ -12,8 +13,9 @@ internal sealed class GridProbe : IAsyncActionFilter, IAsyncResultFilter,
     private readonly AsyncLocal<Sample?> _current = new();
     private readonly List<IDisposable> _subscriptions = [];
 
-    internal sealed class Sample(bool capture)
+    internal sealed class Sample(string scenario, bool capture)
     {
+        public string Scenario { get; } = scenario;
         public bool Capture { get; } = capture;
         public List<NpgsqlCommand> Commands { get; } = [];
         public int Count;
@@ -21,12 +23,31 @@ internal sealed class GridProbe : IAsyncActionFilter, IAsyncResultFilter,
         public double ActionMs;
         public double ResultMs;
         public double HttpMs;
+        public byte[]? Response;
         public TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void RecordCommand(NpgsqlCommand command, double durationMs)
+        {
+            Count++;
+            SqlMs += durationMs;
+            if (!Capture) return;
+
+            var copy = new NpgsqlCommand(command.CommandText);
+            foreach (NpgsqlParameter parameter in command.Parameters)
+                copy.Parameters.Add(parameter.Clone());
+            Commands.Add(copy);
+        }
     }
 
     public Sample Pending { get; set; } = null!;
 
-    public GridProbe() => _subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(this));
+    private readonly Func<Sample, CancellationToken, Task<IActionResult>>? _action;
+
+    public GridProbe(Func<Sample, CancellationToken, Task<IActionResult>>? action = null)
+    {
+        _action = action;
+        _subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(this));
+    }
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -35,7 +56,10 @@ internal sealed class GridProbe : IAsyncActionFilter, IAsyncResultFilter,
         var start = Stopwatch.GetTimestamp();
         try
         {
-            await next();
+            if (_action is null)
+                await next();
+            else
+                context.Result = await _action(sample, context.HttpContext.RequestAborted);
         }
         finally
         {
@@ -61,16 +85,8 @@ internal sealed class GridProbe : IAsyncActionFilter, IAsyncResultFilter,
 
     public void OnNext(KeyValuePair<string, object?> entry)
     {
-        if (_current.Value is not { } sample || entry.Value is not CommandExecutedEventData data) return;
-        sample.Count++;
-        sample.SqlMs += data.Duration.TotalMilliseconds;
-        if (sample.Capture)
-        {
-            var copy = new NpgsqlCommand(data.Command.CommandText);
-            foreach (NpgsqlParameter parameter in data.Command.Parameters)
-                copy.Parameters.Add(parameter.Clone());
-            sample.Commands.Add(copy);
-        }
+        if (_current.Value is { } sample && entry.Value is CommandExecutedEventData { Command: NpgsqlCommand command } data)
+            sample.RecordCommand(command, data.Duration.TotalMilliseconds);
     }
 
     public void OnCompleted() { }

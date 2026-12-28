@@ -14,9 +14,15 @@ if (args is ["--grid-worker", var size, var run])
     return 0;
 }
 
-if (args is not ([] or ["--verify-data" or "--products" or "--grid" or "--compare", "10000" or "100000"]))
+if (args is ["--storage-worker", var storageSize, var storageRun, var storage])
 {
-    Console.Error.WriteLine("Usage: Benchmarks.DatabaseQuery [--model | (--verify-data|--products|--grid|--compare) (10000|100000)]");
+    await GridBenchmark.WorkerAsync(int.Parse(storageSize), int.Parse(storageRun), Enum.Parse<StorageBenchmark.Storage>(storage));
+    return 0;
+}
+
+if (args is not ([] or ["--verify-data" or "--products" or "--grid" or "--compare" or "--storage", "10000" or "100000"]))
+{
+    Console.Error.WriteLine("Usage: Benchmarks.DatabaseQuery [--model | (--verify-data|--products|--grid|--compare|--storage) (10000|100000)]");
     return 1;
 }
 
@@ -37,6 +43,11 @@ if (args is ["--compare", _])
 if (args is ["--grid", _])
 {
     await GridBenchmark.RunAsync(fixture.DbFixture.ConnectionString, count);
+    return 0;
+}
+if (args is ["--storage", _])
+{
+    await GridBenchmark.RunStorageAsync(fixture.DbFixture, count);
     return 0;
 }
 

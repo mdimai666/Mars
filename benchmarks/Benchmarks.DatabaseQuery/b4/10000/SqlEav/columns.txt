@@ -1,0 +1,79 @@
+WITH matching AS NOT MATERIALIZED (
+    SELECT p.id, p.created_at, p.title, p.slug, p.tags, p.user_id
+    FROM posts p
+    WHERE p.post_type_id = @product_type
+), page AS (
+    SELECT * FROM matching ORDER BY title LIMIT @take
+)
+SELECT totals.total, page.id, page.created_at, page.title, page.slug, page.tags,
+       u.id, u.user_name, u.last_name || ' ' || u.first_name , price.decimal, sku.string_short, manufacturer.title
+FROM (SELECT count(*)::int AS total FROM matching) totals
+LEFT JOIN page ON TRUE
+LEFT JOIN users u ON u.id = page.user_id
+LEFT JOIN post_meta_values price ON price.post_id = page.id AND price.meta_field_id = @price_id
+LEFT JOIN post_meta_values sku ON sku.post_id = page.id AND sku.meta_field_id = @sku_id
+LEFT JOIN post_meta_values maker ON maker.post_id = page.id AND maker.meta_field_id = @manufacturer_id
+LEFT JOIN posts manufacturer ON manufacturer.id = maker.model_id
+ORDER BY page.title
+Sort  (cost=3232.51..3232.56 rows=21 width=665) (actual time=4.765..4.768 rows=20 loops=1)
+  Sort Key: p_1.title
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=1791
+  ->  Nested Loop Left Join  (cost=897.31..3232.05 rows=21 width=665) (actual time=4.457..4.745 rows=20 loops=1)
+        Buffers: shared hit=1788
+        ->  Aggregate  (cost=327.26..327.27 rows=1 width=4) (actual time=1.228..1.228 rows=1 loops=1)
+              Buffers: shared hit=176
+              ->  Seq Scan on posts p  (cost=0.00..302.26 rows=10000 width=0) (actual time=0.012..0.915 rows=10000 loops=1)
+                    Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                    Rows Removed by Filter: 101
+                    Buffers: shared hit=176
+        ->  Nested Loop Left Join  (cost=570.05..2904.45 rows=21 width=1661) (actual time=3.226..3.510 rows=20 loops=1)
+              Buffers: shared hit=1612
+              ->  Nested Loop Left Join  (cost=569.63..2130.92 rows=20 width=1650) (actual time=3.211..3.372 rows=20 loops=1)
+                    Buffers: shared hit=1154
+                    ->  Nested Loop Left Join  (cost=569.34..2123.14 rows=20 width=1651) (actual time=3.204..3.349 rows=20 loops=1)
+                          Buffers: shared hit=1094
+                          ->  Nested Loop Left Join  (cost=568.92..1349.61 rows=20 width=1635) (actual time=3.199..3.275 rows=20 loops=1)
+                                Buffers: shared hit=636
+                                ->  Nested Loop Left Join  (cost=568.50..576.09 rows=20 width=1631) (actual time=3.182..3.191 rows=20 loops=1)
+                                      Buffers: shared hit=178
+                                      ->  Limit  (cost=568.36..568.41 rows=20 width=83) (actual time=3.167..3.169 rows=20 loops=1)
+                                            Buffers: shared hit=176
+                                            ->  Sort  (cost=568.36..593.36 rows=10000 width=83) (actual time=3.167..3.168 rows=20 loops=1)
+                                                  Sort Key: p_1.title
+                                                  Sort Method: top-N heapsort  Memory: 27kB
+                                                  Buffers: shared hit=176
+                                                  ->  Seq Scan on posts p_1  (cost=0.00..302.26 rows=10000 width=83) (actual time=0.011..0.840 rows=10000 loops=1)
+                                                        Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                                                        Rows Removed by Filter: 101
+                                                        Buffers: shared hit=176
+                                      ->  Memoize  (cost=0.15..2.56 rows=1 width=1564) (actual time=0.001..0.001 rows=1 loops=20)
+                                            Cache Key: p_1.user_id
+                                            Cache Mode: logical
+                                            Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                            Buffers: shared hit=2
+                                            ->  Index Scan using pk_users on users u  (cost=0.14..2.55 rows=1 width=1564) (actual time=0.009..0.009 rows=1 loops=1)
+                                                  Index Cond: (id = p_1.user_id)
+                                                  Buffers: shared hit=2
+                                ->  Index Scan using ix_post_meta_values_post_id on post_meta_values price  (cost=0.42..38.67 rows=1 width=20) (actual time=0.002..0.004 rows=1 loops=20)
+                                      Index Cond: (post_id = p_1.id)
+                                      Filter: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                      Rows Removed by Filter: 19
+                                      Buffers: shared hit=458
+                          ->  Index Scan using ix_post_meta_values_post_id on post_meta_values maker  (cost=0.42..38.67 rows=1 width=32) (actual time=0.001..0.003 rows=1 loops=20)
+                                Index Cond: (post_id = p_1.id)
+                                Filter: (meta_field_id = 'a2000004-0000-0000-0000-000000000002'::uuid)
+                                Rows Removed by Filter: 19
+                                Buffers: shared hit=458
+                    ->  Index Scan using pk_posts on posts manufacturer  (cost=0.29..0.39 rows=1 width=31) (actual time=0.001..0.001 rows=1 loops=20)
+                          Index Cond: (id = maker.model_id)
+                          Buffers: shared hit=60
+              ->  Index Scan using ix_post_meta_values_post_id on post_meta_values sku  (cost=0.42..38.67 rows=1 width=27) (actual time=0.002..0.007 rows=1 loops=20)
+                    Index Cond: (post_id = p_1.id)
+                    Filter: (meta_field_id = 'a2000004-0000-0000-0000-000000000003'::uuid)
+                    Rows Removed by Filter: 19
+                    Buffers: shared hit=458
+Planning:
+  Buffers: shared hit=331
+Planning Time: 0.828 ms
+Execution Time: 4.840 ms

@@ -12,8 +12,8 @@ internal static class ProductDataset
     public const int Seed = 1729;
     public const int FieldCount = 20;
     private const int BatchSize = 5000;
-    private static readonly Guid ProductTypeId = new("a2000000-0000-0000-0000-000000000001");
-    private static readonly Guid ManufacturerTypeId = new("a2000000-0000-0000-0000-000000000002");
+    internal static readonly Guid ProductTypeId = new("a2000000-0000-0000-0000-000000000001");
+    internal static readonly Guid ManufacturerTypeId = new("a2000000-0000-0000-0000-000000000002");
     private static readonly DateTimeOffset Epoch = DateTimeOffset.UnixEpoch;
 
     public static async Task PopulateAsync(ApplicationFixture fixture, int count)
@@ -88,7 +88,7 @@ internal static class ProductDataset
         };
         return new MetaFieldEntity
         {
-            Id = Guid.Parse($"a2000004-0000-0000-0000-{index:D12}"),
+            Id = FieldId(index),
             CreatedAt = Epoch,
             Order = index,
             Key = key,
@@ -98,4 +98,6 @@ internal static class ProductDataset
             IsNullable = key == "price",
         };
     }
+
+    internal static Guid FieldId(int index) => Guid.Parse($"a2000004-0000-0000-0000-{index:D12}");
 }

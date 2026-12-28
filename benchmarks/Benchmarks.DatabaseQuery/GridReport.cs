@@ -13,8 +13,8 @@ internal static class GridReport
             SELECT indexdef FROM pg_indexes
             WHERE schemaname = 'public' AND tablename IN
               ('posts', 'post_types', 'meta_fields', 'post_meta_values', 'post_post_categories_entity',
-               'post_categories', 'post_statuses', 'users')
-            ORDER BY tablename, indexname
+               'post_categories', 'post_statuses', 'users') OR schemaname = 'content'
+            ORDER BY schemaname, tablename, indexname
             """, db);
         using var writer = new StreamWriter(Path.Combine(output, "indexes.txt"));
         writer.WriteLine($"PostgreSQL {db.ServerVersion}, .NET {Environment.Version}, {Environment.OSVersion}");

@@ -1,0 +1,84 @@
+WITH matching AS NOT MATERIALIZED (
+    SELECT p.id, p.created_at, p.title, p.slug, p.tags, p.user_id
+    FROM posts p
+    WHERE p.post_type_id = @product_type
+), page AS (
+    SELECT * FROM matching ORDER BY title LIMIT @take
+)
+SELECT totals.total, page.id, page.created_at, page.title, page.slug, page.tags,
+       u.id, u.user_name, u.last_name || ' ' || u.first_name , price.decimal, sku.string_short, manufacturer.title
+FROM (SELECT count(*)::int AS total FROM matching) totals
+LEFT JOIN page ON TRUE
+LEFT JOIN users u ON u.id = page.user_id
+LEFT JOIN post_meta_values price ON price.post_id = page.id AND price.meta_field_id = @price_id
+LEFT JOIN post_meta_values sku ON sku.post_id = page.id AND sku.meta_field_id = @sku_id
+LEFT JOIN post_meta_values maker ON maker.post_id = page.id AND maker.meta_field_id = @manufacturer_id
+LEFT JOIN posts manufacturer ON manufacturer.id = maker.model_id
+ORDER BY page.title
+Sort  (cost=7957.98..7958.03 rows=21 width=665) (actual time=25.940..27.232 rows=20 loops=1)
+  Sort Key: p_1.title
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=3308
+  ->  Nested Loop Left Join  (cost=7386.96..7957.52 rows=21 width=665) (actual time=25.646..27.217 rows=20 loops=1)
+        Buffers: shared hit=3308
+        ->  Aggregate  (cost=2356.57..2356.59 rows=1 width=4) (actual time=6.882..6.884 rows=1 loops=1)
+              Buffers: shared hit=87
+              ->  Index Only Scan using ix_posts_post_type_id on posts p  (cost=0.29..2106.54 rows=100014 width=0) (actual time=0.020..3.889 rows=100000 loops=1)
+                    Index Cond: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                    Heap Fetches: 0
+                    Buffers: shared hit=87
+        ->  Nested Loop Left Join  (cost=5030.39..5600.61 rows=21 width=1661) (actual time=18.758..20.324 rows=20 loops=1)
+              Buffers: shared hit=3221
+              ->  Nested Loop Left Join  (cost=5029.96..5416.71 rows=20 width=1650) (actual time=18.740..20.208 rows=20 loops=1)
+                    Buffers: shared hit=2763
+                    ->  Nested Loop Left Join  (cost=5029.55..5406.32 rows=20 width=1651) (actual time=18.730..20.175 rows=20 loops=1)
+                          Buffers: shared hit=2683
+                          ->  Nested Loop Left Join  (cost=5029.12..5222.42 rows=20 width=1635) (actual time=18.723..20.097 rows=20 loops=1)
+                                Buffers: shared hit=2225
+                                ->  Nested Loop Left Join  (cost=5028.69..5038.52 rows=20 width=1631) (actual time=18.695..19.993 rows=20 loops=1)
+                                      Buffers: shared hit=1767
+                                      ->  Limit  (cost=5028.55..5030.85 rows=20 width=83) (actual time=18.670..19.960 rows=20 loops=1)
+                                            Buffers: shared hit=1765
+                                            ->  Gather Merge  (cost=5028.55..11794.23 rows=58832 width=83) (actual time=18.669..19.956 rows=20 loops=1)
+                                                  Workers Planned: 1
+                                                  Workers Launched: 1
+                                                  Buffers: shared hit=1765
+                                                  ->  Sort  (cost=4028.54..4175.62 rows=58832 width=83) (actual time=17.306..17.307 rows=20 loops=2)
+                                                        Sort Key: p_1.title
+                                                        Sort Method: top-N heapsort  Memory: 27kB
+                                                        Buffers: shared hit=1765
+                                                        Worker 0:  Sort Method: top-N heapsort  Memory: 27kB
+                                                        ->  Parallel Seq Scan on posts p_1  (cost=0.00..2463.04 rows=58832 width=83) (actual time=0.009..5.564 rows=50000 loops=2)
+                                                              Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                                                              Rows Removed by Filter: 50
+                                                              Buffers: shared hit=1727
+                                      ->  Memoize  (cost=0.15..2.56 rows=1 width=1564) (actual time=0.001..0.001 rows=1 loops=20)
+                                            Cache Key: p_1.user_id
+                                            Cache Mode: logical
+                                            Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                            Buffers: shared hit=2
+                                            ->  Index Scan using pk_users on users u  (cost=0.14..2.55 rows=1 width=1564) (actual time=0.015..0.015 rows=1 loops=1)
+                                                  Index Cond: (id = p_1.user_id)
+                                                  Buffers: shared hit=2
+                                ->  Index Scan using ix_post_meta_values_post_id on post_meta_values price  (cost=0.43..9.18 rows=1 width=20) (actual time=0.003..0.005 rows=1 loops=20)
+                                      Index Cond: (post_id = p_1.id)
+                                      Filter: (meta_field_id = 'a2000004-0000-0000-0000-000000000001'::uuid)
+                                      Rows Removed by Filter: 19
+                                      Buffers: shared hit=458
+                          ->  Index Scan using ix_post_meta_values_post_id on post_meta_values maker  (cost=0.43..9.18 rows=1 width=32) (actual time=0.001..0.003 rows=1 loops=20)
+                                Index Cond: (post_id = p_1.id)
+                                Filter: (meta_field_id = 'a2000004-0000-0000-0000-000000000002'::uuid)
+                                Rows Removed by Filter: 19
+                                Buffers: shared hit=458
+                    ->  Index Scan using pk_posts on posts manufacturer  (cost=0.42..0.52 rows=1 width=31) (actual time=0.001..0.001 rows=1 loops=20)
+                          Index Cond: (id = maker.model_id)
+                          Buffers: shared hit=80
+              ->  Index Scan using ix_post_meta_values_post_id on post_meta_values sku  (cost=0.43..9.18 rows=1 width=27) (actual time=0.002..0.005 rows=1 loops=20)
+                    Index Cond: (post_id = p_1.id)
+                    Filter: (meta_field_id = 'a2000004-0000-0000-0000-000000000003'::uuid)
+                    Rows Removed by Filter: 19
+                    Buffers: shared hit=458
+Planning:
+  Buffers: shared hit=333
+Planning Time: 1.220 ms
+Execution Time: 27.371 ms

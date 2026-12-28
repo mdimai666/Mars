@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Mars;
 using Mars.Cms.Contracts.Posts;
 using Mars.Contracts.Common;
@@ -14,6 +15,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Benchmarks.DatabaseQuery;
 
@@ -30,33 +32,96 @@ internal static class GridBenchmark
         var output = SolutionPathHelper.Resolve("benchmarks", "Benchmarks.DatabaseQuery", "results", count.ToString());
         Directory.CreateDirectory(output);
         await GridReport.WriteDatabaseInfoAsync(connection, output);
-        File.WriteAllText(Path.Combine(output, "samples.csv"),
-            "case,run,commands,sql_ms,action_other_ms,result_ms,http_ms,start_ms,ready_mib,first_mib,working_mib\n");
+        InitializeSamples(output);
 
         // Не переносим прогрев CLR, пула соединений и кешей Mars между холодными запусками.
         for (var run = 1; run <= 20; run++)
         {
-            var start = new ProcessStartInfo("dotnet")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                ArgumentList = { typeof(GridBenchmark).Assembly.Location, "--grid-worker", count.ToString(), run.ToString() },
-                Environment = { [ConnectionVariable] = connection, ["ASPNETCORE_ENVIRONMENT"] = "Test" },
-            };
-            using var process = Process.Start(start)!;
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0) throw new InvalidOperationException($"Grid worker {run} failed.");
+            await RunWorkerAsync(connection, "--grid-worker", count.ToString(), run.ToString());
         }
         GridReport.Summarize(output);
     }
 
-    public static async Task WorkerAsync(int count, int run)
+    public static async Task RunStorageAsync(IDatabaseFixture fixture, int count)
+    {
+        var connection = fixture.ConnectionString;
+        var root = StorageOutput(count);
+        Directory.CreateDirectory(root);
+        await StorageBenchmark.PrepareAsync(connection, root);
+        await GridReport.WriteDatabaseInfoAsync(connection, root);
+        var variants = Enum.GetValues<StorageBenchmark.Storage>();
+        foreach (var variant in variants)
+        {
+            var output = Path.Combine(root, variant.ToString());
+            Directory.CreateDirectory(output);
+            InitializeSamples(output);
+        }
+
+        for (var run = 1; run <= StorageBenchmark.ColdRuns; run++)
+        {
+            for (var index = 0; index < variants.Length; index++)
+            {
+                var variant = variants[(run - 1 + index) % variants.Length];
+                await RunWorkerAsync(connection, "--storage-worker", count.ToString(), run.ToString(), variant.ToString());
+            }
+        }
+
+        foreach (var name in Cases)
+        {
+            var baseline = JsonNode.Parse(await File.ReadAllTextAsync(ResponseFile(StorageBenchmark.Storage.EfEav)));
+            foreach (var variant in variants)
+            {
+                var response = JsonNode.Parse(await File.ReadAllTextAsync(ResponseFile(variant)));
+                if (!JsonNode.DeepEquals(baseline, response))
+                    throw new InvalidOperationException($"{variant} response differs from EF/EAV for {name}.");
+            }
+            foreach (var variant in variants) File.Delete(ResponseFile(variant));
+
+            string ResponseFile(StorageBenchmark.Storage variant) => Path.Combine(root, variant.ToString(), $"{name}.json");
+        }
+
+        await StorageBenchmark.MeasureWritesAsync(fixture, root);
+        foreach (var variant in variants) GridReport.Summarize(Path.Combine(root, variant.ToString()));
+    }
+
+    private static string StorageOutput(int count) => SolutionPathHelper.Resolve("benchmarks", "Benchmarks.DatabaseQuery", "b4", count.ToString());
+
+    private static void InitializeSamples(string output) => File.WriteAllText(Path.Combine(output, "samples.csv"),
+        "case,run,commands,sql_ms,action_other_ms,result_ms,http_ms,start_ms,ready_mib,first_mib,working_mib\n");
+
+    private static async Task RunWorkerAsync(string connection, params string[] args)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            ArgumentList = { typeof(GridBenchmark).Assembly.Location },
+            Environment = { [ConnectionVariable] = connection, ["ASPNETCORE_ENVIRONMENT"] = "Test" },
+        };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        var standardOutput = process.StandardOutput.ReadToEndAsync();
+        var standardError = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Console.Write(await standardOutput);
+        Console.Error.Write(await standardError);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"Grid worker {string.Join(' ', args)} exited with code {process.ExitCode}.");
+    }
+
+    public static async Task WorkerAsync(int count, int run, StorageBenchmark.Storage? storage = null)
     {
         var connection = Environment.GetEnvironmentVariable(ConnectionVariable)
             ?? throw new InvalidOperationException("Use --grid from the parent process.");
-        var output = SolutionPathHelper.Resolve("benchmarks", "Benchmarks.DatabaseQuery", "results", count.ToString());
-        using var probe = new GridProbe();
+        var output = storage is { } variant ? Path.Combine(StorageOutput(count), variant.ToString())
+            : SolutionPathHelper.Resolve("benchmarks", "Benchmarks.DatabaseQuery", "results", count.ToString());
         var start = Stopwatch.GetTimestamp();
+        await using var source = storage is not (null or StorageBenchmark.Storage.EfEav)
+            ? NpgsqlDataSource.Create(connection) : null;
+        using var probe = new GridProbe(source is null ? null
+            : (sample, cancellationToken) => StorageBenchmark.QueryAsync(source, storage!.Value, sample, cancellationToken));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ApplicationName = typeof(MarsWebAppStartup).Assembly.GetName().Name,
@@ -86,7 +151,7 @@ internal static class GridBenchmark
         Console.WriteLine($"Grid {count} run {run}: startup {startupMs:F1} ms, first {first.HttpMs:F1} ms");
         using var csv = new StreamWriter(Path.Combine(output, "samples.csv"), append: true);
         WriteSample("cold", run, first, after);
-        if (run == 20)
+        if (run == (storage is null ? 20 : StorageBenchmark.ColdRuns))
         {
             for (var round = -5; round < 40; round++)
             {
@@ -102,6 +167,8 @@ internal static class GridBenchmark
             {
                 var sample = await RequestAsync(client, probe, count, name, capture: true);
                 await GridReport.ExplainAsync(connection, output, name, sample.Commands);
+                if (storage is not null)
+                    await File.WriteAllBytesAsync(Path.Combine(output, $"{name}.json"), sample.Response!);
             }
         }
         await app.StopAsync();
@@ -126,9 +193,10 @@ internal static class GridBenchmark
         var columns = name.EndsWith("columns", StringComparison.Ordinal);
         var url = "/api/Post/by-type/product/list/offset?Sort=Title&Skip=0&Take=20&IncludeCategory=true"
                 + (range ? Filter : "") + (columns ? Columns : "");
-        var sample = probe.Pending = new GridProbe.Sample(capture);
+        var sample = probe.Pending = new GridProbe.Sample(name, capture);
         var start = Stopwatch.GetTimestamp();
         var bytes = await client.GetByteArrayAsync(url);
+        if (capture) sample.Response = bytes;
         sample.HttpMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         await sample.Finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var page = JsonSerializer.Deserialize<ListDataResult<PostListItemResponse>>(bytes, JsonSerializerOptions.Web)!;

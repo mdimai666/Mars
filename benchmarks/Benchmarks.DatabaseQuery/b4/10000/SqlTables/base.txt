@@ -1,0 +1,66 @@
+WITH matching AS NOT MATERIALIZED (
+    SELECT p.id, p.created_at, p.title, p.slug, p.tags, p.user_id
+    FROM posts p JOIN content.product data ON data.post_id = p.id
+    WHERE p.post_type_id = @product_type
+), page AS (
+    SELECT * FROM matching ORDER BY title LIMIT @take
+)
+SELECT totals.total, page.id, page.created_at, page.title, page.slug, page.tags,
+       u.id, u.user_name, u.last_name || ' ' || u.first_name
+FROM (SELECT count(*)::int AS total FROM matching) totals
+LEFT JOIN page ON TRUE
+LEFT JOIN users u ON u.id = page.user_id
+
+ORDER BY page.title
+Sort  (cost=1767.71..1767.76 rows=20 width=635) (actual time=9.893..9.898 rows=20 loops=1)
+  Sort Key: p_1.title
+  Sort Method: quicksort  Memory: 30kB
+  Buffers: shared hit=721
+  ->  Nested Loop Left Join  (cost=1759.38..1767.28 rows=20 width=635) (actual time=9.854..9.867 rows=20 loops=1)
+        Buffers: shared hit=718
+        ->  Aggregate  (cost=760.27..760.29 rows=1 width=4) (actual time=3.755..3.757 rows=1 loops=1)
+              Buffers: shared hit=358
+              ->  Hash Join  (cost=407.00..735.52 rows=9900 width=0) (actual time=1.655..3.431 rows=10000 loops=1)
+                    Hash Cond: (p.id = data.post_id)
+                    Buffers: shared hit=358
+                    ->  Seq Scan on posts p  (cost=0.00..302.26 rows=10000 width=16) (actual time=0.016..0.905 rows=10000 loops=1)
+                          Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                          Rows Removed by Filter: 101
+                          Buffers: shared hit=176
+                    ->  Hash  (cost=282.00..282.00 rows=10000 width=16) (actual time=1.564..1.565 rows=10000 loops=1)
+                          Buckets: 16384  Batches: 1  Memory Usage: 597kB
+                          Buffers: shared hit=182
+                          ->  Seq Scan on product data  (cost=0.00..282.00 rows=10000 width=16) (actual time=0.004..0.673 rows=10000 loops=1)
+                                Buffers: shared hit=182
+        ->  Nested Loop Left Join  (cost=999.10..1006.69 rows=20 width=1631) (actual time=6.093..6.101 rows=20 loops=1)
+              Buffers: shared hit=360
+              ->  Limit  (cost=998.96..999.01 rows=20 width=83) (actual time=6.067..6.070 rows=20 loops=1)
+                    Buffers: shared hit=358
+                    ->  Sort  (cost=998.96..1023.71 rows=9900 width=83) (actual time=6.066..6.068 rows=20 loops=1)
+                          Sort Key: p_1.title
+                          Sort Method: top-N heapsort  Memory: 27kB
+                          Buffers: shared hit=358
+                          ->  Hash Join  (cost=407.00..735.52 rows=9900 width=83) (actual time=1.477..3.428 rows=10000 loops=1)
+                                Hash Cond: (p_1.id = data_1.post_id)
+                                Buffers: shared hit=358
+                                ->  Seq Scan on posts p_1  (cost=0.00..302.26 rows=10000 width=83) (actual time=0.016..0.992 rows=10000 loops=1)
+                                      Filter: (post_type_id = 'a2000000-0000-0000-0000-000000000001'::uuid)
+                                      Rows Removed by Filter: 101
+                                      Buffers: shared hit=176
+                                ->  Hash  (cost=282.00..282.00 rows=10000 width=16) (actual time=1.395..1.395 rows=10000 loops=1)
+                                      Buckets: 16384  Batches: 1  Memory Usage: 597kB
+                                      Buffers: shared hit=182
+                                      ->  Seq Scan on product data_1  (cost=0.00..282.00 rows=10000 width=16) (actual time=0.004..0.589 rows=10000 loops=1)
+                                            Buffers: shared hit=182
+              ->  Memoize  (cost=0.15..2.56 rows=1 width=1564) (actual time=0.001..0.001 rows=1 loops=20)
+                    Cache Key: p_1.user_id
+                    Cache Mode: logical
+                    Hits: 19  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using pk_users on users u  (cost=0.14..2.55 rows=1 width=1564) (actual time=0.019..0.019 rows=1 loops=1)
+                          Index Cond: (id = p_1.user_id)
+                          Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=284
+Planning Time: 0.743 ms
+Execution Time: 10.018 ms

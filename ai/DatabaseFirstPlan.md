@@ -32,9 +32,9 @@ ASP.NET аутентифицирует пользователя, передаё�
 
 ## 1. Граница SQL и самостоятельные проверки
 
-- [ ] В [интеграционных тестах](../tests/Mars.Integration.Tests/PostgreSql/) создай фикстуру PostgreSQL 15. После установки схемы выполняй сценарии только через Npgsql и SQL. Для вызова операций не поднимай WebApplicationFactory, DI приложения или MarsDbContext.
-- [ ] Зафиксируй в тестах минимальный набор операций, роли владельца, мигратора и приложения, формат контекста пользователя, ошибок и версий. Проверь существующие операции создания, чтения значения и отката при ошибке на независимом соединении.
-- [ ] Найди прямые обращения к таблицам CMS из репозиториев, генераторов, установщика и модулей. В передаче работы перечисли конкретные места для этапов 2–9. Не создавай второй план.
+- [x] В [интеграционных тестах](../tests/Mars.Integration.Tests/PostgreSql/) создай фикстуру PostgreSQL 15. После установки схемы выполняй сценарии только через Npgsql и SQL. Для вызова операций не поднимай WebApplicationFactory, DI приложения или MarsDbContext.
+- [x] Зафиксируй в тестах минимальный набор операций, роли владельца, мигратора и приложения, формат контекста пользователя, ошибок и версий. Проверь существующие операции создания, чтения значения и отката при ошибке на независимом соединении.
+- [x] Найди прямые обращения к таблицам CMS из репозиториев, генераторов, установщика и модулей. В передаче работы перечисли конкретные места для этапов 2–9. Не создавай второй план.
 
 Готово, когда тест запускается отдельно и подтверждает сохранённый результат и откат без HTTP.
 
@@ -118,4 +118,27 @@ ASP.NET аутентифицирует пользователя, передаё�
 
 ## Передача работы
 
-Первый запуск SOL — этап 1. Исходная точка ревью — `11e5a6d2`. Уже есть каталог, динамические таблицы, SQL-запись постов и браузерный сценарий. Начни с [SQL CMS](../src/Server/Mars.Data.PostgreSQL/CmsMigrations/), [репозиториев](../src/Server/Mars.Data.Repositories/) и [тестов PostgreSQL](../tests/Mars.Integration.Tests/PostgreSql/PostgreSqlContainerTests.cs). Предыдущие прогоны относятся к гибридной реализации. Разрешения на бенчмарк нет.
+### Результат этапа 1
+
+Этап закрыт. [CmsSqlFixture](../tests/Mars.Integration.Tests/PostgreSql/CmsSqlFixture.cs) устанавливает штатные миграции на одноразовой PostgreSQL 15. После установки схемы тестовые данные и операции идут через Npgsql и SQL. [CmsSqlBoundaryTests](../tests/Mars.Integration.Tests/PostgreSql/CmsSqlBoundaryTests.cs) проверяет CMS без HTTP.
+
+- Минимальные операции — `cms.lock_writable_post_type`, `cms.create_post`, `cms.read_post_meta_values` и `cms.update_post`. На независимом соединении проверяются сохранённый автор, ID значения, цена и состояние после отката транзакции.
+- `cms_test_owner` владеет объектами, `cms_test_migrator` устанавливает схему от имени владельца, `cms_test_app` входит отдельным логином. Фикстура выдаёт табличные разрешения, которые нужны текущим функциям с правами вызывающего. Доступ только через операции входит в этап 8.
+- Контекст — явный параметр `jsonb` с `user_id` (UUID или `null` для анонимного запроса) и `roles` (массив имён ролей, пустой для анонимного запроса). Параметр формирует доверенный вызывающий код из данных аутентификации. Тест извлекает из контекста аргумент автора для существующей функции. Проверка полномочий по полному контексту входит в этап 8.
+- Ошибки определяются по `SQLSTATE` и имени ограничения, если оно задано. Повтор ID значения — `23505 / pk_post_meta_values`, устаревшая версия поста — `23514 / cms_update_post_version`, отказ в DDL — `42501`. Версия поста передаётся как непрозрачная строка `xmin::text` с приведением к `xid` на входе операции. `post_type_storage.applied_version` — отдельный счётчик `bigint` применённой физической схемы. Версия формы типа сейчас основана на `post_types.xmin`.
+
+Отдельный запуск `dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj -- --filter-class '*CmsSqlBoundaryTests'` подтвердил критерий этапа. Прошли 3 теста без пропусков. Сборка выдала предупреждения NuGet `NU1902`/`NU1903` и предупреждения `CS8604` в существующем `ListPostGridFilterTests`. Бенчмарки не запускались.
+
+Весь функциональный набор PostgreSQL также прошёл, 23 теста без пропусков. Команда `dotnet test --no-restore --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj -- --filter-namespace Mars.Integration.Tests.PostgreSql`.
+
+### Прямые обращения для этапов 2–9
+
+- **2.** `PostTypeRepository` читает и меняет граф `PostTypes`, включая определения полей, варианты и статусы. `MetaFieldsTools` меняет общий каталог, `MetaSequenceRepository` обращается к `MetaSequences`. `PostCategoryTypeRepository` и `UserTypeRepository` используют тот же помощник для собственных полей.
+- **3–4.** `PostScalarStorage`, `PostReferenceStorage` и `PostChoiceStorage` зависят от физического размещения значений. `PostMetaValueReader.QueryField` проецирует значения в EF-сущность, `MetaValuesTools` читает определения вариантов, `PostMetaValueUniquenessProvider` обращается к значениям в ветке EF. В `CmsMigrations` связка `024_PostFieldOperations` / `025_SplitPostFieldValues` использует общий тип записи и представление `cms.post_meta_values`.
+- **5.** `PostRepository` содержит EF-ветки создания, обновления, удаления и записи генерируемых полей. `PostCommands` читает `Posts.Version` перед изменением, отдельно блокирует тип и выбирает `MetaFields` перед записью генерируемых значений.
+- **6.** `PostRepository.InternalDetail`, запросы списка и грида используют `Posts`, связанные EF-сущности и `PostGridMetaFilterExpressions`. `PostMetaColumnsService` и `MetaQueryFieldResolver` собирают метаколонки и обратные связи.
+- **7.** `PostCategoryRepository`, `PostCategoryTypeRepository`, `NavMenuRepository` и `FeedbackRepository` читают соответствующие DbSet и содержат прямые записи. `MtoRelationMaterializer` читает DbSet для связей, обработчики KPI в `Mars.Cms.Host/Kpi` считают строки по DbSet. `GenSourceCodeMaster` генерирует селектор с `MarsDbContext` и `IQueryable<PostEntity>`, `PostModelProjection` вызывает отображённую на EF функцию `ReadCmsPostMetaValues`, `MetaEntityTypeProvider` привязывает CMS-типы к `PostEntity`, `QueryLangLinqDatabaseQueryHandler` строит запрос по `_marsDbContext.Posts`. Здесь же сверь потребителей из [обзора генератора](./MetaModelGeneratorInitiative.md).
+- **8.** `PostCommands` передаёт ID автора и версии без единого контекста. В `CmsMigrations` операции этапа 1 исполняются с правами вызывающего, а чтения в репозиториях и модулях требуют доступа к таблицам. Эти точки нужно перевести на рабочую роль и контекст.
+- **9.** `SetupService` проверяет подключение и сохраняет `DefaultConnection`. При старте `MarsWebAppStartup` вызывает `MarsDbStartup.SeedData`, который запускает `CmsSeedDataHandler`. `SeedPostData.SeedPostType`, `SeedNavMenu`, `SeedPosts` и `SeedPostCategories.SeedFirstData` напрямую заполняют CMS через EF. Штатные миграции в `Mars.Data.PostgreSQL/Migrations` подключают `CmsMigrations`.
+
+Следующий этап — каталог и атомарное изменение схемы. Начни с `PostTypeRepository`, общего каталога метаполей и счётчиков.

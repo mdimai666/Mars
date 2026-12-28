@@ -255,8 +255,8 @@ Nodes. Эти определения редактируются через ад�
 
 - [x] Собрать решение и поднять Mars на пустой PostgreSQL с демоданными. Повторно запустить приложение с той же БД.
 - [ ] В админке создать типы «Производитель» и «Товар», связать записи, добавить цену без рестарта, открыть ранее созданный товар и заполнить цену. Проверить редактирование, фильтр по диапазону и производителю, сортировку, соседние страницы и результат в шаблоне. Если QueryLang остаётся для выборок CMS, проверить один сценарий на утверждённом синтаксисе.
-- [ ] Проверить права, конфликт параллельных правок, запрет удаления используемого производителя и откат при ошибке посередине записи. Проверить меню, обратную связь, пользователей, опции и загрузку файлов.
-- [ ] На приёмке сверить список временных отключений. Включить модули, чьи зависимости уже исправлены, и зафиксировать оставшиеся отключения с условиями возврата.
+- [x] Проверить права, конфликт параллельных правок, запрет удаления используемого производителя и откат при ошибке посередине записи. Проверить меню, обратную связь, пользователей, опции и загрузку файлов.
+- [x] На приёмке сверить список временных отключений. Включить модули, чьи зависимости уже исправлены, и зафиксировать оставшиеся отключения с условиями возврата.
 - [ ] Замерить p95 HTTP и число SQL-команд для карточки, грида и сохранения с commit. Сравнить с действующим путём на одинаковых данных и условиях. Зафиксировать найденные узкие места и результаты рядом с бенчмарками.
 
 ### Контрольные прогоны этапа 4
@@ -269,6 +269,33 @@ Nodes. Эти определения редактируются через ад�
 администратора вернул HTTP 200, а `/api/Post/by-type/post/item/helloworld`
 вернул прежний ID записи. Отдельно подтверждено, что при смене БД в том же
 каталоге Mars применяет миграции к новой базе.
+
+На PostgreSQL 15.19 на базе `ed61a5249bc8a34362ab2dc19ba168360bcb719a`
+прошли 184 интеграционных теста, два пропущены существующими атрибутами.
+Проверены права API и PostgreSQL, запрет удаления связанного производителя,
+атомарность смены типа, меню, обратная связь, пользователи, опции, файлы и
+QueryLang. На базе `8d3fbfd1` с новым тестом отдельно подтверждено, что две
+одновременные правки типа из одной версии формы получают HTTP 200 и 460,
+а в базе сохраняется победившая правка. DataSource зарегистрирован, его
+13 тестов прошли. Временных отключений модулей по этому плану не выявлено.
+
+~~~powershell
+$env:MARS_DOCKER_TESTS = "1"
+dotnet test --no-build --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
+    --filter-class 'Mars.Integration.Tests.Controllers.Posts.*' `
+    --filter-class 'Mars.Integration.Tests.Controllers.PostTypes.*' `
+    --filter-class 'Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests' `
+    --filter-class 'Mars.Integration.Tests.Controllers.NavMenus.*' `
+    --filter-class 'Mars.Integration.Tests.Controllers.Feedbacks.*' `
+    --filter-class 'Mars.Integration.Tests.Controllers.Options.*' `
+    --filter-class 'Mars.Integration.Tests.Controllers.Medias.*' `
+    --filter-class 'Mars.Integration.Tests.Controllers.Users.*' `
+    --filter-class 'Mars.Integration.Tests.Handlers.QueryLangLinqDatabaseQueryHandlerTests'
+dotnet test --no-build --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
+    --filter-method '*UpdatePostType_ConcurrentEditsFromSameVersion_RejectsOneEdit'
+dotnet test --no-build --project tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj `
+    --filter-class Mars.WebApiClient.Integration.Tests.Tests.Datasources.DataSourceTests
+~~~
 
 ## Как проверять результат
 

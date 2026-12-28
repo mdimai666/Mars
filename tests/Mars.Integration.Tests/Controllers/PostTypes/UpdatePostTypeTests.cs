@@ -51,6 +51,43 @@ public class UpdatePostTypeTests : ApplicationTests
     }
 
     [IntegrationFact]
+    public async Task UpdatePostType_ConcurrentEditsFromSameVersion_RejectsOneEdit()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = DbContext;
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "concurrent-product", Title = "Product" };
+        db.PostTypes.Add(type);
+        await db.SaveChangesAsync(cancellationToken);
+
+        using var firstEditor = AppFixture.GetClient();
+        using var secondEditor = AppFixture.GetClient();
+        var openedType = await firstEditor.Request(_apiUrl, type.Id).GetJsonAsync<PostTypeDetailResponse>();
+        var firstEdit = new UpdatePostTypeRequest
+        {
+            Id = type.Id,
+            Title = "First edit",
+            TypeName = type.TypeName,
+            ExpectedVersion = openedType.Version,
+            Tags = [],
+            EnabledFeatures = [],
+            PostStatusList = [],
+            MetaFields = [],
+            Visibility = PostTypeVisibility.Public,
+            Disabled = false,
+        };
+        var secondEdit = firstEdit with { Title = "Second edit" };
+
+        var responses = await Task.WhenAll(
+            firstEditor.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(firstEdit, cancellationToken: cancellationToken),
+            secondEditor.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(secondEdit, cancellationToken: cancellationToken));
+
+        responses.Select(response => response.StatusCode).Should().BeEquivalentTo([StatusCodes.Status200OK, 460]);
+        var saved = await firstEditor.Request(_apiUrl, type.Id).GetJsonAsync<PostTypeDetailResponse>();
+        saved.Title.Should().Be(responses[0].StatusCode == StatusCodes.Status200OK ? firstEdit.Title : secondEdit.Title);
+        saved.Version.Should().NotBe(openedType.Version);
+    }
+
+    [IntegrationFact]
     public async Task UpdatePostType_ChangeOptionalScalarField_PreservesProductAndColumnName()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

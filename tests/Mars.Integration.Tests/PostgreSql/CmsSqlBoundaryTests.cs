@@ -36,11 +36,9 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         }
 
         await using var absent = new NpgsqlCommand("""
-            SELECT NOT EXISTS (SELECT FROM cms.posts WHERE id = ANY(@posts))
-               AND NOT EXISTS (SELECT FROM cms.read_post_meta_values(@posts, ARRAY[@field], false))
+            SELECT NOT EXISTS (SELECT FROM cms.read_posts_for_query(NULL, 'product', @posts, true))
             """, observer);
         absent.Parameters.AddWithValue("posts", new[] { provisionalId, failedId });
-        absent.Parameters.AddWithValue("field", fixture.PriceFieldId);
         (await absent.ExecuteScalarAsync(cancellationToken)).Should().Be(true);
         (await ReadProductAsync(observer, productId, 12.50m, cancellationToken)).Should().Be(version);
     }
@@ -201,12 +199,15 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         (await seed.ExecuteScalarAsync(ct)).Should().Be(post);
 
         await using var update = new NpgsqlCommand("""
-            SELECT cms.update_post(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @post, (SELECT version FROM cms.posts WHERE id = @post), @type,
+            SELECT cms.update_post(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @post, @version, @type,
                 'Changed title', 'status-test', '{}'::text[], @status, '', '', '', '{}'::uuid[], NULL)
             """, connection);
         update.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         update.Parameters.AddWithValue("post", post);
         update.Parameters.AddWithValue("type", type);
+        await using var readVersion = new NpgsqlCommand("SELECT (cms.read_post(NULL, @post)->>'version')::bigint", connection);
+        readVersion.Parameters.AddWithValue("post", post);
+        update.Parameters.AddWithValue("version", (long)(await readVersion.ExecuteScalarAsync(ct))!);
         update.Parameters.AddWithValue("status", "missing");
         (await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteScalarAsync(ct)))
             .ConstraintName.Should().Be("cms_post_status");
@@ -228,7 +229,10 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         (await Assert.ThrowsAsync<PostgresException>(() => seed.ExecuteScalarAsync(ct)))
             .ConstraintName.Should().Be("cms_writable_post_type");
 
-        await using var check = new NpgsqlCommand("SELECT title FROM cms.posts WHERE id = @post", connection);
+        await using var check = new NpgsqlCommand("""
+            SELECT cms.read_post(jsonb_build_object('user_id', @author::uuid, 'roles', '["Admin"]'::jsonb), @post)->>'title'
+            """, connection);
+        check.Parameters.AddWithValue("author", fixture.AuthorId);
         check.Parameters.AddWithValue("post", post);
         (await check.ExecuteScalarAsync(ct)).Should().Be("Status test");
     }
@@ -250,9 +254,37 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
             """, connection);
         (await roles.ExecuteScalarAsync(cancellationToken)).Should().Be(true);
 
-        await using var ddl = new NpgsqlCommand("CREATE TABLE cms.stage_one_probe (id uuid)", connection);
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => ddl.ExecuteNonQueryAsync(cancellationToken));
-        failure.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+        await using var create = new NpgsqlCommand("""
+            SELECT cms.save_post_type_definition(
+                jsonb_build_object('user_id', @author::uuid, 'roles', '["Admin"]'::jsonb),
+                @id, NULL, '{"type_name":"restricted_type","title":"Restricted type","visibility":0,"disabled":false,
+                    "enabled_features":[],"tags":[],"fields":[],"statuses":[]}', true)
+            """, connection);
+        var id = Guid.NewGuid();
+        create.Parameters.AddWithValue("author", fixture.AuthorId);
+        create.Parameters.AddWithValue("id", id);
+        (await create.ExecuteScalarAsync(cancellationToken)).Should().Be(id);
+
+        string[] forbidden =
+        [
+            "SELECT * FROM cms.posts",
+            "UPDATE cms.posts SET title = 'blocked' WHERE false",
+            "INSERT INTO cms.posts DEFAULT VALUES",
+            "DELETE FROM cms.posts WHERE false",
+            "ALTER TABLE cms.posts ADD COLUMN unsafe integer",
+            "CREATE TABLE cms.runtime_probe (id uuid)",
+            "SELECT * FROM cms.read_post_meta_values(NULL, NULL, false)",
+            "SELECT * FROM cms.post_read_candidates",
+            $"SELECT * FROM cms.post_type_{id:N}",
+            $"INSERT INTO cms.post_type_{id:N} DEFAULT VALUES",
+            $"ALTER TABLE cms.post_type_{id:N} ADD COLUMN unsafe integer",
+        ];
+        foreach (var sql in forbidden)
+        {
+            await using var command = new NpgsqlCommand(sql, connection);
+            (await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(cancellationToken)))
+                .SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege, sql);
+        }
     }
 
     private async Task<Guid> CreatePostAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
@@ -280,11 +312,11 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         decimal price, CancellationToken cancellationToken, NpgsqlTransaction? transaction = null)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT post.version, post.user_id, value.id, value."decimal", storage.applied_version
-            FROM cms.posts AS post
-            JOIN cms.post_type_storage AS storage ON storage.post_type_id = post.post_type_id
-            CROSS JOIN cms.read_post_meta_values(ARRAY[@post], ARRAY[@field], false) AS value
-            WHERE post.id = @post AND post.post_type_id = @type
+            SELECT (post->>'version')::bigint, (post->'user'->>'id')::uuid,
+                (value->>'id')::uuid, (value->>'decimal')::numeric
+            FROM cms.read_post(NULL, @post) AS post
+            CROSS JOIN LATERAL jsonb_array_elements(post->'meta_values') AS value
+            WHERE (post->>'post_type_id')::uuid = @type AND (value->>'meta_field_id')::uuid = @field
             """, connection, transaction);
         command.Parameters.AddWithValue("post", postId);
         command.Parameters.AddWithValue("field", fixture.PriceFieldId);
@@ -296,7 +328,6 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         reader.GetGuid(1).Should().Be(fixture.AuthorId);
         reader.GetGuid(2).Should().NotBeEmpty();
         reader.GetDecimal(3).Should().Be(price);
-        reader.GetInt64(4).Should().Be(2L);
         (await reader.ReadAsync(cancellationToken)).Should().BeFalse();
         return version;
     }

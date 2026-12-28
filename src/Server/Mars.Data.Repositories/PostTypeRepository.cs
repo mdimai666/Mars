@@ -75,7 +75,8 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source, CmsUserContext
     public Task<IReadOnlyCollection<PostTypeDetail>> ListAllDetail(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return PostTypeDefinitions.ReadAsync(source, context.Serialize(), null, null, cancellationToken);
+        // The CLR model catalog is shared across requests.
+        return PostTypeDefinitions.ReadAsync(source, "null", null, null, cancellationToken);
     }
 
     private async Task<PostTypeSummary[]> ReadSummariesAsync(Guid[]? ids, string? name, bool active, CancellationToken cancellationToken)

@@ -233,17 +233,15 @@ public class NavMenuService : INavMenuService
     /// </summary>
     public NavMenuDetail DevMenu()
     {
-        return _memoryCache.GetOrCreate(DevMenuKey, entry =>
+        var defaultMenu = _memoryCache.GetOrCreate(DevMenuKey, entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = _cacheTtl;
 
             var postTypes = _postTypeRepository.ListAllActive(CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult();
-            var defaultMenu = DevMenuFactory.Build(postTypes);
-
-            var dbMenu = _navMenuRepository.GetDetail(DevMenuFactory.DevMenuId, CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult();
-
-            return dbMenu is null ? defaultMenu : DevMenuFactory.Merge(dbMenu, defaultMenu);
+            return DevMenuFactory.Build(postTypes);
         })!;
+        var dbMenu = _navMenuRepository.GetDetail(DevMenuFactory.DevMenuId, CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult();
+        return dbMenu is null ? defaultMenu : DevMenuFactory.Merge(dbMenu, defaultMenu);
     }
 
     public IReadOnlyCollection<NavMenuDetail> GetAppInitialDataMenus(bool includeDevMenu = false)

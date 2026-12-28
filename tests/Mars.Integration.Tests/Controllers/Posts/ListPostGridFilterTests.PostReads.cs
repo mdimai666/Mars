@@ -144,6 +144,33 @@ public partial class ListPostGridFilterTests
         }
     }
 
+    [IntegrationFact]
+    public async Task ReadPosts_DeletedPost_IsVisibleOnlyInAdminCardAndGrid()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var admin = AppFixture.GetClient();
+        using var guest = AppFixture.GetClient(isAnonymous: true);
+        var marker = $"Visibility-{_run}";
+        var visible = await CreatePostAsync(admin, $"{marker} visible", null, null);
+        var hidden = await CreatePostAsync(admin, $"{marker} hidden", null, null);
+        await using (var db = DbContext)
+        {
+            await db.Posts.Where(post => post.Id == hidden)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.DeletedAt, DateTimeOffset.UtcNow), cancellationToken);
+        }
+
+        var query = new TablePostQueryRequest { Search = marker, Sort = "Id", PageSize = 10 };
+        var guestPage = await ListAsync(guest, query);
+        guestPage.Items.Select(row => row.Id).Should().Equal(visible);
+        guestPage.TotalCount.Should().Be(1);
+        (await ListAsync(admin, query)).TotalCount.Should().Be(2);
+
+        var guestCard = await guest.Request("/api/Post", hidden).AllowAnyHttpStatus().GetAsync(cancellationToken: cancellationToken);
+        guestCard.StatusCode.Should().Be(404);
+        var adminCard = await admin.Request("/api/Post", hidden).GetJsonAsync<PostDetailResponse>(cancellationToken: cancellationToken);
+        adminCard.Id.Should().Be(hidden);
+    }
+
     private async Task<(string PriceKey, string ManufacturerKey)> SeedProductsAsync(
         ProductSeed[] products, (Guid Id, string Title)[] manufacturers, CancellationToken cancellationToken)
     {

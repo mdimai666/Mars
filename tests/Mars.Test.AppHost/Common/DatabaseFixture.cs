@@ -21,6 +21,11 @@ public class DatabaseFixture : IDatabaseFixture
     protected string? SkipTest => TestConstants.SkipTest;
 
     public string ConnectionString => _container.GetConnectionString();
+    public string ApplicationConnectionString => new NpgsqlConnectionStringBuilder(ConnectionString)
+    {
+        Username = "mars_test_runtime",
+        Password = "mars_test_runtime",
+    }.ConnectionString;
 
     public DatabaseFixture()
     {
@@ -74,6 +79,17 @@ public class DatabaseFixture : IDatabaseFixture
 
         await using var connection = new NpgsqlConnection(_container.GetConnectionString());
         await connection.OpenAsync();
+
+        await using (var permissions = new NpgsqlCommand("""
+            CREATE ROLE mars_test_runtime LOGIN PASSWORD 'mars_test_runtime';
+            CALL cms.grant_runtime_access('mars_test_runtime');
+            GRANT USAGE ON SCHEMA public, core TO mars_test_runtime;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, core TO mars_test_runtime;
+            GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, core TO mars_test_runtime;
+            """, connection))
+        {
+            await permissions.ExecuteNonQueryAsync();
+        }
 
         _respawner = await Respawner.CreateAsync(connection,
             new RespawnerOptions

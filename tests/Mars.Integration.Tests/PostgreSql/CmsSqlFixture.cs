@@ -50,8 +50,6 @@ public sealed class CmsSqlFixture : IAsyncLifetime
 
         await using var owner = new NpgsqlConnection(migrationConnection.ConnectionString);
         await owner.OpenAsync(cancellationToken);
-        // The current invoker functions need access to the tables used by their triggers.
-        // Stage 8 will replace these fixture grants with the operation-only boundary.
         await using var seed = new NpgsqlCommand("""
             INSERT INTO core.user_types (id, type_name, title, tags)
             VALUES (@user_type_id, 'author', 'Author', '{}');
@@ -65,12 +63,8 @@ public sealed class CmsSqlFixture : IAsyncLifetime
                 hidden, is_multiple, is_nullable, "order", tags, type)
             VALUES (@price_field_id, @type_id, 'price', 'Price', '', false, false, false, true, 0, '{}', 15);
 
-            GRANT USAGE ON SCHEMA cms, core TO cms_test_app;
-            GRANT SELECT (id, user_name, first_name, last_name) ON core.users TO cms_test_app;
-            GRANT SELECT (email, phone_number, middle_name) ON core.users TO cms_test_app;
+            CALL cms.grant_runtime_access('cms_test_app');
             GRANT SELECT, INSERT, UPDATE, DELETE ON public.meta_fields TO cms_test_app;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cms TO cms_test_app;
-            ALTER DEFAULT PRIVILEGES IN SCHEMA cms GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cms_test_app;
             """, owner);
         seed.Parameters.AddWithValue("user_type_id", Guid.NewGuid());
         seed.Parameters.AddWithValue("author_id", AuthorId);

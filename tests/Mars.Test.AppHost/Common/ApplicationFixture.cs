@@ -36,13 +36,14 @@ public class ApplicationFixture : IAsyncLifetime
 
     public virtual IDatabaseFixture DbFixture { get; } = new DatabaseFixture();
 
-    /// <summary>Ссылки на сид-сущности БД текущей фикстуры (заполняются в Seed, per-fixture).</summary>
+    /// <summary>РЎСЃС‹Р»РєРё РЅР° СЃРёРґ-СЃСѓС‰РЅРѕСЃС‚Рё Р‘Р” С‚РµРєСѓС‰РµР№ С„РёРєСЃС‚СѓСЂС‹ (Р·Р°РїРѕР»РЅСЏСЋС‚СЃСЏ РІ Seed, per-fixture).</summary>
     public TestEntityRefs Catalog { get; private set; } = TestEntityRefs.CreateDefault();
 
     private HttpClient _authClient = default!;
     private HttpClient _nonAuthClient = default!;
 
     private WebApplicationFactory<Program> ApplicationFactory = default!;
+    private MarsDbContext? _catalogDbContext;
 
     public IServiceProvider ServiceProvider => ApplicationFactory.Services;
 
@@ -77,6 +78,9 @@ public class ApplicationFixture : IAsyncLifetime
             await ApplicationFactory.DisposeAsync();
         }
 
+        if (_catalogDbContext is not null)
+            await _catalogDbContext.DisposeAsync();
+
         await DbFixture.DisposeAsync();
     }
 
@@ -92,8 +96,9 @@ public class ApplicationFixture : IAsyncLifetime
     public HttpClient GetClientEx(bool isAnonymous = false) => isAnonymous ? _nonAuthClient : _authClient;
     public IFlurlClient GetClient(bool isAnonymous = false) => new FlurlClient(GetClientEx(isAnonymous));
 
-    //public MarsDbContext MarsDbContext() => ServiceProvider.CreateScope().ServiceProvider.GetRequiredService<MarsDbContext>();
-    public MarsDbContext MarsDbContext() => ServiceProvider.GetRequiredService<MarsDbContext>();
+    public MarsDbContext MarsDbContext() => DbFixture is DatabaseFixture
+        ? _catalogDbContext ??= DbFixture.DbContext
+        : ServiceProvider.GetRequiredService<MarsDbContext>();
 
     private async Task SetupAppFactory()
     {
@@ -108,8 +113,9 @@ public class ApplicationFixture : IAsyncLifetime
                 Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Test");
                 var configurationBuilder = new ConfigurationBuilder()
                                     .AddInMemoryCollection([
-                                        new ("ConnectionStrings:DefaultConnection", DbFixture.ConnectionString ),
-                                        // в appsettings.json каталог включён, а тесты витрины исходят из выключенного
+                                        new ("ConnectionStrings:DefaultConnection", DbFixture.ApplicationConnectionString),
+                                        new ("AppDatabaseMigrationOptions:AutoMigrate", "false"),
+                                        // РІ appsettings.json РєР°С‚Р°Р»РѕРі РІРєР»СЋС‡С‘РЅ, Р° С‚РµСЃС‚С‹ РІРёС‚СЂРёРЅС‹ РёСЃС…РѕРґСЏС‚ РёР· РІС‹РєР»СЋС‡РµРЅРЅРѕРіРѕ
                                         new ("PluginCatalog:Enabled", "false")
                                     ]);
                 ModifyConfigurationBuilder(configurationBuilder);
@@ -138,7 +144,7 @@ public class ApplicationFixture : IAsyncLifetime
                         ModifyConfigureTestServices(services);
                     });
 
-                //builder.Configure(app => если использовать то все проподает и 404
+                //builder.Configure(app => РµСЃР»Рё РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ С‚Рѕ РІСЃРµ РїСЂРѕРїРѕРґР°РµС‚ Рё 404
                 //{
                 //});
             });
@@ -195,11 +201,8 @@ public class ApplicationFixture : IAsyncLifetime
 
     public void ResetMocks()
     {
-        var ef = MarsDbContext();
-        // Контекст резолвится из корневого провайдера и захватывается одним инстансом на весь прогон,
-        // а IsPooled для pooled-контекста всегда False. Без безусловной очистки ChangeTracker копит
-        // сущности между тестами, и после Respawn-сброса и повторного сида они становятся протухшими.
-        ef.ChangeTracker.Clear();
+        ServiceProvider.GetRequiredService<MarsDbContext>().ChangeTracker.Clear();
+        _catalogDbContext?.ChangeTracker.Clear();
         ResetClients();
         //ApiClientMock = Substitute.For<IApiClient>();
 
@@ -207,8 +210,14 @@ public class ApplicationFixture : IAsyncLifetime
 
     public async Task Seed()
     {
+        if (_catalogDbContext is not null)
+        {
+            await _catalogDbContext.DisposeAsync();
+            _catalogDbContext = null;
+        }
+
         using var scope = ServiceProvider.CreateScope();
-        var ef = ServiceProvider.GetRequiredService<IMarsDbContextFactory>().CreateInstance();
+        var ef = MarsDbContext();
         ef.ChangeTracker.Clear();
         var logger = ServiceProvider.GetRequiredService<ILogger<Program>>();
         MarsDbStartup.SeedData(ApplicationFactory.Services, Configuration, logger, true);

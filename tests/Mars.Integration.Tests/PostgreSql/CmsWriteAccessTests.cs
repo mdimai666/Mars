@@ -101,14 +101,15 @@ public sealed class CmsWriteAccessTests(CmsSqlFixture fixture) : IClassFixture<C
 
         const string delete = """
             SELECT cms.delete_posts(@actor, @ids, ARRAY(
-                SELECT version FROM cms.posts WHERE id = ANY(@ids) ORDER BY array_position(@ids, id)));
+                SELECT (post->>'version')::bigint FROM cms.read_posts_for_query(@actor, 'product', @ids, false) AS post
+                ORDER BY array_position(@ids, (post->>'id')::uuid)));
             """;
         await using var batch = new NpgsqlCommand(delete + "\nSELECT cms.delete_posts(NULL, '{}'::uuid[], '{}'::bigint[]);", db);
         batch.Parameters.AddWithValue("actor", NpgsqlDbType.Jsonb, Actor(fixture.EditorId, "Manager"));
         batch.Parameters.AddWithValue("ids", ids);
         await ExpectDenial(batch, cancellationToken);
 
-        await using var verify = new NpgsqlCommand("SELECT count(*)::int FROM cms.posts WHERE id = ANY(@ids) AND user_id = @author", db);
+        await using var verify = new NpgsqlCommand("SELECT count(*)::int FROM cms.read_posts_for_query(NULL, 'product', @ids, false) AS post WHERE (post->>'user_id')::uuid = @author", db);
         verify.Parameters.AddWithValue("ids", ids);
         verify.Parameters.AddWithValue("author", fixture.AuthorId);
         (await verify.ExecuteScalarAsync(cancellationToken)).Should().Be(2);

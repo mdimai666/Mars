@@ -36,6 +36,12 @@ public sealed class CmsCategoryOperationTests(CmsSqlFixture fixture) : IClassFix
         command.Parameters.AddWithValue("post_type", fixture.TypeId);
         await command.ExecuteNonQueryAsync(cancellationToken);
 
+        await using var direct = new NpgsqlCommand("UPDATE public.meta_fields SET title = 'Blocked' WHERE id = @field", connection);
+        direct.Parameters.AddWithValue("field", fieldId);
+        (await direct.ExecuteNonQueryAsync(cancellationToken)).Should().Be(0);
+        direct.CommandText = "SELECT count(*) FROM public.meta_fields WHERE id = @field";
+        (await direct.ExecuteScalarAsync(cancellationToken)).Should().Be(0L);
+
         await using var read = new NpgsqlCommand("""
             SELECT (entry->>'id')::uuid, (entry->>'int')::integer, entry->>'string_short'
             FROM jsonb_array_elements(cms.read_post_category_detail(NULL::jsonb, @category)->'meta_values') AS entry

@@ -29,7 +29,6 @@ public sealed class CmsPostCollectionTests(CmsSqlFixture fixture) : IClassFixtur
                 (@many, @type, 'labels', 'Labels', '', false, false, false, true, 2, '{}', 31,
                     jsonb_build_array(jsonb_build_object('Id', @first, 'Key', 'first'),
                                       jsonb_build_object('Id', @second, 'Key', 'second')));
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cms TO cms_test_app;
             """, ("type", type), ("list", list), ("single", single), ("many", many), ("first", first), ("second", second));
 
         await using var app = fixture.CreateApplicationConnection();
@@ -44,11 +43,11 @@ public sealed class CmsPostCollectionTests(CmsSqlFixture fixture) : IClassFixtur
         ];
         await CreateAsync(app, post, "collection_item", values);
 
-        (await ExecuteAsync(app, """
+        (await ExecuteAsync(db, """
             SELECT array_agg("decimal" ORDER BY "index") IS NOT DISTINCT FROM ARRAY[4.5, NULL, 4.5]::numeric[]
             FROM cms.read_post_meta_values(ARRAY[@post], ARRAY[@list], false)
             """, ("post", post), ("list", list))).Should().Be(true);
-        (await ExecuteAsync(app, """
+        (await ExecuteAsync(db, """
             SELECT variants_ids FROM cms.read_post_meta_values(ARRAY[@post], ARRAY[@many], false)
             """, ("post", post), ("many", many))).Should().BeEquivalentTo(new[] { second, first, second },
                 options => options.WithStrictOrdering());
@@ -58,7 +57,7 @@ public sealed class CmsPostCollectionTests(CmsSqlFixture fixture) : IClassFixtur
                 'post_id', @post, 'meta_field_id', @list, 'decimal', 9.5
             )))
             """, ("post", post), ("list", list), ("author", fixture.AuthorId))).Should().Be(1);
-        (await ExecuteAsync(app, """
+        (await ExecuteAsync(db, """
             SELECT array_agg("decimal" ORDER BY "index") IS NOT DISTINCT FROM ARRAY[9.5, NULL, 4.5]::numeric[]
             FROM cms.read_post_meta_values(ARRAY[@post], ARRAY[@list], false)
             """, ("post", post), ("list", list))).Should().Be(true);

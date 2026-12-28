@@ -197,7 +197,7 @@ internal class MetaModelTypesLocator : IMetaModelTypesLocator, IMarsAppLifetimeS
         {
             return new MetaModelSourceResult
             {
-                EntityUri = $"/{metaMtoType.BaseEntityType.Name.TrimSubstringEnd("Entity")}/{metaMtoType.KeyName}",
+                EntityUri = $"/Post/{metaMtoType.KeyName}",
                 MetaEntityModelType = metaMtoType.CreatedType,
                 IsMetaType = true,
                 BaseEntityType = metaMtoType.BaseEntityType,

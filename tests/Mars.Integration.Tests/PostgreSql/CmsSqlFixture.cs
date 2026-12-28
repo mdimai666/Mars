@@ -66,6 +66,7 @@ public sealed class CmsSqlFixture : IAsyncLifetime
             GRANT USAGE ON SCHEMA cms, core TO cms_test_app;
             GRANT SELECT (id, user_name, first_name, last_name) ON core.users TO cms_test_app;
             GRANT SELECT (email, phone_number, middle_name) ON core.users TO cms_test_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON public.meta_fields TO cms_test_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cms TO cms_test_app;
             ALTER DEFAULT PRIVILEGES IN SCHEMA cms GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cms_test_app;
             """, owner);

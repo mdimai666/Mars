@@ -44,26 +44,10 @@ public abstract class PluginDbContextBase : IdentityDbContext<UserEntity, RoleEn
     public virtual DbSet<FileEntity> Files { get; set; } = default!;
     public virtual DbSet<MediaFolderEntity> MediaFolders { get; set; } = default!;
 
-    //--------POST----------
-    public virtual DbSet<PostEntity> Posts { get; set; } = default!;
-    public virtual DbSet<PostTypeEntity> PostTypes { get; set; } = default!;
-    public virtual DbSet<PostStatusEntity> PostStatuses { get; set; } = default!;
-    public virtual DbSet<MetaFieldEntity> MetaFields { get; set; } = default!;
-    public virtual DbSet<PostMetaValueEntity> PostMetaValues { get; set; } = default!;
-    public virtual DbSet<PostTypePresentationEntity> PostTypePresentations { get; set; } = default!;
-
-    //--------POST categories----------
-    public virtual DbSet<PostCategoryEntity> PostCategories { get; set; } = default!;
-    public virtual DbSet<PostCategoryTypeEntity> PostCategoryTypes { get; set; } = default!;
-    public virtual DbSet<PostCategoryMetaValueEntity> PostCategoryMetaValues { get; set; } = default!;
-
     //--------USER----------
     public virtual DbSet<UserMetaValueEntity> UserMetaValues { get; set; } = default!;
     public virtual DbSet<UserApiKeyEntity> UserApiKeys { get; set; } = default!;
 
-    //--------X----------
-    public virtual DbSet<NavMenuEntity> NavMenus { get; set; } = default!;
-    public virtual DbSet<FeedbackEntity> Feedbacks { get; set; } = default!;
     #endregion
 
     public PluginDbContextBase(DbContextOptions options) : base(options)
@@ -100,34 +84,9 @@ public abstract class PluginDbContextBase : IdentityDbContext<UserEntity, RoleEn
 
     public static IEnumerable<Type> ListMarsAllEntities()
     {
-        var entitiesNamespace = typeof(PostEntity).Namespace!;
-        return typeof(PostEntity).Assembly.GetTypes().Where(t => t.Namespace?.StartsWith(entitiesNamespace) ?? false);
+        var entitiesNamespace = typeof(UserEntity).Namespace!;
+        return typeof(UserEntity).Assembly.GetTypes().Where(t => t.Namespace?.StartsWith(entitiesNamespace) ?? false);
     }
-
-    public static Dictionary<string, Type> GetMarsDbContextDbSetList()
-    {
-        var dict = new Dictionary<string, Type>();
-        var memberDbSets = typeof(MarsDbContext).GetProperties()
-                .Where(p => p.PropertyType.IsGenericType
-                            && (p.PropertyType.GetGenericTypeDefinition() == typeof(DbSet<>)
-                                || p.PropertyType.GetGenericTypeDefinition() == typeof(List<>)));
-
-        //Console.WriteLine(">memberDbSets length=" + memberDbSets.Count());
-
-        foreach (var prop in memberDbSets)
-        {
-            //Console.WriteLine("prop=" + prop.Name);
-            Type type = prop.PropertyType;
-            Type modelType = type.GenericTypeArguments.First();
-
-            dict.Add(prop.Name, modelType);
-
-        }
-
-        return dict;
-    }
-
-    //public virtual string Plugin
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -139,13 +98,17 @@ public abstract class PluginDbContextBase : IdentityDbContext<UserEntity, RoleEn
         var factory = extension.Factory;
         factory.OnModelCreating(builder);
 
-#if VARIANT_1
-        var internalTypes = GetMarsDbContextDbSetList().Values;
-#else
-        var internalTypes = ListMarsAllEntities();
-#endif
-
-        foreach (var entityType in internalTypes)
+        // CMS content is accessed through its repositories rather than the plugin context.
+        Type[] cmsTypes =
+        [
+            typeof(PostEntity), typeof(PostTypeEntity), typeof(PostStatusEntity), typeof(MetaFieldEntity),
+            typeof(PostMetaValueEntity), typeof(PostTypePresentationEntity), typeof(PostCategoryEntity),
+            typeof(PostCategoryTypeEntity), typeof(PostCategoryMetaValueEntity), typeof(PostFilesEntity),
+            typeof(PostPostCategoriesEntity), typeof(NavMenuEntity), typeof(FeedbackEntity),
+        ];
+        foreach (var type in cmsTypes)
+            builder.Ignore(type);
+        foreach (var entityType in ListMarsAllEntities())
         {
             var entity = builder.Model.FindEntityType(entityType);
             if (entity?.GetTableName() is not string tableName) continue;

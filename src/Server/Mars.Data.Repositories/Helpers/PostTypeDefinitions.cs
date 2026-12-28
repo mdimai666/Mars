@@ -2,14 +2,14 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Dto.PostTypes;
+using Mars.Cms.Abstractions.Utils;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Core.Exceptions;
-using Mars.Data.Contexts;
-using Mars.Data.Entities;
-using Mars.Data.OwnedTypes.MetaFields;
-using Mars.Data.Repositories.Mappings;
-using Microsoft.EntityFrameworkCore;
+using Mars.Core.Extensions;
+using Mars.Forms.Contracts;
 using Npgsql;
 
 namespace Mars.Data.Repositories.Helpers;
@@ -28,74 +28,46 @@ internal static class PostTypeDefinitions
     };
 
     internal static async Task<IReadOnlyCollection<PostTypeDetail>> ReadAsync(
-        MarsDbContext db, Guid? id, string? name, CancellationToken cancellationToken)
+        NpgsqlDataSource source, Guid? id, string? name, CancellationToken cancellationToken)
     {
-        var definitions = await db.Database.SqlQuery<string>($"""
-            SELECT definition::text AS "Value"
-            FROM cms.read_post_type_definitions({id}::uuid, {name}::text) AS definition
-            """).ToListAsync(cancellationToken);
-        return definitions.Select(ReadDetail).ToArray();
+        await using var command = source.CreateCommand("""
+            SELECT definition::text FROM cms.read_post_type_definitions($1::uuid, $2::text) AS definition
+            """, id, name);
+        return await CmsSql.ReadAsync(command, row => ReadDetail(row.GetString(0)), cancellationToken);
     }
 
-    internal static async Task<Guid> SaveAsync(MarsDbContext db, PostTypeEntity type, uint? expectedVersion,
-        bool create, bool saveOptions, CancellationToken cancellationToken)
+    internal static async Task<Guid> SaveAsync(NpgsqlDataSource source, Guid id, string typeName, string title,
+        IReadOnlyCollection<string> tags, IReadOnlyCollection<string> enabledFeatures, bool disabled, PostTypeVisibility visibility,
+        string? imageFieldKey, IReadOnlyCollection<MetaFieldDto> fields, IReadOnlyCollection<PostStatusDto> statuses,
+        IReadOnlyCollection<FormFieldSettings>? systemFields, uint? expectedVersion, bool create, CancellationToken cancellationToken)
     {
-        RequirePostgreSql(db);
-        var id = type.Id == Guid.Empty && create ? Guid.CreateVersion7() : type.Id;
-        var fields = new JsonArray();
-        foreach (var field in type.MetaFields!)
-        {
-            MetaFieldsTools.EnsureVariantKeys(field.Variants);
-            fields.Add(JsonSerializer.SerializeToNode(new
-            {
-                field.Id,
-                field.Key,
-                field.Title,
-                field.Description,
-                field.Type,
-                field.Tags,
-                field.Order,
-                field.ModelName,
-                field.MinValue,
-                field.MaxValue,
-                field.Hidden,
-                field.Disabled,
-                field.IsNullable,
-                field.IsMultiple,
-                Variants = JsonSerializer.SerializeToNode(field.Variants, OwnedJson),
-                Default = JsonSerializer.SerializeToNode(field.Default, OwnedJson),
-                field.Options,
-            }, _sqlJson));
-        }
-
         var definition = new JsonObject
         {
-            ["type_name"] = type.TypeName,
-            ["title"] = type.Title,
-            ["tags"] = JsonSerializer.SerializeToNode(type.Tags),
-            ["enabled_features"] = JsonSerializer.SerializeToNode(type.EnabledFeatures),
-            ["disabled"] = type.Disabled,
-            ["visibility"] = (int)type.Visibility,
-            ["image_field_key"] = type.ImageFieldKey,
-            ["fields"] = fields,
-            ["statuses"] = JsonSerializer.SerializeToNode(type.Statuses!.Select(status => new
+            ["type_name"] = typeName,
+            ["title"] = title,
+            ["tags"] = JsonSerializer.SerializeToNode(tags),
+            ["enabled_features"] = JsonSerializer.SerializeToNode(enabledFeatures),
+            ["disabled"] = disabled,
+            ["visibility"] = (int)visibility,
+            ["image_field_key"] = imageFieldKey,
+            ["fields"] = WriteFields(fields),
+            ["statuses"] = JsonSerializer.SerializeToNode(statuses.Select(status => new
             {
-                status.Id,
+                Id = status.Id == Guid.Empty ? Guid.CreateVersion7() : status.Id,
                 status.Slug,
                 status.Title,
                 status.Color,
                 status.Order,
             }), _sqlJson),
         };
-        if (saveOptions) definition["options"] = type.Options;
+        if (create || systemFields is not null) definition["options"] = ((JsonNode?)null).WithSystemFields(systemFields);
         var json = definition.ToJsonString();
         var version = expectedVersion?.ToString(CultureInfo.InvariantCulture);
 
         try
         {
-            return await db.Database.SqlQuery<Guid>($"""
-                SELECT cms.save_post_type_definition({id}, {version}::xid, {json}::jsonb, {create}) AS "Value"
-                """).SingleAsync(cancellationToken);
+            return await source.ScalarAsync<Guid>("SELECT cms.save_post_type_definition($1, $2::xid, $3::jsonb, $4)",
+                cancellationToken, id, version, json, create);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
         {
@@ -113,23 +85,21 @@ internal static class PostTypeDefinitions
         {
             throw MarsValidationException.FromSingleError("TypeName", error.MessageText);
         }
-        catch (PostgresException error) when (PostScalarStorage.ValidationError(error) is { } validation)
+        catch (PostgresException error) when (PostStorageErrors.Map(error) is { } validation)
         {
             throw validation;
         }
     }
 
-    internal static async Task<int> DeleteAsync(MarsDbContext db, IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken)
+    internal static async Task<int> DeleteAsync(NpgsqlDataSource source, IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken)
     {
-        RequirePostgreSql(db);
         var entries = versions.ToArray();
         var ids = entries.Select(entry => entry.Key).ToArray();
         var expectedVersions = entries.Select(entry => entry.Value.ToString(CultureInfo.InvariantCulture)).ToArray();
         try
         {
-            return await db.Database.SqlQuery<int>($"""
-                SELECT cms.delete_post_type_definitions({ids}, {expectedVersions}::xid[]) AS "Value"
-                """).SingleAsync(cancellationToken);
+            return await source.ScalarAsync<int>("SELECT cms.delete_post_type_definitions($1, $2::xid[])",
+                cancellationToken, ids, expectedVersions);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
         {
@@ -139,31 +109,71 @@ internal static class PostTypeDefinitions
         {
             throw MarsValidationException.FromSingleError("TypeName", error.MessageText);
         }
-        catch (PostgresException error) when (PostScalarStorage.ValidationError(error) is { } validation)
+        catch (PostgresException error) when (PostStorageErrors.Map(error) is { } validation)
         {
             throw validation;
         }
     }
 
-    private static void RequirePostgreSql(MarsDbContext db)
+    internal static JsonArray WriteFields(IReadOnlyCollection<MetaFieldDto> fields)
     {
-        if (!db.Database.IsNpgsql())
-            throw new NotSupportedException("Editing the CMS post type catalog requires PostgreSQL.");
+        var result = new JsonArray();
+        foreach (var field in fields)
+        {
+            var variants = field.Variants ?? [];
+            var keys = MetaFieldKeyNormalizer.NormalizeUniqueVariantKeys(variants.Select(variant => (variant.Id, variant.Key, variant.Title)));
+            result.Add(JsonSerializer.SerializeToNode(new
+            {
+                Id = field.Id == Guid.Empty ? Guid.CreateVersion7() : field.Id,
+                Key = MetaFieldKeyNormalizer.Normalize(field.Key),
+                field.Title,
+                field.Description,
+                field.Type,
+                field.Tags,
+                field.Order,
+                ModelName = field.ModelName.AsNullIfEmpty(),
+                field.MinValue,
+                field.MaxValue,
+                field.Hidden,
+                field.Disabled,
+                field.IsNullable,
+                field.IsMultiple,
+                Variants = JsonSerializer.SerializeToNode(variants.Zip(keys, (variant, key) => variant with { Key = key }), OwnedJson),
+                Default = JsonSerializer.SerializeToNode(field.Default, OwnedJson),
+                field.Options,
+            }, _sqlJson));
+        }
+        return result;
     }
 
     internal static PostTypeDetail ReadDetail(string json)
     {
         var definition = JsonNode.Parse(json)!;
-        var type = definition["type"].Deserialize<PostTypeEntity>(_sqlJson)!;
-        type.Statuses = definition["statuses"].Deserialize<List<PostStatusEntity>>(_sqlJson)!;
-        type.Presentation = definition["presentation"]?.Deserialize<PostTypePresentationEntity>(_sqlJson);
-        type.MetaFields = definition["fields"]!.AsArray().Select(field =>
+        var payload = definition["type"]!;
+        var type = payload.Deserialize<PostTypeSummary>(CmsMetaJson.Options)!;
+        var presentation = definition["presentation"];
+        return new()
         {
-            var entity = field.Deserialize<MetaFieldEntity>(_sqlJson)!;
-            entity.Variants = field!["variants"]?.Deserialize<List<MetaFieldVariant>>() ?? [];
-            entity.Default = field["default"]?.Deserialize<MetaFieldDefaultValue>(OwnedJson);
-            return entity;
-        }).ToList();
-        return type.ToDetail();
+            Id = type.Id,
+            Version = type.Version,
+            CreatedAt = type.CreatedAt,
+            ModifiedAt = payload["modified_at"]?.GetValue<DateTimeOffset>(),
+            TypeName = type.TypeName,
+            Title = type.Title,
+            Tags = type.Tags,
+            EnabledFeatures = type.EnabledFeatures,
+            Disabled = type.Disabled,
+            Visibility = type.Visibility,
+            ImageFieldKey = type.ImageFieldKey,
+            PostStatusList = definition["statuses"].Deserialize<PostStatusDto[]>(CmsMetaJson.Options)!,
+            MetaFields = definition["fields"].Deserialize<MetaFieldDto[]>(CmsMetaJson.Options)!,
+            Presentation = new()
+            {
+                ListViewTemplate = presentation?["list_view_template_source_uri"]?.GetValue<string>(),
+                Grid = PostTypeGridSettingsJson.Parse(presentation?["grid_settings"]),
+            },
+            Form = payload["options"].GetFormLayout(),
+            SystemFields = payload["options"].GetSystemFields(),
+        };
     }
 }

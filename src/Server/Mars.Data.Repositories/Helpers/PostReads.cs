@@ -1,43 +1,35 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.PostCategories;
 using Mars.Cms.Abstractions.Dto.Posts;
-using Mars.Data.Contexts;
-using Mars.Data.Entities;
-using Mars.Data.OwnedTypes.MetaFields;
 using Mars.Data.Repositories.Mappings;
-using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Mars.Data.Repositories.Helpers;
 
 internal static class PostReads
 {
-    private static readonly JsonSerializerOptions _json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        PropertyNameCaseInsensitive = true,
-        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
-        Converters = { new CmsTimestampConverter(), new OwnedDefaultConverter() },
-    };
+    private static readonly JsonSerializerOptions _json = CmsMetaJson.Options;
 
-    internal static async Task<PostEntity?> ReadAsync(MarsDbContext db, Guid? id, string? type, string? slug,
+    internal static async Task<ReadRow?> ReadAsync(NpgsqlDataSource source, Guid? id, string? type, string? slug,
         bool detail, CancellationToken cancellationToken)
     {
-        var json = await db.Database.SqlQuery<string?>($"""
-            SELECT cms.read_post({id}::uuid, {type}::text, {slug}::text, {detail})::text AS "Value"
-            """).SingleAsync(cancellationToken);
-        return json is null ? null : JsonSerializer.Deserialize<PostEntity>(json, _json);
-    }
-
-    internal static async Task<ReadRow?> ReadFormAsync(MarsDbContext db, Guid id, CancellationToken cancellationToken)
-    {
-        var json = await db.Database.SqlQuery<string?>($"""
-            SELECT cms.read_post_form({id})::text AS "Value"
-            """).SingleAsync(cancellationToken);
+        var json = await source.ScalarAsync<string?>("""
+            SELECT cms.read_post($1::uuid, $2::text, $3::text, $4)::text
+            """, cancellationToken, id, type, slug, detail);
         return json is null ? null : JsonSerializer.Deserialize<ReadRow>(json, _json);
     }
 
-    internal static Task<Page> ListAsync(MarsDbContext db, ListPostQuery query, bool detail, CancellationToken cancellationToken)
-        => ReadPageAsync(db, new
+    internal static async Task<ReadRow?> ReadFormAsync(NpgsqlDataSource source, Guid id, CancellationToken cancellationToken)
+    {
+        var json = await source.ScalarAsync<string?>("""
+            SELECT cms.read_post_form($1)::text
+            """, cancellationToken, id);
+        return json is null ? null : JsonSerializer.Deserialize<ReadRow>(json, _json);
+    }
+
+    internal static Task<Page> ListAsync(NpgsqlDataSource source, ListPostQuery query, bool detail, CancellationToken cancellationToken)
+        => ReadPageAsync(source, new
         {
             query.Type,
             Ids = query.Ids is { Count: > 0 } ? query.Ids : null,
@@ -54,8 +46,8 @@ internal static class PostReads
             IncludeDetail = detail,
         }, query.MetaFields is { Count: > 0 }, cancellationToken);
 
-    internal static Task<Page> ListAllAsync(MarsDbContext db, ListAllPostQuery query, bool detail, CancellationToken cancellationToken)
-        => ReadPageAsync(db, new
+    internal static Task<Page> ListAllAsync(NpgsqlDataSource source, ListAllPostQuery query, bool detail, CancellationToken cancellationToken)
+        => ReadPageAsync(source, new
         {
             query.Type,
             query.Ids,
@@ -64,20 +56,35 @@ internal static class PostReads
             IncludeTotalCount = false,
         }, query.MetaFields is { Count: > 0 }, cancellationToken);
 
-    private static async Task<Page> ReadPageAsync(MarsDbContext db, object query, bool grid, CancellationToken cancellationToken)
+    private static async Task<Page> ReadPageAsync(NpgsqlDataSource source, object query, bool grid, CancellationToken cancellationToken)
     {
         var argument = JsonSerializer.Serialize(query, _json);
-        var command = grid
-            ? db.Database.SqlQuery<string>($"""SELECT cms.read_post_grid({argument}::jsonb)::text AS "Value" """)
-            : db.Database.SqlQuery<string>($"""SELECT cms.list_posts({argument}::jsonb)::text AS "Value" """);
-        var json = await command.SingleAsync(cancellationToken);
+        var sql = grid
+            ? "SELECT cms.read_post_grid($1::jsonb)::text"
+            : "SELECT cms.list_posts($1::jsonb)::text";
+        var json = await source.ScalarAsync<string>(sql, cancellationToken, argument);
         return JsonSerializer.Deserialize<Page>(json, _json)!;
     }
 
     internal sealed record Page(ReadRow[] Items, int? Total, bool HasMore);
 
-    internal sealed class ReadRow : PostEntity
+    internal sealed class ReadRow
     {
+        public Guid Id { get; init; }
+        public long Version { get; init; }
+        public DateTimeOffset CreatedAt { get; init; }
+        public DateTimeOffset? ModifiedAt { get; init; }
+        public string Title { get; init; } = null!;
+        public string Slug { get; init; } = null!;
+        public string[] Tags { get; init; } = [];
+        public string? Content { get; init; }
+        public string? Excerpt { get; init; }
+        public string LangCode { get; init; } = "";
+        public ReadType PostType { get; init; } = null!;
+        public ReadStatus? PostStatus { get; init; }
+        public ReadAuthor User { get; init; } = null!;
+        public CmsMetaJson.Value[] MetaValues { get; init; } = [];
+        public PostCategorySummary[]? Categories { get; init; }
         public JsonElement TypeDefinition { get; init; }
         public ReadGridCell[]? GridColumns { get; init; }
 
@@ -85,37 +92,13 @@ internal static class PostReads
             => this.ToSummary() with
             {
                 GridCells = GridColumns?.Select(cell =>
-                {
-                    foreach (var value in cell.Values)
-                        value.MetaField = cell.Field;
-                    return new PostGridCell(cell.Field.ToDto(), cell.Values.Select(value => value.ToDetailDto()).ToArray(), cell.PostTitles);
-                }).ToArray(),
+                    new PostGridCell(cell.Field, cell.Values.Select(value => value.ToDetail(cell.Field)).ToArray(), cell.PostTitles))
+                    .ToArray(),
             };
     }
 
-    internal sealed record ReadGridCell(MetaFieldEntity Field, PostMetaValueEntity[] Values, string? PostTitles);
-
-    // Owned defaults keep the catalog's PascalCase JSON property names.
-    private sealed class OwnedDefaultConverter : JsonConverter<MetaFieldDefaultValue>
-    {
-        public override MetaFieldDefaultValue? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-            => JsonSerializer.Deserialize<MetaFieldDefaultValue>(ref reader, PostTypeDefinitions.OwnedJson);
-
-        public override void Write(Utf8JsonWriter writer, MetaFieldDefaultValue value, JsonSerializerOptions options)
-            => JsonSerializer.Serialize(writer, value, PostTypeDefinitions.OwnedJson);
-    }
-
-    private sealed class CmsTimestampConverter : JsonConverter<DateTime>
-    {
-        public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-            => reader.GetString() switch
-            {
-                "-infinity" => DateTime.MinValue,
-                "infinity" => DateTime.MaxValue,
-                _ => reader.GetDateTime(),
-            };
-
-        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
-            => writer.WriteStringValue(value);
-    }
+    internal sealed record ReadGridCell(MetaFieldDto Field, CmsMetaJson.Value[] Values, string? PostTitles);
+    internal sealed record ReadType(string TypeName, List<string> EnabledFeatures);
+    internal sealed record ReadStatus(string Slug, string Title);
+    internal sealed record ReadAuthor(Guid Id, string? UserName, string? FirstName, string? LastName);
 }

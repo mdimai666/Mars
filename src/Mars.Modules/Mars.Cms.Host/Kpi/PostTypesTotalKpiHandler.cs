@@ -1,9 +1,8 @@
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Contracts.Common;
-using Mars.Data.Contexts;
+using Mars.Data.Repositories;
 using Mars.Server.Abstractions.Managers;
 using Mars.Server.Abstractions.Managers.Extensions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Mars.Cms.Host.Kpi;
@@ -13,12 +12,12 @@ public class PostTypesTotalKpiHandler : IKpiHandler
     public string Key => PostTypeKpiKeys.Total;
     public string CacheKey => $"kpi:{PostTypeKpiKeys.Total}";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
-    private readonly IMarsDbContextFactory _factory;
+    private readonly CmsStatisticsRepository _statistics;
     private readonly IMemoryCache _cache;
 
-    public PostTypesTotalKpiHandler(IMarsDbContextFactory factory, IMemoryCache cache, IEventManager eventManager)
+    public PostTypesTotalKpiHandler(CmsStatisticsRepository statistics, IMemoryCache cache, IEventManager eventManager)
     {
-        _factory = factory;
+        _statistics = statistics;
         _cache = cache;
 
         eventManager.AddEventListener(eventManager.Defaults.PostTypeAnyOperation(), _ => _cache.Remove(CacheKey));
@@ -31,8 +30,7 @@ public class PostTypesTotalKpiHandler : IKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                using var context = _factory.CreateInstance();
-                var totalCount = await context.PostTypes.CountAsync(cancellationToken);
+                var totalCount = await _statistics.CountPostTypes(false, cancellationToken);
                 return new KpiResult(Key, totalCount, Key);
             })!;
     }

@@ -2,12 +2,10 @@ using System.ComponentModel.DataAnnotations;
 using System.Text;
 using Mars.Cms.Abstractions.Interfaces;
 using Mars.Core.Extensions;
-using Mars.Data.Contexts;
+using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Data.Entities;
-using Mars.Data.OwnedTypes.MetaFields;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.CodeAnalysis.Scripting;
-using Microsoft.EntityFrameworkCore;
 
 namespace Mars.MetaModelGenerator;
 
@@ -38,11 +36,9 @@ public class RuntimeMetaTypeCompiler
                             typeof(List<>)!,
                             typeof(DisplayAttribute),
                             typeof(System.Linq.Expressions.Expression),
-                            //typeof(EntityFrameworkQueryableExtensions),
-                            typeof(MetaValueBase),
-                            typeof(MetaFieldEntity),
+                            typeof(FileEntity),
                             typeof(IMtoMarker),
-                            typeof(MetaFieldVariant),
+                            typeof(MetaFieldVariantDto),
                             ..entityWithMetaFields.Select(s=>s.BaseEntityType)
                             ];
 
@@ -85,8 +81,6 @@ public class RuntimeMetaTypeCompiler
                 .WithImports(namespaces)
                 .WithReferences([
                     ..usingTypes.Select(s=>s.Assembly),
-                    typeof(MarsDbContext).Assembly,
-                    typeof(EntityFrameworkQueryableExtensions).Assembly,
                     ]
                 );
 
@@ -116,6 +110,6 @@ public class RuntimeMetaTypeCompiler
     }
 }
 
-public record MetaTypeInfo(string NewClassName, Type BaseEntityType, MetaFieldEntity[] MetaFields, DisplayAttribute DisplayAttribute);
+public record MetaTypeInfo(string NewClassName, Type BaseEntityType, MetaFieldDto[] MetaFields, DisplayAttribute DisplayAttribute);
 
 public record MetaTypeResultItem(MetaTypeInfo MetaTypeInfo, string code);

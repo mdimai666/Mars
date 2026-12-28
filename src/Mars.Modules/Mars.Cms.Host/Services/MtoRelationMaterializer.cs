@@ -1,9 +1,9 @@
 using System.Collections;
+using Mars.Cms.Abstractions.Dto.Posts;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Contexts;
-using Mars.Data.Entities;
-using Mars.Data.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mars.Cms.Host.Services;
@@ -12,11 +12,18 @@ internal class MtoRelationMaterializer : IMtoRelationMaterializer
 {
     private readonly MarsDbContext _marsDbContext;
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
+    private readonly IPostQueryRepository _posts;
+    private readonly IFeedbackRepository _feedback;
+    private readonly INavMenuRepository _menus;
 
-    public MtoRelationMaterializer(MarsDbContext marsDbContext, IMetaModelTypesLocator metaModelTypesLocator)
+    public MtoRelationMaterializer(MarsDbContext marsDbContext, IMetaModelTypesLocator metaModelTypesLocator,
+        IPostQueryRepository posts, IFeedbackRepository feedback, INavMenuRepository menus)
     {
         _marsDbContext = marsDbContext;
         _metaModelTypesLocator = metaModelTypesLocator;
+        _posts = posts;
+        _feedback = feedback;
+        _menus = menus;
     }
 
     public async Task FillAsync(string typeName, IEnumerable items, CancellationToken cancellationToken)
@@ -71,10 +78,8 @@ internal class MtoRelationMaterializer : IMtoRelationMaterializer
         switch (root)
         {
             case "Post" when subType is null:
-                return (await _marsDbContext.Posts.AsNoTracking()
-                                            .Where(s => ids.Contains(s.Id))
-                                            .ToListAsync(cancellationToken))
-                        .ToDictionary(s => s.Id, s => (object)s);
+                return (await _posts.ReadAsync(null, ids.ToArray(), cancellationToken, includeMeta: false))
+                    .ToDictionary(row => row.Id, row => (object)row);
 
             case "Post":
                 return await LoadMtoTargetsAsync(subType!, ids, cancellationToken);
@@ -92,16 +97,12 @@ internal class MtoRelationMaterializer : IMtoRelationMaterializer
                         .ToDictionary(s => s.Id, s => (object)s);
 
             case "Feedback":
-                return (await _marsDbContext.Feedbacks.AsNoTracking()
-                                            .Where(s => ids.Contains(s.Id))
-                                            .ToListAsync(cancellationToken))
-                        .ToDictionary(s => s.Id, s => (object)s);
+                return (await _feedback.ListAllDetail(new() { Ids = ids }, cancellationToken))
+                    .ToDictionary(row => row.Id, row => (object)row);
 
             case "NavMenu":
-                return (await _marsDbContext.NavMenus.AsNoTracking()
-                                            .Where(s => ids.Contains(s.Id))
-                                            .ToListAsync(cancellationToken))
-                        .ToDictionary(s => s.Id, s => (object)s);
+                return (await _menus.ListAllDetail(new() { Ids = ids }, cancellationToken))
+                    .ToDictionary(row => row.Id, row => (object)row);
 
             default:
                 return [];
@@ -116,17 +117,7 @@ internal class MtoRelationMaterializer : IMtoRelationMaterializer
         _metaModelTypesLocator.TryUpdateMetaModelMtoRuntimeCompiledTypes();
         if (!_metaModelTypesLocator.MetaMtoModelsCompiledTypeDict.TryGetValue(typeName, out var mto)) return [];
 
-        var query = _marsDbContext.Posts.AsNoTracking()
-                                    .Where(s => s.PostType.TypeName == typeName && ids.Contains(s.Id));
-
-        var projected = PostModelProjection.Apply(_marsDbContext, query, mto.CreatedType);
-
-        var idProp = mto.CreatedType.GetProperty(nameof(Mars.Core.Interfaces.IHasId.Id))!;
-        var result = new Dictionary<Guid, object>();
-        foreach (var item in projected)
-        {
-            result[(Guid)idProp.GetValue(item)!] = item;
-        }
-        return result;
+        var rows = await _posts.ReadAsync(typeName, ids.ToArray(), cancellationToken);
+        return PostQueryProjection.Apply(rows, mto.CreatedType).Cast<PostQueryModel>().ToDictionary(row => row.Id, row => (object)row);
     }
 }

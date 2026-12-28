@@ -80,17 +80,17 @@ ASP.NET аутентифицирует пользователя, передаё�
 
 ## 7. Остальные операции CMS и потребители
 
-- [ ] Проверь категории и их иерархию, меню, обратную связь, настройки представления типов, поиск, массовые действия и обратные связи. Замени оставшиеся прямые чтения и записи CMS через EF именованными операциями.
-- [ ] Переключи [QueryLang](../src/Mars.Modules/Mars.QueryLang.Host/Services/QueryLangLinqDatabaseQueryHandler.cs), шаблоны, Nodes, скрипты, плагины, экспорт и генерацию CLR-моделей. Сохрани пользовательский синтаксис запросов. Перегенерируй зависимый код. Проверь группировки, агрегаты, объединения, проекции и связанные посты.
-- [ ] Сверь [список потребителей](./MetaModelGeneratorInitiative.md). Удали неиспользуемые EF-сущности, DbSet, маппинги и обходные ветки CMS. Проверь, что ядро, Media и внешние источники DataSource работают в своих границах.
+- [x] Проверь категории и их иерархию, меню, обратную связь, настройки представления типов, поиск, массовые действия и обратные связи. Замени оставшиеся прямые чтения и записи CMS через EF именованными операциями.
+- [x] Переключи [QueryLang](../src/Mars.Modules/Mars.QueryLang.Host/Services/QueryLangLinqDatabaseQueryHandler.cs), шаблоны, Nodes, скрипты, плагины, экспорт и генерацию CLR-моделей. Сохрани пользовательский синтаксис запросов. Перегенерируй зависимый код. Проверь группировки, агрегаты, объединения, проекции и связанные посты.
+- [x] Сверь [список потребителей](./MetaModelGeneratorInitiative.md). Удали неиспользуемые EF-сущности, DbSet, маппинги и обходные ветки CMS. Проверь, что ядро, Media и внешние источники DataSource работают в своих границах.
 
-Подэтапы для продолжения:
+Выполненные подэтапы:
 
 - [x] **7.1. Меню и обратная связь.** Перевести репозитории, начальное меню и счётчики обратной связи на именованные операции через Npgsql.
-- [ ] **7.2. Каталог и категории.** Перевести `PostCategoryRepository` и `PostCategoryTypeRepository`, включая чтение дерева, перенос поддеревьев, метаполя, массовое удаление и подсчёты. Перенести `PostTypeRepository.UpdatePresentation` в SQL вместе с обновлением раскладки формы и удалить EF-ветки каталога.
-- [ ] **7.3. Транспорт постов и метаполя.** Переключить `PostRepository`, `PostReads`, `PostCommands` и `PostTypeDefinitions` на Npgsql и самостоятельные DTO. Проверить `MetaQueryFieldResolver`, обратные ссылки, `CentralSearchService`, массовые действия, KPI и экспорт через штатные сервисы.
-- [ ] **7.4. QueryLang и генерируемые модели.** Согласованно заменить `QueryLangLinqDatabaseQueryHandler`, `PostModelProjection`, `GenSourceCodeMaster`, `MetaEntityTypeProvider` и `MtoRelationMaterializer`. Включить типизированные связи Post, Feedback и NavMenu, Handlebars, Scriban, Nodes, скрипты и плагины. Сверить генерируемые селекторы и сохранить синтаксис, группировки, агрегаты, объединения и проекции.
-- [ ] **7.5. Очистка и проверка потребителей.** Проверить оставшиеся обращения к CMS из начальных данных постов и категорий, плагинов и `DummyAct`. Убрать EF-маппинги и DbSet, когда уйдут их потребители. Проверить границы EF ядра, Media и внешнего DataSource.
+- [x] **7.2. Каталог и категории.** Перевести `PostCategoryRepository` и `PostCategoryTypeRepository`, включая чтение дерева, перенос поддеревьев, метаполя, массовое удаление и подсчёты. Перенести `PostTypeRepository.UpdatePresentation` в SQL вместе с обновлением раскладки формы и удалить EF-ветки каталога.
+- [x] **7.3. Транспорт постов и метаполя.** Переключить `PostRepository`, `PostReads`, `PostCommands` и `PostTypeDefinitions` на Npgsql и самостоятельные DTO. Проверить `MetaQueryFieldResolver`, обратные ссылки, `CentralSearchService`, массовые действия, KPI и экспорт через штатные сервисы.
+- [x] **7.4. QueryLang и генерируемые модели.** Согласованно заменить `QueryLangLinqDatabaseQueryHandler`, `PostModelProjection`, `GenSourceCodeMaster`, `MetaEntityTypeProvider` и `MtoRelationMaterializer`. Включить типизированные связи Post, Feedback и NavMenu, Handlebars, Scriban, Nodes, скрипты и плагины. Сверить генерируемые селекторы и сохранить синтаксис, группировки, агрегаты, объединения и проекции.
+- [x] **7.5. Очистка и проверка потребителей.** Проверить оставшиеся обращения к CMS из начальных данных постов и категорий, плагинов и `DummyAct`. Убрать EF-маппинги и DbSet, когда уйдут их потребители. Проверить границы EF ядра, Media и внешнего DataSource.
 
 Готово, когда штатные потребители не зависят от внутренней структуры таблиц CMS, старых представлений или EF-модели постов.
 
@@ -235,3 +235,22 @@ PostgreSQL применяет фильтры к физическому хран�
 - `dotnet test --no-restore --project tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj` с фильтрами `Mars.WebApiClient.Integration.Tests.Tests.Feedbacks.*` и `Mars.WebApiClient.Integration.Tests.Tests.NavMenus.*` — 29 тестов прошли на PostgreSQL 15 без пропусков.
 
 Следующий подэтап — 7.2, категории и каталог. При повторной проверке сборки учитывать существующие предупреждения `NU1902`, `NU1903` и `CS8604`. Бенчмарки не запускались.
+
+### Результат этапа 7
+
+Миграция [AddCmsCategoryAndPresentationOperations](../src/Server/Mars.Data.PostgreSQL/Migrations/20261228230000_AddCmsCategoryAndPresentationOperations.cs) устанавливает [операции CMS](../src/Server/Mars.Data.PostgreSQL/CmsMigrations/032_CategoryAndPresentationOperations.Up.sql). Категории и типы категорий читаются и записываются через Npgsql. PostgreSQL обслуживает пути дерева и перенос поддеревьев, меняет определения метаполей вместе с хранимыми значениями и записывает презентацию типа вместе с раскладкой формы. Переведены пакеты удаления, проверка занятости метазначений, обратные связи, порядковые номера, KPI и начальные данные. Поиск и экспорт получают данные через репозитории CMS. Отчёт обратной связи загружает поставляемый вместе с приложением шаблон из каталога сборки.
+
+`PostRepository`, `PostTypeRepository`, `PostReads` и `PostCommands` выполняют именованные операции через Npgsql. Карточка, форма, грид, тип, статусы и метаполя используют DTO без `PostEntity`. Старые EF-маппинги репозиториев и EF-проекция постов удалены. Инспекция физических таблиц в регрессиях вынесена в тестовый проект.
+
+QueryLang сохраняет имена источников и синтаксис. CMS-источники читаются из PostgreSQL через именованные операции и материализуются в DTO. Операторы динамических LINQ-выражений над результатом выполняются в приложении. Генератор компилирует типизированные проекции из определения каталога и `PostQueryModel`. Материализатор загружает Post, Feedback и NavMenu через репозитории, а User и File через EF ядра и Media. Handlebars, Scriban, Nodes и скрипты используют общий обработчик QueryLang. CMS DbSet удалены из контекста плагинов, а доступ к контенту в плагинах проверен через штатные репозитории. EF-описания, которые по-прежнему нужны для исторических миграций и тестовых фикстур, сохраняются до сборки чистой схемы на этапе 9.
+
+Функциональная проверка на PostgreSQL 15 и целевой платформе `net10.0`:
+
+- `Mars.Integration.Tests` с фильтрами CMS SQL, контроллеров постов, типов, категорий, меню, обратной связи и PostJson, QueryLang, Nodes и регенерации вычисляемых полей — 186 прошли. Сохранились четыре пропуска для незаполненных полей и ограничения размера запроса.
+- Повторный `Mars.Integration.Tests` с фильтрами `*CmsCategoryOperationTests`, `*QueryLangLinqDatabaseQueryHandlerTests`, `*UpdatePostTypePresentationTests`, `*PostUniqueValidatorTests` и `*PostgreSqlContainerTests` — 39 прошли без пропусков. В этот прогон входит прямое преобразование значения поля категории в PostgreSQL.
+- Заключительный `Mars.Integration.Tests` с фильтрами `*GetFeedbackTests`, `*CmsCategoryOperationTests` и `*QueryLangLinqDatabaseQueryHandlerTests` — 20 прошли без пропусков. Проверено содержимое выгруженного через HTTP файла XLSX.
+- `Test.Mars.MetaModelGenerator` — 31 тест генератора и проекций. `Mars.QueryLang.Tests` — 22 теста синтаксиса. `Mars.Server.Tests` — 51 тест сервисов и хелперов.
+- `Mars.SiteEngine.Integration.Tests` с фильтрами Handlebars и Scriban — 21 тест. `Mars.Plugin.Integration.Tests` — три теста установки и контекста плагина. `Mars.WebApiClient.Integration.Tests` — 32 теста API, KPI и DataSource.
+- `Mars.E2E.Tests` с `MARS_E2E_TESTS=1`, `MARS_E2E_HEADLESS=1` и фильтрами `*DatabaseFirstCmsTests` и `*EditPostLayoutGridTests` — два браузерных сценария прошли.
+
+Сборка и тесты выдали существующие предупреждения `NU1902`, `NU1903` и `CS8604`. Бенчмарки не запускались. Следующий этап в плане — 8, права и изоляция операций.

@@ -1,4 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using Mars.Cms.Abstractions.Dto.Feedbacks;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.NavMenus;
+using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
@@ -33,7 +37,7 @@ internal class MetaEntityTypeProvider : IMetaEntityTypeProvider
             // Query-поля вычислимые и не имеют хранимой колонки — в Mto-модель не попадают.
             // Ключи-невалидные C#-идентификаторы (цифра/пробел/кириллица) не скомпилировать —
             // поле пропускается, иначе падает компиляция ВСЕХ Mto-моделей.
-            var fields = new List<MetaFieldEntity>();
+            var fields = new List<MetaFieldDto>();
             foreach (var field in postType.MetaFields.Where(field => field.Type != MetaFieldType.Query))
             {
                 if (!SyntaxFacts.IsValidIdentifier(field.Key))
@@ -42,17 +46,13 @@ internal class MetaEntityTypeProvider : IMetaEntityTypeProvider
                     continue;
                 }
 
-                fields.Add(new MetaFieldEntity
-                {
-                    Id = field.Id, Title = field.Title, Key = field.Key, Type = (EMetaFieldType)field.Type,
-                    Description = field.Description, Hidden = field.Hidden, ModelName = field.ModelName,
-                });
+                fields.Add(field);
             }
 
             dict.Add(postType.TypeName,
                 new MetaTypeInfo(
                     GenSourceCodeMasterHelper.GetNormalizedTypeName(postType.TypeName),
-                    typeof(PostEntity),
+                    typeof(PostQueryModel),
                     fields.ToArray(),
                     new DisplayAttribute() { Name = postType.Title, Description = "" })
                 );
@@ -94,10 +94,10 @@ internal class MetaEntityTypeProvider : IMetaEntityTypeProvider
     static readonly Dictionary<string, MetaModelResolveTypeInfo> _getInternalTypes =
         new()
         {
-            ["Post"] = new(false, null, typeof(PostEntity)),
+            ["Post"] = new(false, null, typeof(PostQueryModel)),
             ["File"] = new(false, null, typeof(FileEntity)),
-            ["Feedback"] = new(false, null, typeof(FeedbackEntity)),
-            ["NavMenu"] = new(false, null, typeof(NavMenuEntity)),
+            ["Feedback"] = new(false, null, typeof(FeedbackDetail)),
+            ["NavMenu"] = new(false, null, typeof(NavMenuDetail)),
             ["User"] = new(false, null, typeof(UserEntity)),
         };
 

@@ -1,11 +1,10 @@
-using System.Text.Json.Nodes;
 using Mars.Cms.Abstractions.Dto.NavMenus;
+using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Repositories;
-using Mars.Core.Extensions;
+using Mars.Cms.Contracts.PostTypes;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Feature = Mars.Cms.Contracts.PostTypes.PostTypeConstants.Features;
 
@@ -13,38 +12,50 @@ namespace Mars.Cms.Host.Seeding;
 
 public static class SeedPostData
 {
-    public static async Task SeedFirstData(
-        MarsDbContext ef,
-        IServiceProvider serviceProvider,
-        IConfiguration configuration)
+    public static async Task SeedFirstData(MarsDbContext ef, IServiceProvider services)
     {
-        if (ef.PostTypes.Count() > 0) return;
+        var postTypes = services.GetRequiredService<IPostTypeRepository>();
+        if ((await postTypes.List(new() { Take = 1, IncludeTotalCount = false, IncludeComponent = true }, CancellationToken.None)).Items.Count > 0)
+            return;
 
-        await SeedPostType(ef);
-        await SeedNavMenu(serviceProvider.GetRequiredService<INavMenuRepository>());
-        await SeedPosts(ef);
-    }
+        var statuses = PostStatusEntity.DefaultStatuses().Select(status => new PostStatusDto
+        {
+            Id = status.Id,
+            Slug = status.Slug,
+            Title = status.Title,
+            Color = status.Color,
+            Order = status.Order,
+        }).ToArray();
+        await postTypes.Create(new()
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            Title = "Записи",
+            TypeName = "post",
+            Tags = [],
+            Disabled = false,
+            Visibility = PostTypeVisibility.Public,
+            EnabledFeatures = [Feature.Content, Feature.Status, Feature.Tags],
+            PostStatusList = statuses,
+            MetaFields = [],
+        }, CancellationToken.None);
 
-    static async Task SeedPostType(MarsDbContext ef)
-    {
-        int count = ef.PostTypes.Count();
-        if (count > 0) return;
-
-        List<PostTypeEntity> list =
-        [
-            new PostTypeEntity
-            {
-                Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
-                Title = "Записи",
-                TypeName = "post",
-                Statuses = PostStatusEntity.DefaultStatuses(),
-                EnabledFeatures = [Feature.Content, Feature.Status, Feature.Tags],
-            },
-        ];
-
-        await ef.PostTypes.AddRangeAsync(list);
-        await ef.SaveChangesAsync();
-
+        await SeedNavMenu(services.GetRequiredService<INavMenuRepository>());
+        var userId = await ef.Users.Select(user => user.Id).FirstAsync();
+        var posts = services.GetRequiredService<IPostRepository>();
+        await posts.Create(new()
+        {
+            Title = "Hello world!",
+            Slug = "helloworld",
+            Type = "post",
+            Content = "<p> hello on Mars!</p>",
+            UserId = userId,
+            Status = statuses[0].Slug,
+            Tags = [],
+            Excerpt = null,
+            LangCode = "",
+            CategoryIds = [],
+            MetaValues = [],
+        }, CancellationToken.None);
     }
 
     static async Task SeedNavMenu(INavMenuRepository repository)
@@ -83,44 +94,4 @@ public static class SeedPostData
         IsHeader = false,
         IsDivider = false,
     };
-
-    static async Task SeedPosts(MarsDbContext ef)
-    {
-        int count = ef.Posts.Count();
-        if (count > 0) return;
-
-        List<PostEntity> list = [];
-
-        UserEntity user = ef.Users.First();
-
-        var postTypesDict = await ef.PostTypes.ToDictionaryAsync(s => s.TypeName);
-        var postTypesDictId = await ef.PostTypes.ToDictionaryAsync(s => s.Id);
-
-        //hello post
-        list.Add(new PostEntity
-        {
-            Id = Guid.NewGuid(),
-            Title = "Hello world!",
-            Slug = "helloworld",
-            //Type = "post",
-            PostTypeId = postTypesDict["post"].Id,
-            Content = "<p> hello on Mars!</p>"
-        });
-
-        var statuses = await ef.PostStatuses.ToListAsync();
-        var firstStatusByType = statuses.GroupBy(s => s.PostTypeId)
-                                        .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Order).First().Id);
-
-        foreach (var post in list)
-        {
-            post.UserId = user.Id;
-            if (postTypesDictId[post.PostTypeId].EnabledFeatures.Contains(Feature.Status)
-                && firstStatusByType.TryGetValue(post.PostTypeId, out var statusId))
-                post.StatusId = statusId;
-        }
-
-        ef.Posts.AddRange(list);
-
-        ef.SaveChanges();
-    }
 }

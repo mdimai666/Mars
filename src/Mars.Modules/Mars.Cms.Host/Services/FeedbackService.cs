@@ -108,7 +108,7 @@ internal class FeedbackService : IFeedbackService
 
     public async Task ExcelFeedbackList(MemoryStream stream, CancellationToken cancellationToken)
     {
-        string templateFile = Path.Join("Res", "Excel", "Feedback", "feedback_list.xlsx");
+        var templateFile = Path.Combine(AppContext.BaseDirectory, "Res", "Excel", "Feedback", "feedback_list.xlsx");
 
         var feedbackList = await _feedbackRepository.ListAllDetail(new(), cancellationToken);
 

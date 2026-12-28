@@ -1,3 +1,4 @@
+using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Repositories.Helpers;
@@ -22,7 +23,9 @@ internal static class PostFixtureExtensions
 
         foreach (var post in rows.GroupBy(value => value.PostId))
         {
-            var payload = PostCommands.SerializeMetaValues(post);
+            var payload = CmsMetaJson.WriteValues(post.Select(value => new CmsMetaJson.WriteValue(value.PostId, value.Id,
+                value.MetaFieldId, (MetaFieldType)value.Type, value.Index, value.Bool, value.Int, value.Long, value.Float,
+                value.Decimal, value.DateTime, value.StringShort, value.StringText, value.VariantId, value.VariantsIds, value.ModelId)));
             await db.Database.ExecuteSqlAsync($"""
                 SELECT cms.write_post_scalar_columns({post.Key}, {payload}::jsonb, false);
                 SELECT cms.write_post_field_value(value, true)

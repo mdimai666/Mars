@@ -1,13 +1,12 @@
-using Mars.Data.Contexts;
+using Mars.Data.Repositories;
 using Mars.Server.Abstractions.Services;
 using Mars.XActions.Contracts;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Mars.Server.XActions;
 
 #if DEBUG
-public class DummyAct(MarsDbContext ef) : IAct
+public class DummyAct(CmsStatisticsRepository statistics) : IAct
 {
     public const string CommandId = "mars.debug.dummy";
 
@@ -15,7 +14,7 @@ public class DummyAct(MarsDbContext ef) : IAct
     {
         var logger = MarsLogger.GetStaticLogger<DummyAct>();
 
-        int count = await ef.Posts.CountAsync();
+        int count = await statistics.CountPosts(null, cancellationToken);
 
         var message = $"act executed. Post count = {count}";
 

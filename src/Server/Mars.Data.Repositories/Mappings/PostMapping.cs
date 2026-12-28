@@ -2,12 +2,14 @@ using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Data.Entities;
+using Mars.Data.Repositories.Helpers;
+using PostRow = Mars.Data.Repositories.Helpers.PostReads.ReadRow;
 
 namespace Mars.Data.Repositories.Mappings;
 
 internal static class PostMapping
 {
-    public static PostSummary ToSummary(this PostEntity entity)
+    public static PostSummary ToSummary(this PostRow entity)
         => new()
         {
             Id = entity.Id,
@@ -18,12 +20,12 @@ internal static class PostMapping
             Type = entity.PostType!.TypeName,
             Tags = entity.Tags,
             Slug = entity.Slug,
-            Author = entity.User!.ToPostAuthor(),
+            Author = ToPostAuthor(entity.User.Id, entity.User.UserName, entity.User.FirstName, entity.User.LastName),
             Status = GetStatus(entity),
-            Categories = entity.Categories?.ToSummaryList(),
+            Categories = entity.Categories,
         };
 
-    public static PostDetail ToDetail(this PostEntity entity)
+    public static PostDetail ToDetail(this PostRow entity)
         => new()
         {
             Id = entity.Id,
@@ -37,13 +39,13 @@ internal static class PostMapping
             Content = entity.Content,
             Excerpt = entity.Excerpt,
             LangCode = entity.LangCode,
-            Author = entity.User!.ToPostAuthor(),
-            MetaValues = entity.MetaValues!.ToDictionaryDto(),
+            Author = ToPostAuthor(entity.User.Id, entity.User.UserName, entity.User.FirstName, entity.User.LastName),
+            MetaValues = CmsMetaJson.ToDictionary(entity.MetaValues, preserveVariantOrder: true),
             Status = GetStatus(entity),
-            Categories = entity.Categories!.ToSummaryList(),
+            Categories = entity.Categories ?? [],
         };
 
-    public static PostEditDetail ToEditDetail(this PostEntity entity)
+    public static PostEditDetail ToEditDetail(this PostRow entity)
         => new()
         {
             Id = entity.Id,
@@ -55,32 +57,35 @@ internal static class PostMapping
             Tags = entity.Tags,
             ModifiedAt = entity.ModifiedAt,
             Content = entity.Content,
-            Author = entity.User!.ToPostAuthor(),
+            Author = ToPostAuthor(entity.User.Id, entity.User.UserName, entity.User.FirstName, entity.User.LastName),
             Status = entity.PostStatus?.Slug ?? "",
             Excerpt = entity.Excerpt,
             LangCode = entity.LangCode,
             CategoryIds = entity.Categories!.Select(s => s.Id).ToList(),
-            MetaValues = entity.MetaValues!.ToDetailDto(),
+            MetaValues = entity.MetaValues.Select(value => value.ToDetail()).ToArray(),
         };
 
-    public static KeyValuePair<string, string>? GetStatus(PostEntity entity)
+    public static KeyValuePair<string, string>? GetStatus(PostRow entity)
         => GetStatus(entity.PostType!.EnabledFeatures, entity.PostStatus?.Slug, entity.PostStatus?.Title);
 
     private static KeyValuePair<string, string>? GetStatus(List<string> features, string? slug, string? title)
         => slug != null && features.Contains(PostTypeConstants.Features.Status) ? new(slug, title!) : null;
 
-    public static IReadOnlyCollection<PostDetail> ToDetailList(this IEnumerable<PostEntity> entities)
+    public static IReadOnlyCollection<PostDetail> ToDetailList(this IEnumerable<PostRow> entities)
         => entities.Select(ToDetail).ToArray();
 
     public static PostAuthor ToPostAuthor(this UserEntity entity)
+        => ToPostAuthor(entity.Id, entity.UserName, entity.FirstName, entity.LastName);
+
+    private static PostAuthor ToPostAuthor(Guid id, string? userName, string? firstName, string? lastName)
         => new()
         {
-            Id = entity.Id,
-            UserName = entity.UserName,
-            DisplayName = string.Join(' ', entity.LastName, entity.FirstName),
+            Id = id,
+            UserName = userName,
+            DisplayName = string.Join(' ', lastName, firstName),
         };
 
-    public static PostDetailWithType ToDetailWithType(this PostEntity entity, PostTypeDetail type)
+    public static PostDetailWithType ToDetailWithType(this PostRow entity, PostTypeDetail type)
         => new()
         {
             Id = entity.Id,
@@ -94,10 +99,10 @@ internal static class PostMapping
             Content = entity.Content,
             Excerpt = entity.Excerpt,
             LangCode = entity.LangCode,
-            Author = entity.User!.ToPostAuthor(),
-            MetaValues = entity.MetaValues!.ToDictionaryDto(),
+            Author = ToPostAuthor(entity.User.Id, entity.User.UserName, entity.User.FirstName, entity.User.LastName),
+            MetaValues = CmsMetaJson.ToDictionary(entity.MetaValues, preserveVariantOrder: true),
             Status = GetStatus(entity),
             PostType = type,
-            Categories = entity.Categories!.ToSummaryList(),
+            Categories = entity.Categories ?? [],
         };
 }

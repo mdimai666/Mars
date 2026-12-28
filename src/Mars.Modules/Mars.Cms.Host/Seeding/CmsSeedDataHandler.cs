@@ -1,3 +1,4 @@
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Seeding;
@@ -18,7 +19,7 @@ public class CmsSeedDataHandler : ISeedDataHandler
         var userManager = services.GetRequiredService<UserManager<UserEntity>>();
         SeedUsers.SeedFirstData(userManager, dbContext, configuration);
 
-        await SeedPostData.SeedFirstData(dbContext, services, configuration);
-        SeedPostCategories.SeedFirstData(dbContext);
+        await SeedPostData.SeedFirstData(dbContext, services);
+        await SeedPostCategories.SeedFirstData(services.GetRequiredService<IPostCategoryTypeRepository>());
     }
 }

@@ -8,13 +8,11 @@ using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
-using Mars.Data.Entities;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.MetaModelGenerator;
 using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Test.Mars.MetaModelGenerator.Fixtures;
 
@@ -35,7 +33,7 @@ public class RuntimeMetaTypeCompilerTests : MetaModelGeneratorTests
         //Arrange
         var (postType, _) = await SetupPostType(createPostCount: 0);
         var newClassName = GenSourceCodeMasterHelper.GetNormalizedTypeName(postType.TypeName);
-        var mti = new MetaTypeInfo(newClassName, typeof(PostEntity), postType.MetaFields!.ToArray(), new());
+        var mti = new MetaTypeInfo(newClassName, typeof(PostQueryModel), postType.MetaFields!.ToArray(), new());
 
         //Act
         var code = _runtimeMetaTypeCompiler.GenerateFullSourceCode([mti], null);
@@ -51,7 +49,7 @@ public class RuntimeMetaTypeCompilerTests : MetaModelGeneratorTests
         //Arrange
         var (postType, _) = await SetupPostType(createPostCount: 0);
         var newClassName = GenSourceCodeMasterHelper.GetNormalizedTypeName(postType.TypeName);
-        var mti = new MetaTypeInfo(newClassName, typeof(PostEntity), postType.MetaFields!.ToArray(), new());
+        var mti = new MetaTypeInfo(newClassName, typeof(PostQueryModel), postType.MetaFields!.ToArray(), new());
 
         //Act
         var dict = await _runtimeMetaTypeCompiler.Compile([mti], null);
@@ -60,13 +58,13 @@ public class RuntimeMetaTypeCompilerTests : MetaModelGeneratorTests
         dict.Should().HaveCount(1);
         dict.Should().ContainKey(newClassName);
         var metaType = dict[newClassName];
-        typeof(PostEntity).IsAssignableFrom(metaType);
+        typeof(PostQueryModel).IsAssignableFrom(metaType);
         postType.MetaFields.Should().AllSatisfy(mf => metaType.GetProperty(mf.Key, BindingFlags.Instance | BindingFlags.Public).Should().NotBeNull());
 
     }
 
     #region SETUP
-    async Task<(PostTypeEntity postType, PostDetail[] posts)> SetupPostType(string typeName = "mytype", int createPostCount = 3)
+    async Task<(PostTypeDetail postType, PostDetail[] posts)> SetupPostType(string typeName = "mytype", int createPostCount = 3)
     {
         var postType = _fixture.Create<CreatePostTypeRequest>().ToQuery() with { TypeName = typeName };
         var metaField = _fixture.Create<MetaFieldDto>() with { Key = "str1", Type = MetaFieldType.String };
@@ -90,15 +88,12 @@ public class RuntimeMetaTypeCompilerTests : MetaModelGeneratorTests
 
         foreach (var post in posts) await ps.Create(post, default);
 
-        using var ef = AppFixture.DbFixture.DbContext;
-
-        var postTypeEntity = ef.PostTypes.Include(s => s.MetaFields)
-                                        .First(s => s.TypeName == typeName);
+        var storedType = (await pts.GetDetail(postTypeId, default))!;
 
         var postList = await ps.ListAllDetail(new() { Type = postType.TypeName }, default);
         //return (postTypeDetail, postList.ToArray());
 
-        return (postTypeEntity, postList.ToArray());
+        return (storedType, postList.ToArray());
     }
     #endregion
 }

@@ -1,9 +1,12 @@
 using AutoFixture;
 using FluentAssertions;
 using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.Feedbacks;
+using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
+using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
@@ -52,7 +55,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
 
         // Assert
         result.Should().NotBeNull();
-        var pgResult = (result as IEnumerable<PostEntity>)!;
+        var pgResult = (result as IEnumerable<PostQueryModel>)!;
         pgResult.Count().Should().Be(2);
     }
 
@@ -177,7 +180,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
             "Posts.Where(post.Title==\"gb-777\").GroupBy(Slug)", new(), default);
 
         // Assert
-        var groups = ((IEnumerable<EfGrouping<string, PostEntity>>)result!)
+        var groups = ((IEnumerable<EfGrouping<string, PostQueryModel>>)result!)
             .OrderBy(g => g.Key).ToList();
         groups.Should().HaveCount(2);
         groups[0].Key.Should().Be("gb-x");
@@ -226,7 +229,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
             "Posts.Where(post.Title==\"db-555\").DistinctBy(Slug).ToList()", new(), default);
 
         // Assert
-        var rows = (result as IEnumerable<PostEntity>)!.ToList();
+        var rows = (result as IEnumerable<PostQueryModel>)!.ToList();
         rows.Should().HaveCount(2);
         rows.Select(s => s.Slug).Should().BeEquivalentTo(["db-a", "db-b"]);
     }
@@ -252,8 +255,8 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var expectedMin = await ef.Posts.Where(s => s.Title == "maxby-666").OrderBy(s => s.CreatedAt).FirstAsync();
 
         // Act
-        var maxBy = await _handler.Handle($"{filter}.MaxBy(CreatedAt)", new(), default) as PostEntity;
-        var minBy = await _handler.Handle($"{filter}.MinBy(CreatedAt)", new(), default) as PostEntity;
+        var maxBy = await _handler.Handle($"{filter}.MaxBy(CreatedAt)", new(), default) as PostQueryModel;
+        var minBy = await _handler.Handle($"{filter}.MinBy(CreatedAt)", new(), default) as PostQueryModel;
 
         // Assert
         maxBy!.Id.Should().Be(expectedMax.Id);
@@ -278,7 +281,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var filter = "Posts.Where(post.Title==\"el-888\").OrderBy(Slug)";
 
         // Act
-        var at1 = await _handler.Handle($"{filter}.ElementAt(1)", new(), default) as PostEntity;
+        var at1 = await _handler.Handle($"{filter}.ElementAt(1)", new(), default) as PostQueryModel;
         var outOfRange = await _handler.Handle($"{filter}.ElementAt(99)", new(), default);
 
         // Assert
@@ -303,7 +306,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
 
         // Assert
         metaPostsObject.Should().NotBeNull();
-        var metaPosts = (metaPostsObject as IEnumerable<PostEntity>)!.ToArray();
+        var metaPosts = (metaPostsObject as IEnumerable<PostQueryModel>)!.ToArray();
         metaPosts.Count().Should().Be(1);
         metaPosts[0].Id.Should().Be(post.Id);
         dynamic dMetaPost = metaPosts[0];
@@ -344,12 +347,69 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
 
         // Act
         var result = await _handler.Handle(expression, new(), default);
-        var expPosts = (result as IEnumerable<PostEntity>)!;
+        var expPosts = (result as IEnumerable<PostQueryModel>)!;
 
         // Act
         unionPosts.Select(s => s.Slug).Should().BeEquivalentTo(expectOrder);
         expPosts.Select(s => s.Slug).Should().BeEquivalentTo(expectOrder);
 
+    }
+
+    [IntegrationFact]
+    public async Task Handle_UnionOfTypedModels_LoadsPostMenuAndFeedbackRelations()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var services = AppFixture.ServiceProvider;
+        var postTypes = services.GetRequiredService<IPostTypeRepository>();
+        var posts = services.GetRequiredService<IPostRepository>();
+        var menus = services.GetRequiredService<INavMenuRepository>();
+        var feedback = services.GetRequiredService<IFeedbackRepository>();
+        var reference = _fixture.Create<MetaFieldDto>() with
+        {
+            Key = "linked_post", Type = MetaFieldType.Relation, ModelName = "Post.target",
+            Default = null, Options = null, IsMultiple = false, IsNullable = true, Variants = [],
+        };
+        var menuField = reference with { Id = Guid.NewGuid(), Key = "linked_menu", ModelName = "NavMenu" };
+        var feedbackField = reference with { Id = Guid.NewGuid(), Key = "linked_feedback", ModelName = "Feedback" };
+        await postTypes.Create(Type("target", []), cancellationToken);
+        await postTypes.Create(Type("source", [reference, menuField, feedbackField]), cancellationToken);
+        var targetId = await posts.Create(Post("target", []), cancellationToken);
+        var menuId = await menus.Create(new()
+        {
+            Id = null, Title = "Example menu", Slug = "relation-menu", Disabled = false, Tags = [], MenuItems = [],
+            Class = "", Style = "", Roles = [], RolesInverse = false,
+        }, cancellationToken);
+        var feedbackId = await feedback.Create(new()
+        {
+            Title = "Example feedback", Content = "", Email = null, Phone = null, AuthorizedUserId = null,
+            Type = nameof(FeedbackType.InfoMessage), FilledUsername = "",
+        }, cancellationToken);
+        var sourceId = await posts.Create(Post("source",
+        [
+            ModifyMetaValueDetailQuery.GetBlank(reference) with { ModelId = targetId },
+            ModifyMetaValueDetailQuery.GetBlank(menuField) with { ModelId = menuId },
+            ModifyMetaValueDetailQuery.GetBlank(feedbackField) with { ModelId = feedbackId },
+        ]), cancellationToken);
+        services.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var result = (IEnumerable<object>)(await _handler.Handle("Union(source.Take(1),target.Take(1))", new(), cancellationToken))!;
+
+        var source = result.OfType<PostQueryModel>().Single(row => row.Id == sourceId);
+        source.GetType().GetProperty("linked_post")!.GetValue(source).Should().BeAssignableTo<PostQueryModel>().Which.Id.Should().Be(targetId);
+        source.GetType().GetProperty("linked_menu")!.GetValue(source).Should().BeOfType<NavMenuDetail>().Which.Id.Should().Be(menuId);
+        source.GetType().GetProperty("linked_feedback")!.GetValue(source).Should().BeOfType<FeedbackDetail>().Which.Id.Should().Be(feedbackId);
+
+        static CreatePostTypeQuery Type(string name, MetaFieldDto[] fields) => new()
+        {
+            TypeName = name, Title = name, Tags = [], PostStatusList = [], EnabledFeatures = [], Disabled = false,
+            Visibility = PostTypeVisibility.Public, MetaFields = fields,
+        };
+
+        static CreatePostQuery Post(string type, ModifyMetaValueDetailQuery[] fields) => new()
+        {
+            Title = type, Type = type, Slug = type, Tags = [], UserId = UserConstants.TestUserId,
+            Status = null, Content = null, Excerpt = null, LangCode = "", CategoryIds = [], MetaValues = fields,
+        };
     }
 
     async Task<(PostTypeDetail postTypeDetail, PostDetail[] posts)> SetupPostType(string typeName = "mytype", int createPostCount = 3)

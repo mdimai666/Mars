@@ -74,7 +74,24 @@ public class PostJsonServiceTestBase
 
         metaSetupActon(postEntity);
 
-        var postDetail = postEntity.ToDetail();
+        var postDetail = new PostDetail
+        {
+            Id = postEntity.Id,
+            Version = postEntity.Version,
+            CreatedAt = postEntity.CreatedAt,
+            ModifiedAt = postEntity.ModifiedAt,
+            Title = postEntity.Title,
+            Type = postTypeEntity.TypeName,
+            Slug = postEntity.Slug,
+            Tags = postEntity.Tags,
+            Author = UserConstants.TestUserEnt.ToPostAuthor(),
+            Status = null,
+            Categories = [],
+            Content = postEntity.Content,
+            Excerpt = postEntity.Excerpt,
+            LangCode = postEntity.LangCode,
+            MetaValues = postEntity.MetaValues!.ToDictionaryDto(),
+        };
 
         _postRepository
             .GetDetail(Arg.Any<Guid>(), Arg.Any<CancellationToken>())

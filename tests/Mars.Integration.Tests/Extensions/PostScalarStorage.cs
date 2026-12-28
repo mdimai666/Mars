@@ -1,14 +1,10 @@
-using Mars.Cms.Contracts.MetaFields;
-using Mars.Cms.Contracts.PostTypes;
-using Mars.Core.Exceptions;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
-namespace Mars.Data.Repositories.Helpers;
+namespace Mars.Integration.Tests.Extensions;
 
-public sealed class PostScalarStorage
+internal sealed class PostScalarStorage
 {
     public Guid PostId { get; init; }
     public Guid FieldId { get; init; }
@@ -24,13 +20,6 @@ public sealed class PostScalarStorage
     public string? StringShort { get; init; }
     public string? StringText { get; init; }
 
-    public static bool IsMapped(MetaFieldEntity field)
-        => field.PostTypeId is not null && PostTypeGridConstants.UsesScalarStorage(
-            (MetaFieldType)field.Type, field.IsMultiple);
-
-    public static bool IsListMapped(MetaFieldType type, bool isMultiple)
-        => isMultiple && PostTypeGridConstants.UsesScalarStorage(type, false);
-
     public static async Task<HashSet<Guid>> RequiredFieldIdsAsync(
         MarsDbContext db, Guid[] fieldIds, CancellationToken cancellationToken)
     {
@@ -41,28 +30,6 @@ public sealed class PostScalarStorage
             WHERE is_required AND field_id = ANY({fieldIds})
             """).ToListAsync(cancellationToken);
         return ids.ToHashSet();
-    }
-
-    internal static async Task SaveChangesAsync(MarsDbContext db, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (Exception error) when (ValidationError(error) is { } validation)
-        {
-            throw validation;
-        }
-    }
-
-    internal static MarsValidationException? ValidationError(Exception error)
-    {
-        if (PostReferenceStorage.ValidationError(error) is { } referenceError) return referenceError;
-        var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
-        return postgres is { ConstraintName: "cms_required_scalar_value" or "cms_post_field_conversion"
-            or "cms_required_post_collection" or "cms_post_collection_cardinality" or "cms_post_choice_variant" }
-            ? MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText)
-            : null;
     }
 
     public static IQueryable<PostScalarStorage> Query(

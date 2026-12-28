@@ -1,4 +1,10 @@
-using System.Reflection;
+using Mars.Cms.Abstractions.Dto.Feedbacks;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.NavMenus;
+using Mars.Cms.Abstractions.Dto.PostCategories;
+using Mars.Cms.Abstractions.Dto.PostCategoryTypes;
+using Mars.Cms.Abstractions.Dto.Posts;
+using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Services;
 using Mars.Contracts.Models;
 using Mars.Core.Extensions;
@@ -9,74 +15,58 @@ namespace Mars.Cms.Host.Services;
 
 public class DatabaseEntityTypeCatalogService : IDatabaseEntityTypeCatalogService
 {
-    IReadOnlyDictionary<string, PropertyInfo>? _memberDbSetsByName;
-    IReadOnlyDictionary<string, PropertyInfo>? _memberDbSetsByTypeName;
-    IReadOnlyDictionary<Type, PropertyInfo>? _memberDbSetsByType;
-    IReadOnlyDictionary<SourceUri, EntitySourceResult>? _marsDbContextEntitiesDict;
+    private sealed record Source(string Name, string Plural, Type Model);
 
-    protected IReadOnlyDictionary<string, PropertyInfo> DbSetsByPropertyName
-        => _memberDbSetsByName ??= typeof(MarsDbContext).GetProperties()
-                .Where(p => p.PropertyType.IsGenericType
-                            && (p.PropertyType.GetGenericTypeDefinition() == typeof(DbSet<>)))
-                .ToDictionary(s => s.Name);
+    private static readonly Source[] _cms =
+    [
+        new("Post", "Posts", typeof(PostQueryModel)),
+        new("PostType", "PostTypes", typeof(PostTypeDetail)),
+        new("PostCategory", "PostCategories", typeof(PostCategoryDetail)),
+        new("PostCategoryType", "PostCategoryTypes", typeof(PostCategoryTypeDetail)),
+        new("NavMenu", "NavMenus", typeof(NavMenuDetail)),
+        new("Feedback", "Feedbacks", typeof(FeedbackDetail)),
+        new("PostStatus", "PostStatuses", typeof(PostStatusQueryModel)),
+        new("PostTypePresentation", "PostTypePresentations", typeof(PostTypePresentationQueryModel)),
+        new("MetaField", "MetaFields", typeof(PostFieldQueryModel)),
+        new("NonPostMetaField", "NonPostMetaFields", typeof(NonPostFieldQueryModel)),
+        new("PostMetaValue", "PostMetaValues", typeof(PostValueQueryModel)),
+        new("PostCategoryMetaValue", "PostCategoryMetaValues", typeof(PostCategoryValueQueryModel)),
+        new("MetaSequence", "MetaSequences", typeof(MetaSequenceQueryModel)),
+    ];
 
-    protected IReadOnlyDictionary<Type, PropertyInfo> DbSetsByEntityType
-        => _memberDbSetsByType ??= DbSetsByPropertyName.Values.ToDictionary(s => s.PropertyType.GenericTypeArguments[0]);
+    private static readonly IReadOnlyDictionary<SourceUri, EntitySourceResult> _byUri;
+    private static readonly IReadOnlyDictionary<string, EntitySourceResult> _byName;
 
-    protected IReadOnlyDictionary<string, PropertyInfo> DbSetsByEntityTypeName
-        => _memberDbSetsByTypeName ??= DbSetsByEntityType.ToDictionary(s => s.Key.Name, s => s.Value);
+    static DatabaseEntityTypeCatalogService()
+    {
+        var cmsNames = _cms.Select(source => source.Plural).ToHashSet();
+        var core = typeof(MarsDbContext).GetProperties()
+            .Where(property => property.PropertyType.IsGenericType
+                && property.PropertyType.GetGenericTypeDefinition() == typeof(DbSet<>)
+                && !cmsNames.Contains(property.Name))
+            .Select(property =>
+            {
+                var model = property.PropertyType.GenericTypeArguments[0];
+                return new Source(model.Name.TrimSubstringEnd("Entity"), property.Name, model);
+            });
 
-    protected IReadOnlyDictionary<SourceUri, EntitySourceResult> DbSetsByEntityUri
-        => _marsDbContextEntitiesDict ??= DbSetsByEntityType.Select(s => new EntitySourceResult
+        var byUri = new Dictionary<SourceUri, EntitySourceResult>();
+        var byName = new Dictionary<string, EntitySourceResult>(StringComparer.Ordinal);
+        foreach (var source in _cms.Concat(core))
         {
-            EntityUri = s.Key.Name.TrimSubstringEnd("Entity"),
-            IsMetaType = false,
-            MetaEntityModelType = s.Key,
-        }).ToDictionary(s => s.EntityUri);
-
-    public EntitySourceResult? ResolveName(string entityName)
-    {
-        var xEntityType = FindEntityDbSetByPropertyName(entityName);
-        xEntityType ??= FindEntityDbSetByTypeName(entityName);
-        xEntityType ??= FindEntityDbSetByTypeName(entityName + "Entity");
-
-        if (xEntityType is null) return null;
-
-        return new()
-        {
-            //EntityUri = new SourceUri($"ef://{efPropertyName}"),
-            MetaEntityModelType = xEntityType,
-            IsMetaType = false,
-            EntityUri = $"/{xEntityType.Name[..^6]}",// remove "Entity" suffix
-        };
-
+            var result = new EntitySourceResult { EntityUri = "/" + source.Name, IsMetaType = false, MetaEntityModelType = source.Model };
+            byUri.Add(result.EntityUri, result);
+            byName[source.Name] = result;
+            byName[source.Plural] = result;
+            byName[source.Name + "Entity"] = result;
+        }
+        _byUri = byUri;
+        _byName = byName;
     }
 
-    #region Tools
-    Type? FindEntityDbSetByPropertyName(string entityName)
-    {
-        return DbSetsByPropertyName.GetValueOrDefault(entityName)?.PropertyType.GenericTypeArguments[0];
-    }
+    public EntitySourceResult? ResolveName(string entityName) => _byName.GetValueOrDefault(entityName);
 
-    Type? FindEntityDbSetByTypeName(string typeName)
-    {
-        return DbSetsByEntityTypeName.GetValueOrDefault(typeName)?.PropertyType.GenericTypeArguments[0];
-    }
-    #endregion
+    public IReadOnlyCollection<EntitySourceResult> ListEntities() => _byUri.Values.ToArray();
 
-    public IReadOnlyCollection<EntitySourceResult> ListEntities()
-    {
-        _marsDbContextEntitiesDict ??= DbSetsByEntityType.Select(s => new EntitySourceResult
-        {
-            EntityUri = "/" + s.Key.Name.TrimSubstringEnd("Entity"),
-            IsMetaType = false,
-            MetaEntityModelType = s.Key,
-        }).ToDictionary(s => s.EntityUri);
-
-        return _marsDbContextEntitiesDict.Values.ToList();
-    }
-
-    public EntitySourceResult? Entity(SourceUri sourceUri)
-        => DbSetsByEntityUri.GetValueOrDefault(sourceUri);
-
+    public EntitySourceResult? Entity(SourceUri sourceUri) => _byUri.GetValueOrDefault(sourceUri);
 }

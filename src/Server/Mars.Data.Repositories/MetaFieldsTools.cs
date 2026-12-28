@@ -124,30 +124,8 @@ public static class MetaFieldsTools
     /// </summary>
     public static void EnsureVariantKeys(List<MetaFieldVariant> variants)
     {
-        if (variants.Count == 0) return;
-
-        foreach (var variant in variants)
-        {
-            var key = MetaFieldKeyNormalizer.Normalize(variant.Key);
-            if (key.Length == 0)
-                key = MetaFieldKeyNormalizer.Normalize(variant.Title);
-            if (key.Length == 0)
-                key = $"variant_{variant.Id:N}";
-
+        var keys = MetaFieldKeyNormalizer.NormalizeUniqueVariantKeys(variants.Select(variant => (variant.Id, variant.Key, variant.Title)));
+        foreach (var (variant, key) in variants.Zip(keys))
             variant.Key = key;
-        }
-
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var variant in variants)
-        {
-            var candidate = variant.Key;
-            var suffix = 2;
-            while (!taken.Add(candidate))
-            {
-                candidate = $"{variant.Key}_{suffix}";
-                suffix++;
-            }
-            variant.Key = candidate;
-        }
     }
 }

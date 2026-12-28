@@ -1,185 +1,143 @@
+using System.Text.Json;
+using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.PostCategoryTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Contracts.Common;
-using Mars.Contracts.Extensions;
 using Mars.Core.Exceptions;
-using Mars.Data.Contexts;
-using Mars.Data.Entities;
-using Mars.Data.Extensions;
-using Mars.Data.Repositories.Mappings;
-using Microsoft.EntityFrameworkCore;
+using Mars.Data.Repositories.Helpers;
+using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal class PostCategoryTypeRepository : IPostCategoryTypeRepository
+internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPostCategoryTypeRepository
 {
-    private readonly MarsDbContext _marsDbContext;
     private bool _disposed;
 
-    IQueryable<PostCategoryTypeEntity> _listAllQuery => _marsDbContext.PostCategoryTypes.OrderByDescending(s => s.CreatedAt);
-
-    public PostCategoryTypeRepository(MarsDbContext marsDbContext)
-    {
-        _marsDbContext = marsDbContext;
-    }
-
     public async Task<PostCategoryTypeSummary?> Get(Guid id, CancellationToken cancellationToken)
-        => (await _marsDbContext.PostCategoryTypes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToSummary();
+        => (await ReadAsync([id], null, false, MapSummary, cancellationToken)).SingleOrDefault();
 
-    IQueryable<PostCategoryTypeEntity> InternalDetail => _marsDbContext.PostCategoryTypes.AsNoTracking()
-                                                        .Include(s => s.MetaFields);
+    public async Task<PostCategoryTypeSummary?> GetByName(string name, CancellationToken cancellationToken)
+        => (await ReadAsync(null, name, false, MapSummary, cancellationToken)).FirstOrDefault();
 
     public async Task<PostCategoryTypeDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-                                        => (await InternalDetail
-                                            .FirstOrDefaultAsync(s => s.Id == id, cancellationToken))
-                                            ?.ToDetail();
-    public async Task<PostCategoryTypeSummary?> GetByName(string name, CancellationToken cancellationToken)
-                                        => (await InternalDetail
-                                            .FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))
-                                            ?.ToSummary();
+        => (await ReadAsync([id], null, true, MapDetail, cancellationToken)).SingleOrDefault();
+
     public async Task<PostCategoryTypeDetail?> GetDetailByName(string name, CancellationToken cancellationToken)
-                                        => (await InternalDetail
-                                            .FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))
-                                            ?.ToDetail();
+        => (await ReadAsync(null, name, true, MapDetail, cancellationToken)).FirstOrDefault();
 
     public Task<bool> TypeNameExist(string name, CancellationToken cancellationToken)
-        => _marsDbContext.PostCategoryTypes.AsNoTracking().AnyAsync(s => s.TypeName == name, cancellationToken);
+        => source.ScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM cms.read_post_category_types(NULL, $1, NULL))",
+            cancellationToken, name);
 
-    public async Task<Guid> Create(CreatePostCategoryTypeQuery query, CancellationToken cancellationToken)
+    public Task<Guid> Create(CreatePostCategoryTypeQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var entity = query.ToEntity();
-
-        await _marsDbContext.PostCategoryTypes.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
-
-        return entity.Id;
+        ArgumentNullException.ThrowIfNull(query);
+        var id = query.Id.GetValueOrDefault();
+        return SaveAsync(id == Guid.Empty ? Guid.CreateVersion7() : id, true, query.Title, query.TypeName, query.Tags,
+            query.MetaFields, cancellationToken);
     }
 
     public async Task Update(UpdatePostCategoryTypeQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
+        ArgumentNullException.ThrowIfNull(query);
+        await SaveAsync(query.Id, false, query.Title, query.TypeName, query.Tags, query.MetaFields, cancellationToken);
+    }
 
-        var entity = await _marsDbContext.PostCategoryTypes.Include(s => s.MetaFields!)
-                                                        .ThenInclude(s => s.Variants)
-                                                    .FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken)
-                                                    ?? throw new NotFoundException();
-
-        var modifiedAt = DateTimeOffset.Now;
-        var oldTypeName = entity.TypeName;
-
-        entity.Title = query.Title;
-        entity.TypeName = query.TypeName;
-        entity.Tags = query.Tags.ToList();
-        MetaFieldsTools.ModifyMetaFields(_marsDbContext, entity.MetaFields!, query.MetaFields, modifiedAt);
-
-        entity.ModifiedAt = modifiedAt;
-
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+    private async Task<Guid> SaveAsync(Guid id, bool creating, string title, string typeName,
+        IReadOnlyCollection<string> tags, IReadOnlyCollection<MetaFieldDto> fields, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        try
+        {
+            return await source.ScalarAsync<Guid?>("SELECT cms.save_post_category_type($1, $2, $3, $4, $5, $6::jsonb)",
+                cancellationToken, id, creating, title, typeName, tags.ToArray(), PostTypeDefinitions.WriteFields(fields).ToJsonString())
+                ?? throw new NotFoundException();
+        }
+        catch (PostgresException error) when (error.ConstraintName == "cms_category_type_field_owner")
+        {
+            throw MarsValidationException.FromSingleError("MetaFields", error.MessageText);
+        }
     }
 
     public async Task Delete(Guid id, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-
-        var entity = await _marsDbContext.PostCategoryTypes.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        _marsDbContext.Remove(entity);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        if (await DeleteAsync([id], cancellationToken) == 0) throw new NotFoundException();
     }
 
     public Task<int> DeleteMany(DeleteManyPostCategoryTypeQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        return _marsDbContext.PostCategoryTypes.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(query);
+        return DeleteAsync(query.Ids.ToArray(), cancellationToken);
     }
 
-    /// <summary>
-    /// Throws if this class has been disposed.
-    /// </summary>
-    protected void ThrowIfDisposed()
+    private Task<int> DeleteAsync(Guid[] ids, CancellationToken cancellationToken)
     {
-        ObjectDisposedThrowHelper.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return source.ScalarAsync<int>("SELECT cms.delete_post_category_types($1)", cancellationToken, ids);
     }
 
-    /// <summary>
-    /// Dispose the store
-    /// </summary>
-    public void Dispose()
-    {
-        _disposed = true;
-    }
-
-    private IQueryable<PostCategoryTypeEntity> ListAllInternal(ListAllPostCategoryTypeQuery query)
-    {
-        var list = _listAllQuery.AsNoTracking();
-
-        if (query.Ids is { Count: > 0 })
-        {
-            list = list.Where(u => query.Ids.Contains(u.Id));
-        }
-
-        return list;
-    }
+    public void Dispose() => _disposed = true;
 
     public async Task<IReadOnlyCollection<PostCategoryTypeSummary>> ListAll(ListAllPostCategoryTypeQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        return (await ListAllInternal(query).ToListAsync(cancellationToken)).ToSummaryList();
-    }
+        => await ReadAsync(query.Ids is { Count: > 0 } ? query.Ids.ToArray() : null, null, false, MapSummary, cancellationToken);
 
     public async Task<IReadOnlyCollection<PostCategoryTypeDetail>> ListAllDetail(ListAllPostCategoryTypeQuery query, CancellationToken cancellationToken)
+        => await ReadAsync(query.Ids is { Count: > 0 } ? query.Ids.ToArray() : null, null, true, MapDetail, cancellationToken);
+
+    private async Task<T[]> ReadAsync<T>(Guid[]? ids, string? name, bool detail, Func<NpgsqlDataReader, T> map,
+        CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        return (await ListAllInternal(query).Include(s => s.MetaFields).ToListAsync(cancellationToken)).ToDetailList();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var projection = detail ? ", cms.read_post_category_type_fields(t.id)::text" : "";
+        await using var command = source.CreateCommand($"""
+            SELECT to_jsonb(t)::text{projection} FROM cms.read_post_category_types($1::uuid[], $2::text, NULL) AS t
+            ORDER BY created_at DESC, id
+            """, ids, name);
+        return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
-
-    IQueryable<PostCategoryTypeEntity> ListFilterQuery(ListPostCategoryTypeQuery query) => _listAllQuery
-                                    .AsNoTracking().Where(s => query.Search == null
-                                    || (EF.Functions.ILike(s.TypeName, $"%{query.Search}%")
-                                        || EF.Functions.ILike(s.Title, $"%{query.Search}%")));
 
     public async Task<ListDataResult<PostCategoryTypeSummary>> List(ListPostCategoryTypeQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
-
-        var queryable = ListFilterQuery(query);
-
-        var list = await queryable.ToListDataResult(query, cancellationToken);
-
-        return list.ToMap(PostCategoryTypeMapping.ToSummaryList);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(query);
+        var order = CmsSql.Sort(query.Sort, key => key switch
+        {
+            "CreatedAt" => "created_at",
+            "ModifiedAt" => "modified_at",
+            "Title" => "title",
+            "TypeName" => "type_name",
+            "Tags" => "tags",
+            _ => "id",
+        });
+        var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
+        await using var command = source.CreateCommand($"""
+            SELECT to_jsonb(t)::text{total} FROM cms.read_post_category_types(NULL, NULL, $1::text) AS t
+            ORDER BY {order} OFFSET $2 LIMIT $3
+            """, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+        return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
     }
 
     public async Task<PagingResult<PostCategoryTypeSummary>> ListTable(ListPostCategoryTypeQuery query, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfDisposed();
-        ArgumentNullException.ThrowIfNull(query, nameof(query));
+        var list = await List(query, cancellationToken);
+        return list.Items.Count == 0 && !list.HasMoreData
+            ? PagingResult<PostCategoryTypeSummary>.Empty()
+            : new(list.Items, query, list.HasMoreData, list.TotalCount);
+    }
 
-        var queryable = ListFilterQuery(query);
+    private static PostCategoryTypeSummary MapSummary(NpgsqlDataReader row)
+        => JsonSerializer.Deserialize<PostCategoryTypeSummary>(row.GetString(0), CmsMetaJson.Options)!;
 
-        var list = await queryable.ToPagingResult(query, cancellationToken);
-
-        return list.ToMap(PostCategoryTypeMapping.ToSummaryList);
-
+    private static PostCategoryTypeDetail MapDetail(NpgsqlDataReader row)
+    {
+        using var json = JsonDocument.Parse(row.GetString(0));
+        var summary = json.RootElement.Deserialize<PostCategoryTypeSummary>(CmsMetaJson.Options)!;
+        var modified = json.RootElement.GetProperty("modified_at");
+        return new()
+        {
+            Id = summary.Id, CreatedAt = summary.CreatedAt, TypeName = summary.TypeName, Title = summary.Title,
+            Tags = summary.Tags, ModifiedAt = modified.ValueKind == JsonValueKind.Null ? null : modified.GetDateTimeOffset(),
+            MetaFields = JsonSerializer.Deserialize<MetaFieldDto[]>(row.GetString(1), CmsMetaJson.Options)!,
+        };
     }
 }

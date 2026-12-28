@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Mars.Cms.Abstractions.Interfaces;
-using Mars.Data.Contexts;
+using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Data.Entities;
 using Mars.Data.OwnedTypes.MetaFields;
 using Mars.Integration.Tests.Extensions;
@@ -22,7 +22,7 @@ internal static class TestingScriptCompiler
                     "Microsoft.EntityFrameworkCore",
                     "System.Linq.Expressions",
                     ..((Type[])[
-                        typeof(PostEntity),
+                        typeof(PostQueryModel),
                         typeof(DisplayAttribute),
                         typeof(IMtoMarker),
                         typeof(MetaFieldVariant),
@@ -32,8 +32,8 @@ internal static class TestingScriptCompiler
                 .WithReferences(
                     typeof(EntityFrameworkQueryableExtensions).Assembly,
                     typeof(System.Linq.Expressions.Expression).Assembly,
-                    typeof(MarsDbContext).Assembly,
-                    typeof(PostEntity).Assembly,
+                    typeof(FileEntity).Assembly,
+                    typeof(PostQueryModel).Assembly,
                     typeof(DisplayAttribute).Assembly,
                     typeof(IMtoMarker).Assembly,
                     typeof(MetaFieldVariant).Assembly

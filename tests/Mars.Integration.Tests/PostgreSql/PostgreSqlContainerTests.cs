@@ -13,6 +13,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
+using Mars.Integration.Tests.Extensions;
+
 namespace Mars.Integration.Tests.PostgreSql;
 
 public sealed class PostgreSqlContainerTests : IAsyncLifetime
@@ -120,14 +122,18 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
                     AND column_name IN ('decimal', 'string_short', 'variant_id')
             ) AS "Value"
             """).SingleAsync(cancellationToken)).Should().BeTrue();
-        var stored = await db.ReadCmsPostMetaValues([post.Id], [price.Id], false).AsNoTracking()
+        IQueryable<PostMetaValueEntity> ReadStoredPrice() => db.PostMetaValues.FromSql($"""
+            SELECT * FROM cms.read_post_meta_values({new[] { post.Id }}, {new[] { price.Id }}, false)
+            """).AsNoTracking();
+
+        var stored = await ReadStoredPrice()
             .SingleAsync(cancellationToken);
         stored.Id.Should().Be(valueId);
         stored.Decimal.Should().Be(17.75m);
 
         await db.PostMetaValues.Where(item => item.Id == valueId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Decimal, 20.25m), cancellationToken);
-        (await db.ReadCmsPostMetaValues([post.Id], [price.Id], false).AsNoTracking()
+        (await ReadStoredPrice()
             .SingleAsync(cancellationToken)).Decimal.Should().Be(20.25m);
 
         await db.MetaFields.Where(field => field.Id == price.Id)
@@ -137,7 +143,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         {
             await db.Database.ExecuteSqlRawAsync(
                 "ALTER VIEW cms.post_meta_values RENAME TO post_meta_values_probe", cancellationToken);
-            (await db.ReadCmsPostMetaValues([post.Id], [price.Id], false).AsNoTracking()
+            (await ReadStoredPrice()
                 .SingleAsync(cancellationToken)).Decimal.Should().Be(21.5m);
             await transaction.RollbackAsync(cancellationToken);
         }

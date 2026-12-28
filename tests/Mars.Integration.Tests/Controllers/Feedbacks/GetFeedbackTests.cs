@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
@@ -18,6 +19,34 @@ public class GetFeedbackTests : ApplicationTests
 
     public GetFeedbackTests(ApplicationFixture appFixture) : base(appFixture)
     {
+    }
+
+    [IntegrationFact]
+    public async Task DownloadExcel_StoredFeedback_IncludesFeedbackInWorkbook()
+    {
+        var marker = $"Feedback report {Guid.NewGuid():N}";
+        var client = AppFixture.GetClient();
+        await client.Request(_apiUrl).PostJsonAsync(new
+        {
+            title = marker,
+            type = "InfoMessage",
+            email = "feedback@example.com",
+            phone = (string?)null,
+            filledUsername = "Tester",
+            content = "Exported content",
+        });
+
+        await using var response = await client.Request(_apiUrl, "DownloadExcel").GetStreamAsync();
+        using var workbook = new ZipArchive(response, ZipArchiveMode.Read);
+        workbook.GetEntry("xl/workbook.xml").Should().NotBeNull();
+        var texts = new List<string>();
+        foreach (var entry in workbook.Entries.Where(entry => entry.FullName == "xl/sharedStrings.xml"
+                     || entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)))
+        {
+            using var reader = new StreamReader(entry.Open());
+            texts.Add(await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+        }
+        texts.Should().Contain(text => text.Contains(marker));
     }
 
     [IntegrationFact]

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using DynamicExpresso;
 using Mars.Contracts.Common;
 using Mars.Core.Features;
-using Mars.Data.Entities;
+using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.SiteEngine.Abstractions.Templators;
 using Microsoft.EntityFrameworkCore;
 
@@ -493,17 +493,17 @@ public partial class EfStringQuery : IDynamicQueryableObject
     [TemplatorHelperInfo("Search", """Search(@searchText)""", "Поиск по тексту. @searchText - текст для поиска")]
     public EfStringQuery Search(string searchText)
     {
-        var _searchText = ppt.Get.Eval<string>(searchText).ToLower();
+        if (!typeof(PostQueryModel).IsAssignableFrom(query.ElementType))
+            throw new NotSupportedException("Search is available for post queries.");
 
-        // IQueryable<out T> ковариантен: пропускает и производные от PostEntity (Mto-модели)
-        if (query is not IQueryable<PostEntity> posts)
-        {
-            throw new NotImplementedException();
-        }
-
-        var pattern = $"%{_searchText}%";
-        query = posts.Where(s => EF.Functions.ILike(s.Title, pattern) || EF.Functions.ILike(s.Content!, pattern));
-
+        var text = ppt.Get.Eval<string>(searchText);
+        var pattern = new Regex(Regex.Escape(text).Replace("%", ".*").Replace("_", "."),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        Expression<Func<PostQueryModel, bool>> matches = post
+            => pattern.IsMatch(post.Title) || (post.Content != null && pattern.IsMatch(post.Content));
+        var parameter = Expression.Parameter(query.ElementType);
+        var selector = Expression.Lambda(Expression.Invoke(matches, parameter), parameter);
+        query = (IQueryable)Call(nameof(Queryable.Where), 2, "predicate", selector)!;
         return this;
     }
 

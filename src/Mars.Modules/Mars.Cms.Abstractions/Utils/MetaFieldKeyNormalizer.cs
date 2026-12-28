@@ -33,6 +33,22 @@ public static class MetaFieldKeyNormalizer
     public static bool IsValid(string? key)
         => !string.IsNullOrEmpty(key) && System.Text.RegularExpressions.Regex.IsMatch(key, FormatPattern);
 
+    public static IEnumerable<string> NormalizeUniqueVariantKeys(IEnumerable<(Guid Id, string Key, string Title)> variants)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var variant in variants)
+        {
+            var key = Normalize(variant.Key);
+            if (key.Length == 0) key = Normalize(variant.Title);
+            if (key.Length == 0) key = $"variant_{variant.Id:N}";
+
+            var candidate = key;
+            var suffix = 2;
+            while (!taken.Add(candidate)) candidate = $"{key}_{suffix++}";
+            yield return candidate;
+        }
+    }
+
     /// <summary>
     /// Зарезервированные ключевые слова C# (контекстные var/record/get и т.п. — допустимые имена свойств).
     /// Ключ метаполя становится именем свойства в runtime-компилируемых Mto-моделях —

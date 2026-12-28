@@ -2,24 +2,22 @@ using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
-using Mars.Data.Contexts;
-using Mars.Data.Repositories.Helpers;
-using Microsoft.EntityFrameworkCore;
+using Mars.Data.Repositories;
 
 namespace Mars.Cms.Host.Services;
 
 internal class MetaQueryFieldResolver : IMetaQueryFieldResolver
 {
-    private readonly MarsDbContext _marsDbContext;
+    private readonly PostMetadataRepository _metadata;
     private readonly IPostTypeRepository _postTypes;
     private readonly IMetaFieldMaterializerService _metaFieldMaterializer;
 
     public MetaQueryFieldResolver(
-        MarsDbContext marsDbContext,
+        PostMetadataRepository metadata,
         IPostTypeRepository postTypes,
         IMetaFieldMaterializerService metaFieldMaterializer)
     {
-        _marsDbContext = marsDbContext;
+        _metadata = metadata;
         _postTypes = postTypes;
         _metaFieldMaterializer = metaFieldMaterializer;
     }
@@ -53,17 +51,8 @@ internal class MetaQueryFieldResolver : IMetaQueryFieldResolver
             if (backField is null) continue;
 
             // целевые посты, чьё Relation-поле ссылается на текущие посты
-            var isPostgreSql = _marsDbContext.Database.IsNpgsql();
-            var linksQuery = isPostgreSql && PostReferenceStorage.IsMapped(backField.Type, backField.ModelName)
-                ? PostReferenceStorage.Query(_marsDbContext, targetType.Id, [backField.Id])
-                    .Where(value => postIds.Contains(value.TargetId))
-                    .Select(value => new { FromPostId = value.PostId, ToPostId = value.TargetId })
-                : (isPostgreSql ? PostMetaValueReader.QueryField(_marsDbContext, backField.Id) : _marsDbContext.PostMetaValues.AsNoTracking())
-                    .Where(value => value.MetaFieldId == backField.Id && value.ModelId != null && postIds.Contains(value.ModelId.Value))
-                    .Select(value => new { FromPostId = value.PostId, ToPostId = value.ModelId!.Value });
-            var links = await linksQuery.ToListAsync(cancellationToken);
-
-            if (links.Count == 0)
+            var links = await _metadata.ReadBackReferencesAsync(backField.Id, postIds.ToArray(), cancellationToken);
+            if (links.Length == 0)
             {
                 result[field.Key] = postIds.ToDictionary(id => id, _ => (object?)Array.Empty<object?>());
                 continue;

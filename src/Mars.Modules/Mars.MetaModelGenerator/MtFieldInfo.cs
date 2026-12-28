@@ -1,149 +1,68 @@
-using Mars.Core.Extensions;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using MetaFieldType = Mars.Cms.Contracts.MetaFields.MetaFieldType;
 using Mars.Data.Entities;
-using Mars.Data.OwnedTypes.MetaFields;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Mars.MetaModelGenerator;
 
-public class MtFieldInfo
+public sealed class MtFieldInfo(MetaFieldDto metaField, IReadOnlyDictionary<string, MetaModelResolveTypeInfo>? relations)
 {
-    string keyName;
-    // ключевые слова C# в имени свойства экранируются '@'; в строковых литералах
-    // (f.MetaField.Key == "...") используется исходный ключ
-    string propName;
-    List<string> attributes = [];
-    string comment = "";
-    Type type;
-    public bool TypeRelation => metaField.TypeRelation;
-    MetaFieldEntity metaField;
-
-    protected bool IsSystemType => type.Namespace == "System";
-
-    public string friendlyTypeName;
-    public string? relationModelTypeFullName;
-
-    public MtFieldInfo(MetaFieldEntity metaField, IReadOnlyDictionary<string, MetaModelResolveTypeInfo>? metaModelTypesResolverDict)
-    {
-
-        this.metaField = metaField;
-        keyName = metaField.Key;
-        propName = GenSourceCodeMasterHelper.EscapeCSharpKeyword(metaField.Key);
-
-        var mt = MetaFieldEntity.MetaFieldTypeToType(metaField.Type);
-        type = mt;
-
-        friendlyTypeName = IsSystemType ? GenSourceCodeMasterHelper.GetFriendlyTypeName(type.Name) : type.FullName!;
-
-        if (type.IsGenericType)
-        {
-            friendlyTypeName = GenSourceCodeMasterHelper.GetFormattedName(type);
-        }
-
-        if (metaField.TypeRelation)
-        {
-            friendlyTypeName = GenSourceCodeMasterHelper.GetFormattedName(type);
-
-            if (metaField.Type is EMetaFieldType.File or EMetaFieldType.Image)
-            {
-                relationModelTypeFullName = typeof(FileEntity).FullName!;
-            }
-            else
-            {
-                var resolvedTypeInfo = metaModelTypesResolverDict?.GetValueOrDefault(metaField.ModelName!)
-                                                ?? throw new Exception($"metaField.TypeRelation: type '{metaField.ModelName} not found in metaModelTypesResolverDict'");
-
-                relationModelTypeFullName = resolvedTypeInfo.IsMetaModel
-                                                ? resolvedTypeInfo.MetaModelClassName
-                                                : (resolvedTypeInfo.ExternalType.FullName ?? throw new ArgumentNullException("ExternalType cannot be null"));
-            }
-        }
-
-        attributes.Add($"[Display(Name=\"{metaField.Title}\")]");
-
-        if (!string.IsNullOrEmpty(metaField.Description))
-        {
-            comment += ($"\t/// {metaField.Description}");
-        }
-
-        if (metaField.Hidden)
-        {
-            comment += ($"\t/// <i>hidden</i>");
-        }
-
-        if (!string.IsNullOrEmpty(comment))
-        {
-            comment = ($"\t/// <summary>\r\n{comment} \r\n\t/// </summary>");
-        }
-    }
+    private string PropertyName => GenSourceCodeMasterHelper.EscapeCSharpKeyword(metaField.Key);
+    private string KeyLiteral => SymbolDisplay.FormatLiteral(metaField.Key, quote: true);
 
     public override string ToString()
     {
-        string fieldRow;
-
-        if (TypeRelation)
-        {
-            fieldRow = $$"""
-                    public {{friendlyTypeName}} {{propName}}Id { get; set; }
-                    public {{relationModelTypeFullName}}? {{propName}} { get; set; }
-                """;
-        }
-        else if (metaField.Type == EMetaFieldType.Select)
-        {
-            fieldRow = $"\tpublic {nameof(MetaFieldVariant)}? {propName} {{ get; set; }}";
-        }
-        else if (metaField.Type == EMetaFieldType.SelectMany)
-        {
-            fieldRow = $"\tpublic {nameof(MetaFieldVariant)}[]? {propName} {{ get; set; }}";
-        }
-        else
-        {
-            fieldRow = $"\tpublic {friendlyTypeName} {propName} {{ get; set; }}";
-        }
-
-        return //Primitive field
-            (string.IsNullOrEmpty(comment) ? "" : $"{comment}\n")
-            + $"\t{attributes.JoinStr("\n\t")}\n"
-            + fieldRow;
+        var declaration = metaField.IsTypeRelation
+            ? $"public Guid? {PropertyName}Id {{ get; set; }}\n    public {RelationTypeName()}? {PropertyName} {{ get; set; }}"
+            : $"public {PropertyTypeName()} {PropertyName} {{ get; set; }}";
+        var label = SymbolDisplay.FormatLiteral(metaField.Title, quote: true);
+        return $"[Display(Name = {label})]\n    {declaration}";
     }
+
+    private string RelationTypeName()
+    {
+        if (metaField.Type is MetaFieldType.File or MetaFieldType.Image) return typeof(FileEntity).FullName!;
+
+        var relation = metaField.ModelName is { } name ? relations?.GetValueOrDefault(name) : null;
+        if (relation is null)
+            throw new InvalidOperationException($"Model '{metaField.ModelName}' for field '{metaField.Key}' was not found.");
+
+        return relation.IsMetaModel ? relation.MetaModelClassName! : relation.ExternalType!.FullName!;
+    }
+
+    private string PropertyTypeName() => metaField.Type switch
+    {
+        MetaFieldType.Bool => "bool?",
+        MetaFieldType.Int => "int?",
+        MetaFieldType.Long => "long?",
+        MetaFieldType.Float => "double?",
+        MetaFieldType.Decimal => "decimal?",
+        MetaFieldType.DateTime => "DateTime?",
+        MetaFieldType.String or MetaFieldType.Text => "string?",
+        MetaFieldType.Select => "global::Mars.Cms.Abstractions.Dto.MetaFields.MetaFieldVariantDto?",
+        MetaFieldType.SelectMany => "global::Mars.Cms.Abstractions.Dto.MetaFields.MetaFieldVariantDto[]",
+        _ => throw new NotSupportedException($"Cannot generate a CLR property for {metaField.Type}."),
+    };
 
     public string SelectExpressionRow()
     {
-        // see class: MyPostTypeEntity
+        var values = $"post.MetaValues.Where(f => f.MetaField.Key == {KeyLiteral})";
+        if (metaField.Type == MetaFieldType.Select)
+            return $"{PropertyName} = {values}.Select(f => f.MetaField.Variants!.FirstOrDefault(v => v.Id == f.VariantId)).FirstOrDefault()";
+        if (metaField.Type == MetaFieldType.SelectMany)
+            return $"{PropertyName} = {values}.SelectMany(f => f.MetaField.Variants!.Where(v => f.VariantsIds.Contains(v.Id))).ToArray()";
 
-        if (TypeRelation)
-        {
-            return $"""
-                {propName}Id = post.MetaValues!
-                    .Where(f => f.MetaField.Key == "{keyName}")
-                    .Select(f => f.{MetaValueBase.GetColName(metaField.Type)})
-                    .FirstOrDefault()!
-                """;
-        }
-        else if (metaField.Type == EMetaFieldType.Select)
-        {
-            return $"""
-                {propName} = post.MetaValues!
-                    .Where(f => f.MetaField.Key == "{keyName}")
-                    .Select(f => f.MetaField.Variants.FirstOrDefault(v => v.Id == f.VariantId))
-                    .FirstOrDefault()!
-                """;
-        }
-        else if (metaField.Type == EMetaFieldType.SelectMany)
-        {
-            return $"""
-                {propName} = post.MetaValues!
-                    .Where(f => f.MetaField.Key == "{keyName}")
-                    .SelectMany(f => f.MetaField.Variants.Where(v => f.VariantsIds.Contains(v.Id)))
-                    .ToArray()
-                """;
-        }
-
-        return $"""
-                {propName} = post.MetaValues!
-                    .Where(f => f.MetaField.Key == "{keyName}")
-                    .Select(f => f.{MetaValueBase.GetColName(metaField.Type)})
-                    .FirstOrDefault()!
-                """;
+        var name = metaField.IsTypeRelation ? PropertyName + "Id" : PropertyName;
+        return $"{name} = {values}.Select(f => f.{ValuePropertyName()}).FirstOrDefault()";
     }
+
+    private string ValuePropertyName() => metaField.Type switch
+    {
+        MetaFieldType.String => nameof(MetaValueDetailBase.StringShort),
+        MetaFieldType.Text => nameof(MetaValueDetailBase.StringText),
+        MetaFieldType.Relation or MetaFieldType.File or MetaFieldType.Image => nameof(MetaValueDetailBase.ModelId),
+        _ => metaField.Type.ToString(),
+    };
 }
 
 public record MetaModelResolveTypeInfo(bool IsMetaModel, string? MetaModelClassName, Type? ExternalType);

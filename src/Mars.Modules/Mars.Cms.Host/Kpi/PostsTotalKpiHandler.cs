@@ -1,9 +1,8 @@
 using Mars.Cms.Contracts.Posts;
 using Mars.Contracts.Common;
-using Mars.Data.Contexts;
+using Mars.Data.Repositories;
 using Mars.Server.Abstractions.Managers;
 using Mars.Server.Abstractions.Managers.Extensions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Mars.Cms.Host.Kpi;
@@ -13,12 +12,12 @@ public class PostsTotalKpiHandler : IParameterizedKpiHandler
     public string Key => PostKpiKeys.Total;
     public string CacheKey => $"kpi:{PostKpiKeys.Total}";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
-    private readonly IMarsDbContextFactory _factory;
+    private readonly CmsStatisticsRepository _statistics;
     private readonly IMemoryCache _cache;
 
-    public PostsTotalKpiHandler(IMarsDbContextFactory factory, IMemoryCache cache, IEventManager eventManager)
+    public PostsTotalKpiHandler(CmsStatisticsRepository statistics, IMemoryCache cache, IEventManager eventManager)
     {
-        _factory = factory;
+        _statistics = statistics;
         _cache = cache;
 
         // события записей пер-тип (entity.post/{typeName}/add|delete) — сбрасываем глобальный ключ
@@ -40,8 +39,7 @@ public class PostsTotalKpiHandler : IParameterizedKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                using var context = _factory.CreateInstance();
-                var totalCount = await context.Posts.CountAsync(cancellationToken);
+                var totalCount = await _statistics.CountPosts(null, cancellationToken);
                 return new KpiResult(Key, totalCount, Key);
             })!;
     }
@@ -53,8 +51,7 @@ public class PostsTotalKpiHandler : IParameterizedKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                using var context = _factory.CreateInstance();
-                var totalCount = await context.Posts.CountAsync(p => p.PostType!.TypeName == parameter, cancellationToken);
+                var totalCount = await _statistics.CountPosts(parameter, cancellationToken);
                 return new KpiResult(PostKpiKeys.TotalFor(parameter), totalCount, Key);
             })!;
     }

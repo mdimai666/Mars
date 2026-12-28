@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Integration.Tests.Attributes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +37,8 @@ public class PluginSetupTests : BasePluginTests
         ef.Database.GetMigrations().Should().HaveCount(1);
         ef.Database.GetPendingMigrations().Should().HaveCount(0);
         ef.Database.GetAppliedMigrations().Should().HaveCount(1);
-        ef.Posts.Should().HaveCountGreaterThan(0);
+        var posts = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
+        (await posts.ListAll(new() { Type = null }, TestContext.Current.CancellationToken)).Should().NotBeEmpty();
         ef.Users.Should().HaveCountGreaterThan(0);
 
         var news = await ef.News.Include(s => s.User).ToListAsync();

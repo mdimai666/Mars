@@ -74,6 +74,9 @@ internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepos
     public async Task<IReadOnlyCollection<NavMenuSummary>> ListAll(ListAllNavMenuQuery query, CancellationToken cancellationToken)
         => await ReadAsync(query.Ids?.ToArray(), false, MapSummary, cancellationToken);
 
+    public async Task<IReadOnlyCollection<NavMenuDetail>> ListAllDetail(ListAllNavMenuQuery query, CancellationToken cancellationToken)
+        => await ReadAsync(query.Ids?.ToArray(), false, MapDetail, cancellationToken, detail: true);
+
     public async Task<IReadOnlyCollection<NavMenuDetail>> ListAllActiveDetail(ListAllNavMenuQuery query, CancellationToken cancellationToken)
         => await ReadAsync(query.Ids?.ToArray(), true, MapDetail, cancellationToken, detail: true);
 

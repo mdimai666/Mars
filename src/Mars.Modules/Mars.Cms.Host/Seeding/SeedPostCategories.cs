@@ -1,23 +1,20 @@
-using Mars.Data.Contexts;
-using Mars.Data.Entities;
+using Mars.Cms.Abstractions.Repositories;
 
 namespace Mars.Cms.Host.Seeding;
 
 public static class SeedPostCategories
 {
-    public static void SeedFirstData(MarsDbContext ef)
+    public static async Task SeedFirstData(IPostCategoryTypeRepository repository)
     {
-        if (ef.PostCategoryTypes.Count() == 0)
-        {
-            var postCategoryType = new PostCategoryTypeEntity
-            {
-                Title = "default",
-                TypeName = "default",
-                Tags = ["default"]
-            };
+        if ((await repository.List(new() { Take = 1, IncludeTotalCount = false }, CancellationToken.None)).Items.Count > 0)
+            return;
 
-            ef.PostCategoryTypes.Add(postCategoryType);
-            ef.SaveChanges();
-        }
+        await repository.Create(new()
+        {
+            Title = "default",
+            TypeName = "default",
+            Tags = ["default"],
+            MetaFields = [],
+        }, CancellationToken.None);
     }
 }

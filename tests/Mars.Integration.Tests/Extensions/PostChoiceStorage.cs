@@ -1,10 +1,9 @@
-using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Contexts;
 using Microsoft.EntityFrameworkCore;
 
-namespace Mars.Data.Repositories.Helpers;
+namespace Mars.Integration.Tests.Extensions;
 
-public sealed class PostChoiceStorage
+internal sealed class PostChoiceStorage
 {
     public Guid ValueId { get; init; }
     public Guid PostId { get; init; }
@@ -12,8 +11,6 @@ public sealed class PostChoiceStorage
     public int Index { get; init; }
     public Guid? VariantId { get; init; }
     public Guid[] VariantsIds { get; init; } = [];
-
-    public static bool IsMapped(MetaFieldType type) => type is MetaFieldType.Select or MetaFieldType.SelectMany;
 
     public static IQueryable<PostChoiceStorage> Query(
         MarsDbContext db, Guid typeId, Guid[] fieldIds, Guid[]? postIds = null)

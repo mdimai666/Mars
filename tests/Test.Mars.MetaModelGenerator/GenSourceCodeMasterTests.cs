@@ -1,22 +1,15 @@
 using System.Reflection;
-using AutoFixture;
 using FluentAssertions;
-using Mars.Data.Entities;
+using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.Posts;
+using Mars.Cms.Contracts.MetaFields;
 using Mars.MetaModelGenerator;
-using Mars.Test.Common.FixtureCustomizes;
 using Test.Mars.MetaModelGenerator.Tools;
 
 namespace Test.Mars.MetaModelGenerator;
 
 public class GenSourceCodeMasterTests
 {
-    private readonly IFixture _fixture;
-
-    public GenSourceCodeMasterTests()
-    {
-        _fixture = new Fixture();
-    }
-
     [Theory]
     [InlineData("mytype", "MytypeMto")]
     [InlineData("temp-page", "TempPageMto")]
@@ -31,23 +24,17 @@ public class GenSourceCodeMasterTests
     public void Generate_CSharpKeywordKey_EscapedAndCompiles()
     {
         //Arrange — ключ метаполя становится именем свойства; ключевое слово C# должно экранироваться '@'
-        MetaFieldEntity[] metaFields = [
-            new ()
-            {
-                Key = "int",
-                Title = "int",
-                Type = EMetaFieldType.Int,
-            }];
+        MetaFieldDto[] metaFields = [Field("int", MetaFieldType.Int)];
 
         var master = new GenSourceCodeMaster();
         var newClassName = GenSourceCodeMasterHelper.GetNormalizedTypeName("MyType");
 
         //Act
-        var code = master.Generate(newClassName, typeof(PostEntity), metaFields, new(), null);
+        var code = master.Generate(newClassName, typeof(PostQueryModel), metaFields, new(), null);
 
         //Assert
         code.Should().Contain("public int? @int { get; set; }");
-        code.Should().Contain("@int = post.MetaValues!");
+        code.Should().Contain("@int = post.MetaValues");
         code.Should().Contain("f.MetaField.Key == \"int\"");
 
         var metaType = TestingScriptCompiler.Compile(code, newClassName);
@@ -58,25 +45,13 @@ public class GenSourceCodeMasterTests
     public void Generate_PrimitiveTypes_Succeeds()
     {
         //Arrange
-        MetaFieldEntity[] metaFields = [
-            new ()
-            {
-                Key = "str1",
-                Title = "String 1",
-                Type = EMetaFieldType.String,
-            },
-            new ()
-            {
-                Key = "int1",
-                Title = "Integer 1",
-                Type = EMetaFieldType.Int,
-            }];
+        MetaFieldDto[] metaFields = [Field("str1", MetaFieldType.String), Field("int1", MetaFieldType.Int)];
 
         var master = new GenSourceCodeMaster();
         var newClassName = GenSourceCodeMasterHelper.GetNormalizedTypeName("MyType");
 
         //Act
-        var code = master.Generate(newClassName, typeof(PostEntity), metaFields, new(), null);
+        var code = master.Generate(newClassName, typeof(PostQueryModel), metaFields, new(), null);
 
         //Assert
         var metaType = TestingScriptCompiler.Compile(code, newClassName);
@@ -85,30 +60,24 @@ public class GenSourceCodeMasterTests
     }
 
     [Theory]
-    [InlineData([EMetaFieldType.Bool])]
-    [InlineData([EMetaFieldType.Int])]
-    [InlineData([EMetaFieldType.Long])]
-    [InlineData([EMetaFieldType.Float])]
-    [InlineData([EMetaFieldType.Decimal])]
-    [InlineData([EMetaFieldType.DateTime])]
-    [InlineData([EMetaFieldType.String])]
-    [InlineData([EMetaFieldType.Text])]
-    public void Generate_AllPrimitiveTypes_Succeeds(EMetaFieldType fieldType)
+    [InlineData([MetaFieldType.Bool])]
+    [InlineData([MetaFieldType.Int])]
+    [InlineData([MetaFieldType.Long])]
+    [InlineData([MetaFieldType.Float])]
+    [InlineData([MetaFieldType.Decimal])]
+    [InlineData([MetaFieldType.DateTime])]
+    [InlineData([MetaFieldType.String])]
+    [InlineData([MetaFieldType.Text])]
+    public void Generate_AllPrimitiveTypes_Succeeds(MetaFieldType fieldType)
     {
         //Arrange
-        MetaFieldEntity[] metaFields = [
-            new ()
-            {
-                Key = "key_" + fieldType.ToString().ToLower(),
-                Title = "Title " + fieldType.ToString(),
-                Type = fieldType,
-            }];
+        MetaFieldDto[] metaFields = [Field("key_" + fieldType.ToString().ToLowerInvariant(), fieldType)];
 
         var master = new GenSourceCodeMaster();
         var newClassName = GenSourceCodeMasterHelper.GetNormalizedTypeName("MyType");
 
         //Act
-        var code = master.Generate(newClassName, typeof(PostEntity), metaFields, new(), null);
+        var code = master.Generate(newClassName, typeof(PostQueryModel), metaFields, new(), null);
 
         //Assert
         var metaType = TestingScriptCompiler.Compile(code, newClassName);
@@ -117,25 +86,18 @@ public class GenSourceCodeMasterTests
     }
 
     [Theory]
-    [InlineData([EMetaFieldType.Select])]
-    [InlineData([EMetaFieldType.SelectMany])]
-    [InlineData([EMetaFieldType.Image])]
-    [InlineData([EMetaFieldType.File])]
-    [InlineData([EMetaFieldType.Relation])]// add relation Post Post.page File and other, add Plugin
-    public void Generate_AllNonPrimitiveTypes_Succeeds(EMetaFieldType fieldType)
+    [InlineData([MetaFieldType.Select])]
+    [InlineData([MetaFieldType.SelectMany])]
+    [InlineData([MetaFieldType.Image])]
+    [InlineData([MetaFieldType.File])]
+    [InlineData([MetaFieldType.Relation])]// add relation Post Post.page File and other, add Plugin
+    public void Generate_AllNonPrimitiveTypes_Succeeds(MetaFieldType fieldType)
     {
         //Arrange
         _ = nameof(MtFieldInfo);
         var newClassName = GenSourceCodeMasterHelper.GetNormalizedTypeName("MyType");
         var key1 = "key_" + fieldType.ToString().ToLower();
-        MetaFieldEntity[] metaFields = [
-            new ()
-            {
-                Key = key1,
-                Title = "Title " + fieldType.ToString(),
-                Type = fieldType,
-                ModelName = fieldType == EMetaFieldType.Relation ? $"Post.{key1}" : null,
-            }];
+        MetaFieldDto[] metaFields = [Field(key1, fieldType) with { ModelName = fieldType == MetaFieldType.Relation ? $"Post.{key1}" : null }];
 
         var master = new GenSourceCodeMaster();
 
@@ -146,7 +108,7 @@ public class GenSourceCodeMasterTests
         };
 
         //Act
-        var code = master.Generate(newClassName, typeof(PostEntity), metaFields, new(), metaModelTypesResolverDict);
+        var code = master.Generate(newClassName, typeof(PostQueryModel), metaFields, new(), metaModelTypesResolverDict);
 
         //Assert
         var metaType = TestingScriptCompiler.Compile(code, newClassName);
@@ -154,8 +116,10 @@ public class GenSourceCodeMasterTests
         metaFields.Should().AllSatisfy(mf => metaType.GetProperty(mf.Key, BindingFlags.Instance | BindingFlags.Public).Should().NotBeNull());
     }
 
+    internal static MetaFieldDto Field(string key, MetaFieldType type) => new()
+    {
+        Id = Guid.NewGuid(), Key = key, Title = key, Type = type, MaxValue = null, MinValue = null,
+        Description = "", IsNullable = true, IsMultiple = false, Default = null, Options = null,
+        Order = 0, Tags = [], Hidden = false, Disabled = false, Variants = [], ModelName = null,
+    };
 }
-
-/*
- status, user, fill relation mf
- */

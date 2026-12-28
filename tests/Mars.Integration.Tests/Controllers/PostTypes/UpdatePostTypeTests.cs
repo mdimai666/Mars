@@ -14,6 +14,7 @@ using Mars.Forms.Contracts;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.Extensions;
+using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
@@ -48,6 +49,40 @@ public class UpdatePostTypeTests : ApplicationTests
         result.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
         (await db.PostTypes.AsNoTracking().Where(item => item.Id == type.Id).Select(item => item.Version).SingleAsync())
             .Should().Be(type.Version);
+    }
+
+    [IntegrationFact]
+    public async Task UpdatePresentation_PostgresAccessDenials_MapsOnlyCmsAccessToForbidden()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = DbContext;
+        var typeId = await db.PostTypes.Where(item => item.TypeName == "post").Select(item => item.Id).SingleAsync(ct);
+        using var client = AppFixture.GetClient();
+        var request = new UpdatePostTypePresentationRequest { Id = typeId, ListViewTemplate = "" };
+        var url = client.Request(_apiUrl, "presentation", "update").AllowAnyHttpStatus();
+        (await url.PutJsonAsync(request, cancellationToken: ct)).StatusCode.Should().Be(StatusCodes.Status200OK);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM core.user_roles
+            WHERE user_id = {UserConstants.TestUserId}
+              AND role_id IN (SELECT id FROM core.roles WHERE name = 'Admin')
+            """, ct);
+        var denied = await url.PutJsonAsync(request, cancellationToken: ct);
+        denied.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        (await denied.GetJsonAsync<UserActionResult>()).Message.Should().Be("Forbidden");
+
+        await db.Database.ExecuteSqlRawAsync(
+            "REVOKE EXECUTE ON FUNCTION cms.update_post_type_presentation(jsonb, uuid, text, jsonb, jsonb) FROM mars_test_runtime", ct);
+        try
+        {
+            var misconfigured = await url.PutJsonAsync(request, cancellationToken: ct);
+            misconfigured.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "GRANT EXECUTE ON FUNCTION cms.update_post_type_presentation(jsonb, uuid, text, jsonb, jsonb) TO mars_test_runtime", ct);
+        }
     }
 
     [IntegrationFact]

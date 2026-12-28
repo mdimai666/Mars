@@ -45,11 +45,14 @@ internal class PostRepository(NpgsqlDataSource source, CmsUserContext context) :
         return PostCommands.UpdateAsync(source, context.Serialize(), query, cancellationToken);
     }
 
-    public Task UpsertMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
+    public Task<int> RegenerateMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items,
+        IReadOnlyCollection<PostMetaSequenceUpsert> sequences, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(items);
-        return items.Count == 0 ? Task.CompletedTask : PostCommands.UpsertGeneratedValuesAsync(source, context.Serialize(), items, cancellationToken);
+        return items.Count == 0 && sequences.Count == 0
+            ? Task.FromResult(0)
+            : PostCommands.RegenerateMetaValuesAsync(source, context.Serialize(), items, sequences, cancellationToken);
     }
 
     public Task<int> DeleteMany(IReadOnlyDictionary<Guid, long> versions, CancellationToken cancellationToken)

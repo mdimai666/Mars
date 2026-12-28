@@ -87,8 +87,8 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var openedVersion = await ReadProductAsync(connection, postId, 12.50m, ct, transaction);
 
         await using var generate = new NpgsqlCommand("""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_array(jsonb_build_object(
-                'post_id', @post, 'meta_field_id', @field, 'type', 15, 'decimal', @price)))
+            SELECT cms.regenerate_post_meta_values(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_object('values', jsonb_build_array(jsonb_build_object(
+                'post_id', @post, 'meta_field_id', @field, 'type', 15, 'decimal', @price))))
             """, connection, transaction);
         generate.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         generate.Parameters.AddWithValue("post", postId);
@@ -126,9 +126,9 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var secondVersion = await ReadProductAsync(connection, second, 20m, ct);
 
         await using var command = new NpgsqlCommand("""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_array(
+            SELECT cms.regenerate_post_meta_values(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_object('values', jsonb_build_array(
                 jsonb_build_object('post_id', @first, 'meta_field_id', @field, 'type', 15, 'decimal', 100),
-                jsonb_build_object('post_id', @second, 'meta_field_id', @field, 'type', 18, 'string_short', 'invalid')))
+                jsonb_build_object('post_id', @second, 'meta_field_id', @field, 'type', 18, 'string_short', 'invalid'))))
             """, connection);
         command.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         command.Parameters.AddWithValue("first", first);
@@ -139,6 +139,80 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
 
         (await ReadProductAsync(connection, first, 10m, ct)).Should().Be(firstVersion);
         (await ReadProductAsync(connection, second, 20m, ct)).Should().Be(secondVersion);
+    }
+
+    [Theory]
+    [InlineData(null, "P0041")]
+    [InlineData(1L, "P0001")]
+    public async Task RegenerateMetaValues_FailedValueWrite_RollsBackCounterAndValues(long? resetValue, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sequenceField = Guid.NewGuid();
+        var scope = sequenceField.ToString();
+        await using var owner = fixture.CreateCatalogConnection();
+        await owner.OpenAsync(ct);
+        await using var define = new NpgsqlCommand("""
+            INSERT INTO cms.meta_fields (id, post_type_id, key, title, description, disabled,
+                hidden, is_multiple, is_nullable, "order", tags, type)
+            VALUES (@field, @type, @scope, 'Number', '', false, false, false, true, 0, '{}', 18);
+            INSERT INTO cms.meta_sequences (id, meta_field_id, scope_key, last_value)
+            VALUES (gen_random_uuid(), @field, @scope, 40);
+            """, owner);
+        define.Parameters.AddWithValue("field", sequenceField);
+        define.Parameters.AddWithValue("type", fixture.TypeId);
+        define.Parameters.AddWithValue("scope", scope);
+        await define.ExecuteNonQueryAsync(ct);
+
+        await using var connection = fixture.CreateApplicationConnection();
+        await connection.OpenAsync(ct);
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await CreatePostAsync(connection, null, first, 10m, ct);
+        await CreatePostAsync(connection, null, second, 20m, ct);
+        var firstVersion = await ReadProductAsync(connection, first, 10m, ct);
+
+        await using var command = new NpgsqlCommand("""
+            SELECT cms.regenerate_post_meta_values(
+                jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Admin')),
+                jsonb_build_object(
+                    'values', jsonb_build_array(
+                        jsonb_build_object('post_id', @first, 'meta_field_id', @price, 'type', 15, 'decimal', 100),
+                        jsonb_build_object('post_id', @second, 'meta_field_id', @price, 'type', @value_type, 'decimal', 200)),
+                    'sequences', jsonb_build_array(jsonb_build_object('post_id', @first, 'meta_field_id', @field,
+                        'scope', @scope, 'prefix', 'P', 'padding_width', 4, 'reset_value', @reset_value::bigint))))
+            """, connection);
+        command.Parameters.AddWithValue("author", fixture.AuthorId);
+        command.Parameters.AddWithValue("first", first);
+        command.Parameters.AddWithValue("second", second);
+        command.Parameters.AddWithValue("price", fixture.PriceFieldId);
+        command.Parameters.AddWithValue("field", sequenceField);
+        command.Parameters.AddWithValue("scope", scope);
+        command.Parameters.AddWithValue("value_type", 18);
+        command.Parameters.AddWithValue("reset_value", NpgsqlTypes.NpgsqlDbType.Bigint, (object?)resetValue ?? DBNull.Value);
+
+        (await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteScalarAsync(ct)))
+            .ConstraintName.Should().Be("cms_update_post_fields");
+        (await ReadProductAsync(connection, first, 10m, ct)).Should().Be(firstVersion);
+        await ReadProductAsync(connection, second, 20m, ct);
+
+        await using var readCounter = new NpgsqlCommand(
+            "SELECT last_value FROM cms.meta_sequences WHERE meta_field_id = @field AND scope_key = @scope", owner);
+        readCounter.Parameters.AddWithValue("field", sequenceField);
+        readCounter.Parameters.AddWithValue("scope", scope);
+        (await readCounter.ExecuteScalarAsync(ct)).Should().Be(40L);
+
+        command.Parameters["value_type"].Value = 15;
+        (await command.ExecuteScalarAsync(ct)).Should().Be(3);
+        (await readCounter.ExecuteScalarAsync(ct)).Should().Be(resetValue ?? 41L);
+        await using var readValue = new NpgsqlCommand("""
+            SELECT value->>'string_short' FROM jsonb_array_elements(cms.read_post(NULL, @post)->'meta_values') AS value
+            WHERE (value->>'meta_field_id')::uuid = @field
+            """, connection);
+        readValue.Parameters.AddWithValue("post", first);
+        readValue.Parameters.AddWithValue("field", sequenceField);
+        (await readValue.ExecuteScalarAsync(ct)).Should().Be(expected);
+        await ReadProductAsync(connection, first, 100m, ct);
+        await ReadProductAsync(connection, second, 200m, ct);
     }
 
     [Fact]

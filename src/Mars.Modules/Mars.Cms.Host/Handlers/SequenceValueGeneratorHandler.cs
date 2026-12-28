@@ -57,9 +57,11 @@ internal class SequenceValueGeneratorHandler(IMetaSequenceRepository metaSequenc
     /// <summary>Итоговое значение: префикс + номер с паддингом</summary>
     public static string Format(string prefix, long number, JsonObject? parameters)
     {
-        var paddingWidth = parameters?["paddingWidth"] is JsonValue paddingValue && paddingValue.TryGetValue<int>(out var padding) ? padding : 0;
-        return prefix + number.ToString(CultureInfo.InvariantCulture).PadLeft(paddingWidth, '0');
+        return prefix + number.ToString(CultureInfo.InvariantCulture).PadLeft(PaddingWidth(parameters), '0');
     }
+
+    public static int PaddingWidth(JsonObject? parameters)
+        => parameters?["paddingWidth"] is JsonValue paddingValue && paddingValue.TryGetValue<int>(out var padding) ? padding : 0;
 
     static string? ReadString(JsonObject? parameters, string name)
         => parameters?[name] is JsonValue value && value.TryGetValue<string>(out var result) ? result : null;

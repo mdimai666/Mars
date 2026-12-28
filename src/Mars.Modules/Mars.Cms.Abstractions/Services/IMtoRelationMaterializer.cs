@@ -1,4 +1,5 @@
 using System.Collections;
+using Mars.Cms.Abstractions.Dto.PostTypes;
 
 namespace Mars.Cms.Abstractions.Services;
 
@@ -11,5 +12,5 @@ public interface IMtoRelationMaterializer
     /// <summary>
     /// Дозаполняет Relation-свойства объектов Mto-типа поста по их {ключ}Id
     /// </summary>
-    Task FillAsync(string typeName, IEnumerable items, CancellationToken cancellationToken);
+    Task FillAsync(PostTypeDetail postType, IEnumerable items, CancellationToken cancellationToken);
 }

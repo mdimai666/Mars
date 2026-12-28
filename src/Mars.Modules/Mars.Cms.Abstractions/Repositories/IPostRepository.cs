@@ -19,7 +19,8 @@ public interface IPostRepository : IDisposable
     /// <exception cref="NotFoundException"/>
     Task<long> Update(UpdatePostQuery query, CancellationToken cancellationToken);
 
-    Task UpsertMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken);
+    Task<int> RegenerateMetaValuesAsync(IReadOnlyCollection<PostMetaValueUpsert> items,
+        IReadOnlyCollection<PostMetaSequenceUpsert> sequences, CancellationToken cancellationToken);
 
     /// <exception cref="NotFoundException"/>
 

@@ -3,6 +3,7 @@ using Mars.Cms.Abstractions.Dto.Feedbacks;
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Cms.Abstractions.Dto.Posts;
+using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
@@ -25,14 +26,15 @@ internal class MetaEntityTypeProvider : IMetaEntityTypeProvider
         _logger = logger;
     }
 
-    private async Task<Dictionary<string, MetaTypeInfo>> PrepateData()
-    {
-        var postTypeList = await _scopeFactory.ExecuteScopedAsync(
-            (IPostTypeRepository repository) => repository.ListAllDetail(CancellationToken.None));
+    private Task<IReadOnlyCollection<PostTypeDetail>> ReadPublicTypes()
+        => _scopeFactory.ExecuteScopedAsync(
+            (IPostTypeRepository repository) => repository.ListPublicDetail(CancellationToken.None));
 
+    private Dictionary<string, MetaTypeInfo> PrepareData(IReadOnlyCollection<PostTypeDetail> postTypes)
+    {
         var dict = new Dictionary<string, MetaTypeInfo>();
 
-        foreach (var postType in postTypeList.Where(type => !type.Disabled))
+        foreach (var postType in postTypes)
         {
             // Query-поля вычислимые и не имеют хранимой колонки — в Mto-модель не попадают.
             // Ключи-невалидные C#-идентификаторы (цифра/пробел/кириллица) не скомпилировать —
@@ -63,16 +65,19 @@ internal class MetaEntityTypeProvider : IMetaEntityTypeProvider
 
     public async Task<string> GenerateMetaTypesSourceCode()
     {
-        var dict = await PrepateData();
+        var dict = PrepareData(await ReadPublicTypes());
         var runtimeMetaTypeCompiler = new RuntimeMetaTypeCompiler();
         var metaModelTypesResolverDict = _getInternalTypes.Concat(dict.ToDictionary(s => $"Post.{s.Key}", s => new MetaModelResolveTypeInfo(true, s.Value.NewClassName, null))).ToDictionary();
 
         return runtimeMetaTypeCompiler.GenerateFullSourceCode(dict.Values.ToArray(), metaModelTypesResolverDict, true);
     }
 
-    public async Task<IReadOnlyCollection<MtoModelInfo>> GenerateMetaTypes(/*pass external types*/)
+    public async Task<IReadOnlyCollection<MtoModelInfo>> GenerateMetaTypes()
+        => await GenerateMetaTypes(await ReadPublicTypes());
+
+    public async Task<IReadOnlyCollection<MtoModelInfo>> GenerateMetaTypes(IReadOnlyCollection<PostTypeDetail> postTypes)
     {
-        var dict = await PrepateData();
+        var dict = PrepareData(postTypes);
         var runtimeMetaTypeCompiler = new RuntimeMetaTypeCompiler();
         var metaModelTypesResolverDict = _getInternalTypes.Concat(dict.ToDictionary(s => $"Post.{s.Key}", s => new MetaModelResolveTypeInfo(true, s.Value.NewClassName, null))).ToDictionary();
 

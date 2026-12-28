@@ -1,8 +1,11 @@
+using Mars.Cms.Abstractions.Dto.PostTypes;
+
 namespace Mars.Cms.Abstractions.Services;
 
 public interface IMetaEntityTypeProvider
 {
     Task<IReadOnlyCollection<MtoModelInfo>> GenerateMetaTypes();
+    Task<IReadOnlyCollection<MtoModelInfo>> GenerateMetaTypes(IReadOnlyCollection<PostTypeDetail> postTypes);
     Task<string> GenerateMetaTypesSourceCode();
 }
 

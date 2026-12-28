@@ -202,9 +202,9 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         db.MetaFields.Add(price);
         await db.SaveChangesAsync(cancellationToken);
         await db.Database.ExecuteSqlAsync($"""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', {author.Id}::uuid, 'roles', '[]'::jsonb), jsonb_build_array(jsonb_build_object(
+            SELECT cms.regenerate_post_meta_values(jsonb_build_object('user_id', {author.Id}::uuid, 'roles', '[]'::jsonb), jsonb_build_object('values', jsonb_build_array(jsonb_build_object(
                 'post_id', {post.Id}, 'meta_field_id', {price.Id}, 'decimal', 4.125
-            )))
+            ))))
             """, cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync("""

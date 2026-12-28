@@ -53,9 +53,9 @@ public sealed class CmsPostCollectionTests(CmsSqlFixture fixture) : IClassFixtur
                 options => options.WithStrictOrdering());
 
         (await ExecuteAsync(app, """
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_array(jsonb_build_object(
+            SELECT cms.regenerate_post_meta_values(jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_object('values', jsonb_build_array(jsonb_build_object(
                 'post_id', @post, 'meta_field_id', @list, 'decimal', 9.5
-            )))
+            ))))
             """, ("post", post), ("list", list), ("author", fixture.AuthorId))).Should().Be(1);
         (await ExecuteAsync(db, """
             SELECT array_agg("decimal" ORDER BY "index") IS NOT DISTINCT FROM ARRAY[9.5, NULL, 4.5]::numeric[]

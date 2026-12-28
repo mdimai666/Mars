@@ -18,7 +18,7 @@ public sealed class CmsWriteAccessTests(CmsSqlFixture fixture) : IClassFixture<C
             "cms.create_post(@actor, @id, 'product', 'Title', @slug, '{}', '', '', '', '', '{}', '[]')",
             "cms.update_post(@actor, @id, 1, 'product', 'Title', @slug, '{}', '', '', '', '', '{}', '[]')",
             "cms.delete_posts(@actor, '{}'::uuid[], '{}'::bigint[])",
-            "cms.upsert_generated_post_meta_values(@actor, '[]')",
+            "cms.regenerate_post_meta_values(@actor, '{}')",
             "cms.save_post_category(@actor, @id, false, 'Category', @slug, '{}', NULL, NULL, NULL, false, '[]')",
             "cms.delete_post_categories(@actor, '{}'::uuid[])",
             "cms.rebuild_post_category_paths(@actor, NULL, NULL)",

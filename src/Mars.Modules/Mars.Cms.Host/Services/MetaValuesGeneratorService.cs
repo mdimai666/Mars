@@ -18,7 +18,6 @@ internal class MetaValuesGeneratorService : IMetaValuesGeneratorService
     private readonly IPostCategoryRepository _postCategoryRepository;
     private readonly IMetaValuesValidator _metaValuesValidator;
     private readonly IPostRepository _postRepository;
-    private readonly IMetaSequenceRepository _metaSequenceRepository;
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
 
     public MetaValuesGeneratorService(
@@ -26,14 +25,12 @@ internal class MetaValuesGeneratorService : IMetaValuesGeneratorService
         IPostCategoryRepository postCategoryRepository,
         IMetaValuesValidator metaValuesValidator,
         IPostRepository postRepository,
-        IMetaSequenceRepository metaSequenceRepository,
         IMetaModelTypesLocator metaModelTypesLocator)
     {
         _serviceProvider = serviceProvider;
         _postCategoryRepository = postCategoryRepository;
         _metaValuesValidator = metaValuesValidator;
         _postRepository = postRepository;
-        _metaSequenceRepository = metaSequenceRepository;
         _metaModelTypesLocator = metaModelTypesLocator;
     }
 
@@ -114,13 +111,13 @@ internal class MetaValuesGeneratorService : IMetaValuesGeneratorService
         if (posts.Count == 0) return new RegenerateMetaValuesResult(0, 0);
 
         var upserts = new List<PostMetaValueUpsert>();
-        var counterSets = new List<(Guid FieldId, string Scope, long Value)>();
+        var sequences = new List<PostMetaSequenceUpsert>();
 
         foreach (var (field, generator) in generatorFields)
         {
             if (generator!.Type == MetaFieldGeneratorCatalog.Sequence)
             {
-                await RegenerateSequenceAsync(field, generator, posts, query.Mode, upserts, counterSets, cancellationToken);
+                RegenerateSequence(field, generator, posts, query.Mode, sequences);
             }
             else if (generator.Type == MetaFieldGeneratorCatalog.Now)
             {
@@ -133,56 +130,36 @@ internal class MetaValuesGeneratorService : IMetaValuesGeneratorService
             }
         }
 
-        foreach (var (fieldId, scope, value) in counterSets)
-            await _metaSequenceRepository.SetValueAsync(fieldId, scope, value, cancellationToken);
+        var written = await _postRepository.RegenerateMetaValuesAsync(upserts, sequences, cancellationToken);
 
-        if (upserts.Count > 0)
-            await _postRepository.UpsertMetaValuesAsync(upserts, cancellationToken);
-
-        return new RegenerateMetaValuesResult(posts.Count, upserts.Count);
+        return new RegenerateMetaValuesResult(posts.Count, written);
     }
 
-    async Task RegenerateSequenceAsync(MetaFieldDto field,
-                                       MetaFieldGeneratorDefinition generator,
-                                       List<PostDetail> posts,
-                                       MetaValuesRegenerationMode mode,
-                                       List<PostMetaValueUpsert> upserts,
-                                       List<(Guid FieldId, string Scope, long Value)> counterSets,
-                                       CancellationToken cancellationToken)
+    static void RegenerateSequence(MetaFieldDto field,
+                                   MetaFieldGeneratorDefinition generator,
+                                   List<PostDetail> posts,
+                                   MetaValuesRegenerationMode mode,
+                                   List<PostMetaSequenceUpsert> sequences)
     {
         var daily = SequenceValueGeneratorHandler.IsDaily(generator.Params);
-
-        if (mode == MetaValuesRegenerationMode.FromLast)
-        {
-            // существующие значения не трогаем — пустые дозаполняются продолжением счётчика
-            foreach (var post in posts)
-            {
-                if (!IsEmptyMeta(post, field.Key)) continue;
-
-                var prefix = SequenceValueGeneratorHandler.ResolvePrefix(generator.Params, CategorySlugs(post));
-                var scope = SequenceValueGeneratorHandler.ScopeKey(prefix, daily, post.CreatedAt);
-                var number = await _metaSequenceRepository.NextValueAsync(field.Id, scope, cancellationToken);
-
-                upserts.Add(new PostMetaValueUpsert(post.Id, field, SequenceValueGeneratorHandler.Format(prefix, number, generator.Params)));
-            }
-            return;
-        }
-
-        // перенумерация с 1 по скоупам (префикс, при ежедневном режиме — + дата создания поста)
+        var paddingWidth = SequenceValueGeneratorHandler.PaddingWidth(generator.Params);
+        ArgumentOutOfRangeException.ThrowIfNegative(paddingWidth);
         var counters = new Dictionary<string, long>();
         foreach (var post in posts)
         {
+            if (mode == MetaValuesRegenerationMode.FromLast && !IsEmptyMeta(post, field.Key)) continue;
+
             var prefix = SequenceValueGeneratorHandler.ResolvePrefix(generator.Params, CategorySlugs(post));
             var scope = SequenceValueGeneratorHandler.ScopeKey(prefix, daily, post.CreatedAt);
+            long? resetValue = null;
+            if (mode != MetaValuesRegenerationMode.FromLast)
+            {
+                resetValue = counters.GetValueOrDefault(scope) + 1;
+                counters[scope] = resetValue.Value;
+            }
 
-            var number = counters.GetValueOrDefault(scope) + 1;
-            counters[scope] = number;
-
-            upserts.Add(new PostMetaValueUpsert(post.Id, field, SequenceValueGeneratorHandler.Format(prefix, number, generator.Params)));
+            sequences.Add(new PostMetaSequenceUpsert(post.Id, field.Id, scope, prefix, paddingWidth, resetValue));
         }
-
-        foreach (var (scope, lastNumber) in counters)
-            counterSets.Add((field.Id, scope, lastNumber));
     }
 
     static IReadOnlyList<string> CategorySlugs(PostDetail post)

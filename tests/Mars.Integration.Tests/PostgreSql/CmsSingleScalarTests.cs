@@ -41,8 +41,8 @@ public sealed class CmsSingleScalarTests(CmsSqlFixture fixture) : IClassFixture<
         await UpdateAsync(39.875m);
         (await AssertPriceAsync(39.875m)).Should().Be(valueId);
         (await ExecuteAsync("""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_array(jsonb_build_object(
-                'id', gen_random_uuid(), 'post_id', @post, 'meta_field_id', @field, 'decimal', @price)))
+            SELECT cms.regenerate_post_meta_values(jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_object('values', jsonb_build_array(jsonb_build_object(
+                'id', gen_random_uuid(), 'post_id', @post, 'meta_field_id', @field, 'decimal', @price))))
             """)).Should().Be(1);
         await AssertPriceAsync(null);
 

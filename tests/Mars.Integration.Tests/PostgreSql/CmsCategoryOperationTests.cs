@@ -6,6 +6,58 @@ namespace Mars.Integration.Tests.PostgreSql;
 public sealed class CmsCategoryOperationTests(CmsSqlFixture fixture) : IClassFixture<CmsSqlFixture>
 {
     [Fact]
+    public async Task CheckCategoryUniqueness_HiddenCategory_ReservesValueAndIgnoresHiddenExclusion()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var postType = Guid.NewGuid();
+        var category = Guid.NewGuid();
+        var field = Guid.NewGuid();
+        await using var owner = fixture.CreateCatalogConnection();
+        await owner.OpenAsync(ct);
+        await using var seed = new NpgsqlCommand("""
+            INSERT INTO cms.post_types (id, type_name, title, tags, disabled, visibility, enabled_features)
+            VALUES (@post_type, 'hidden_catalog', 'Hidden catalog', '{}', false, 0, '[]');
+            SELECT cms.save_post_category_type(jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Admin')),
+                @category_type, true, 'Unique catalog', 'unique_catalog', '{}',
+                jsonb_build_array(jsonb_build_object('id', @field, 'key', 'code', 'title', 'Code',
+                    'description', '', 'type', 18, 'tags', '[]'::jsonb, 'order', 0, 'hidden', false,
+                    'disabled', false, 'is_nullable', true, 'is_multiple', false, 'variants', '[]'::jsonb)));
+            SELECT cms.save_post_category(jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array('Manager')),
+                @category, true, 'Hidden category', 'hidden-category', '{}', @category_type, @post_type, NULL, false,
+                jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'meta_field_id', @field, 'type', 18,
+                    'index', 0, 'string_short', 'taken', 'variants_ids', '[]'::jsonb)));
+            UPDATE cms.post_types SET disabled = true WHERE id = @post_type;
+            """, owner);
+        seed.Parameters.AddWithValue("author", fixture.AuthorId);
+        seed.Parameters.AddWithValue("category_type", Guid.NewGuid());
+        seed.Parameters.AddWithValue("category", category);
+        seed.Parameters.AddWithValue("post_type", postType);
+        seed.Parameters.AddWithValue("field", field);
+        await seed.ExecuteNonQueryAsync(ct);
+
+        await using var app = fixture.CreateApplicationConnection();
+        await app.OpenAsync(ct);
+        await using var check = new NpgsqlCommand("""
+            SELECT cms.post_or_category_value_occupied(
+                jsonb_build_object('user_id', @author::uuid, 'roles', jsonb_build_array(@role::text)),
+                true, @field, 18, to_jsonb(@value::text), @exclude)
+            """, app);
+        check.Parameters.AddWithValue("author", fixture.AuthorId);
+        check.Parameters.AddWithValue("role", "Manager");
+        check.Parameters.AddWithValue("field", field);
+        check.Parameters.AddWithValue("value", "taken");
+        check.Parameters.AddWithValue("exclude", NpgsqlTypes.NpgsqlDbType.Uuid, DBNull.Value);
+        (await check.ExecuteScalarAsync(ct)).Should().Be(true);
+        check.Parameters["exclude"].Value = category;
+        (await check.ExecuteScalarAsync(ct)).Should().Be(true);
+        check.Parameters["role"].Value = "Admin";
+        (await check.ExecuteScalarAsync(ct)).Should().Be(false);
+        check.Parameters["exclude"].Value = DBNull.Value;
+        check.Parameters["value"].Value = "free";
+        (await check.ExecuteScalarAsync(ct)).Should().Be(false);
+    }
+
+    [Fact]
     public async Task SaveCategoryType_ChangesFieldType_PreservesConvertibleValues()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

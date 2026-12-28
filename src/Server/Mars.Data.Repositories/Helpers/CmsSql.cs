@@ -1,4 +1,5 @@
 using Mars.Contracts.Common;
+using Mars.Core.Exceptions;
 using Npgsql;
 
 namespace Mars.Data.Repositories.Helpers;
@@ -17,14 +18,21 @@ internal static class CmsSql
         params object?[] arguments)
     {
         await using var command = source.CreateCommand(sql, arguments);
-        var value = await command.ExecuteScalarAsync(cancellationToken);
-        return value is null or DBNull ? default! : (T)value;
+        try
+        {
+            var value = await command.ExecuteScalarAsync(cancellationToken);
+            return value is null or DBNull ? default! : (T)value;
+        }
+        catch (PostgresException error) when (IsAccessDenied(error))
+        {
+            throw new ForbiddenException(innerException: error);
+        }
     }
 
     public static async Task<T[]> ReadAsync<T>(NpgsqlCommand command, Func<NpgsqlDataReader, T> map,
         CancellationToken cancellationToken)
     {
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await using var reader = await OpenReaderAsync(command, cancellationToken);
         var items = new List<T>();
         while (await reader.ReadAsync(cancellationToken))
             items.Add(map(reader));
@@ -34,7 +42,7 @@ internal static class CmsSql
     public static async Task<ListDataResult<T>> ReadPageAsync<T>(NpgsqlCommand command, BasicListQuery query,
         Func<NpgsqlDataReader, T> map, CancellationToken cancellationToken)
     {
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await using var reader = await OpenReaderAsync(command, cancellationToken);
         var items = new List<T>();
         int? total = null;
         while (await reader.ReadAsync(cancellationToken))
@@ -49,6 +57,21 @@ internal static class CmsSql
 
         return items.Count == 0 ? ListDataResult<T>.Empty() : new(items, false, total);
     }
+
+    private static async Task<NpgsqlDataReader> OpenReaderAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await command.ExecuteReaderAsync(cancellationToken);
+        }
+        catch (PostgresException error) when (IsAccessDenied(error))
+        {
+            throw new ForbiddenException(innerException: error);
+        }
+    }
+
+    private static bool IsAccessDenied(PostgresException error)
+        => error.SqlState == PostgresErrorCodes.InsufficientPrivilege && error.ConstraintName == "cms_access";
 
     public static string Sort(string? sort, Func<string, string> column)
     {

@@ -7,6 +7,49 @@ namespace Mars.Integration.Tests.PostgreSql;
 public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsSqlFixture>
 {
     [Fact]
+    public async Task CheckPostUniqueness_HiddenPost_ReservesSlugAndValueForAuthenticatedWriters()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = fixture.CreateApplicationConnection();
+        await connection.OpenAsync(ct);
+        var id = Guid.NewGuid();
+        var slug = id.ToString("N");
+        var manager = JsonSerializer.Serialize(new { user_id = fixture.AuthorId, roles = new[] { "Manager" } });
+        var admin = JsonSerializer.Serialize(new { user_id = fixture.AuthorId, roles = new[] { "Admin" } });
+        await ExecuteAsync(connection, """
+            SELECT cms.create_post(@actor::jsonb, @id, 'product', 'Hidden', @slug, '{}', '', '', '', '', '{}',
+                jsonb_build_array(jsonb_build_object('meta_field_id', @field, 'decimal', 9999)))
+            """, ("actor", manager), ("id", id), ("slug", slug), ("field", fixture.PriceFieldId));
+        await using var owner = fixture.CreateCatalogConnection();
+        await owner.OpenAsync(ct);
+        await ExecuteAsync(owner, "UPDATE cms.posts SET deleted_at = now() WHERE id = @id", ("id", id));
+
+        (await ExecuteAsync(connection, "SELECT cms.read_post(@actor::jsonb, @id) IS NULL", ("actor", manager), ("id", id)))
+            .Should().Be(true);
+        foreach (var sql in new[]
+        {
+            "SELECT cms.post_slug_occupied(@actor::jsonb, 'product', upper(@slug), @exclude)",
+            "SELECT cms.post_or_category_value_occupied(@actor::jsonb, false, @field, 15, '9999', @exclude)",
+        })
+        {
+            await using var check = new NpgsqlCommand(sql, connection);
+            check.Parameters.AddWithValue("actor", manager);
+            check.Parameters.AddWithValue("slug", slug);
+            check.Parameters.AddWithValue("field", fixture.PriceFieldId);
+            check.Parameters.AddWithValue("exclude", NpgsqlTypes.NpgsqlDbType.Uuid, DBNull.Value);
+            (await check.ExecuteScalarAsync(ct)).Should().Be(true);
+            check.Parameters["exclude"].Value = id;
+            (await check.ExecuteScalarAsync(ct)).Should().Be(true);
+            check.Parameters["actor"].Value = admin;
+            (await check.ExecuteScalarAsync(ct)).Should().Be(false);
+            check.Parameters["actor"].Value = "{}";
+            var denied = await Assert.ThrowsAsync<PostgresException>(() => check.ExecuteScalarAsync(ct));
+            denied.SqlState.Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+            denied.ConstraintName.Should().Be("cms_access");
+        }
+    }
+
+    [Fact]
     public async Task ReadPosts_VisibilityAndOrderedListValues_ReturnsConsistentGridCardAndForm()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -197,13 +240,13 @@ public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsS
             using var document = JsonDocument.Parse(json);
             return document.RootElement.Clone();
         }
+    }
 
-        async Task<object?> ExecuteAsync(NpgsqlConnection connection, string sql, params (string Name, object Value)[] parameters)
-        {
-            await using var command = new NpgsqlCommand(sql, connection);
-            foreach (var (name, value) in parameters)
-                command.Parameters.AddWithValue(name, value);
-            return await command.ExecuteScalarAsync(ct);
-        }
+    private static async Task<object?> ExecuteAsync(NpgsqlConnection connection, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        return await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -5,3 +5,5 @@ namespace Mars.Cms.Abstractions.Dto.MetaFields;
 /// обновляется, при отсутствии — создаётся. Используется перегенерацией значений.
 /// </summary>
 public record PostMetaValueUpsert(Guid PostId, MetaFieldDto MetaField, object Value);
+
+public sealed record PostMetaSequenceUpsert(Guid PostId, Guid MetaFieldId, string Scope, string Prefix, int PaddingWidth, long? ResetValue);

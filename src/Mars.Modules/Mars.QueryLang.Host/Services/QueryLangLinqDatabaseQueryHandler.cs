@@ -5,6 +5,7 @@ using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Cms.Abstractions.Dto.PostCategories;
 using Mars.Cms.Abstractions.Dto.PostCategoryTypes;
 using Mars.Cms.Abstractions.Dto.Posts;
+using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
 using Mars.Core.Features;
@@ -23,6 +24,8 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
     private readonly IMtoRelationMaterializer _mtoRelationMaterializer;
     private readonly CmsQueryRepository _cms;
+    private readonly IPostTypeRepository _postTypes;
+    private readonly IMetaEntityTypeProvider _metaEntityTypeProvider;
     private readonly IPostCategoryRepository _categories;
     private readonly IPostCategoryTypeRepository _categoryTypes;
     private readonly IFeedbackRepository _feedback;
@@ -31,6 +34,8 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
     public QueryLangLinqDatabaseQueryHandler(MarsDbContext MarsDbContext,
                                             IMetaModelTypesLocator metaModelTypesLocator,
                                             CmsQueryRepository cms,
+                                            IPostTypeRepository postTypes,
+                                            IMetaEntityTypeProvider metaEntityTypeProvider,
                                             IPostCategoryRepository categories,
                                             IPostCategoryTypeRepository categoryTypes,
                                             IFeedbackRepository feedback,
@@ -41,6 +46,8 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
         _metaModelTypesLocator = metaModelTypesLocator;
         _mtoRelationMaterializer = mtoRelationMaterializer;
         _cms = cms;
+        _postTypes = postTypes;
+        _metaEntityTypeProvider = metaEntityTypeProvider;
         _categories = categories;
         _categoryTypes = categoryTypes;
         _feedback = feedback;
@@ -58,14 +65,33 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
         if (linqExpression.StartsWith("Union(")) return await ExecuteUnionExpressions(linqExpression, ppt, cancellationToken);
 
         var sourceName = linqExpression.Split('.', 2)[0].Trim();
-        var resolveResult = _metaModelTypesLocator.ResolveEntityNameToSourceUri(sourceName)
-            ?? throw new InvalidOperationException($"QueryLang source '{sourceName}' was not found.");
+        var resolveResult = _metaModelTypesLocator.ResolveEntityNameToSourceUri(sourceName);
+        PostTypeDetail? postType = null;
+        if (resolveResult is null)
+        {
+            var visibleTypes = await _postTypes.ListAllDetail(cancellationToken);
+            postType = visibleTypes.SingleOrDefault(type => type.TypeName == sourceName)
+                ?? throw new InvalidOperationException($"QueryLang source '{sourceName}' was not found.");
+            var model = (await _metaEntityTypeProvider.GenerateMetaTypes(visibleTypes)).Single(type => type.KeyName == sourceName);
+            resolveResult = new MetaModelSourceResult
+            {
+                EntityUri = $"/Post/{sourceName}",
+                IsMetaType = true,
+                BaseEntityType = model.BaseEntityType,
+                MetaEntityModelType = model.CreatedType,
+            };
+        }
+        else if (resolveResult.IsMetaType)
+        {
+            postType = _metaModelTypesLocator.GetPostTypeByName(sourceName)
+                ?? throw new InvalidOperationException($"QueryLang source '{sourceName}' was not found.");
+        }
 
         if (resolveResult.IsMetaType || CmsQueryRepository.Supports(resolveResult.MetaEntityModelType))
         {
             if (!autoCompleteWithList)
                 throw new NotSupportedException("CMS QueryLang does not support Union.");
-            return await ExecuteCmsQuery(linqExpression, sourceName, resolveResult, ppt, cancellationToken);
+            return await ExecuteCmsQuery(linqExpression, sourceName, resolveResult, postType, ppt, cancellationToken);
         }
 
         var chains = TextHelper.ParseChainPairKeyValue(linqExpression);
@@ -98,14 +124,10 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
     }
 
     private async Task<object?> ExecuteCmsQuery(string expression, string sourceName, MetaModelSourceResult source,
-        XInterpreter interpreter, CancellationToken cancellationToken)
+        PostTypeDetail? postType, XInterpreter interpreter, CancellationToken cancellationToken)
     {
         var request = CmsQuerySyntax.Parse(expression, sourceName, interpreter);
         var type = source.IsMetaType ? typeof(PostQueryModel) : source.MetaEntityModelType;
-        var postType = source.IsMetaType
-            ? _metaModelTypesLocator.GetPostTypeByName(source.EntityUri[1])
-                ?? throw new InvalidOperationException($"CMS post type '{source.EntityUri[1]}' was not found.")
-            : null;
         var result = await _cms.ExecuteAsync(type, postType, request, cancellationToken);
         if (result is not IEnumerable rows)
             return result;
@@ -130,7 +152,7 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
             : rows.AsQueryable();
         var page = (IEnumerable)new EfStringQuery(projected, interpreter).ToList("");
         if (postType is not null)
-            await _mtoRelationMaterializer.FillAsync(postType.TypeName, page, cancellationToken);
+            await _mtoRelationMaterializer.FillAsync(postType, page, cancellationToken);
 
         return request.Result == CmsQueryRepository.Result.First ? page.Cast<object>().FirstOrDefault() : page;
     }

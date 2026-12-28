@@ -1,4 +1,5 @@
 using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.Posts;
 using MetaFieldType = Mars.Cms.Contracts.MetaFields.MetaFieldType;
 using Mars.Data.Entities;
 using Microsoft.CodeAnalysis.CSharp;
@@ -24,6 +25,8 @@ public sealed class MtFieldInfo(MetaFieldDto metaField, IReadOnlyDictionary<stri
         if (metaField.Type is MetaFieldType.File or MetaFieldType.Image) return typeof(FileEntity).FullName!;
 
         var relation = metaField.ModelName is { } name ? relations?.GetValueOrDefault(name) : null;
+        if (relation is null && metaField.ModelName?.StartsWith("Post.", StringComparison.Ordinal) == true)
+            return typeof(PostQueryModel).FullName!;
         if (relation is null)
             throw new InvalidOperationException($"Model '{metaField.ModelName}' for field '{metaField.Key}' was not found.");
 

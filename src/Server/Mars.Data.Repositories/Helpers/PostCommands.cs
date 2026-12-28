@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Core.Exceptions;
@@ -52,19 +53,21 @@ internal static class PostCommands
         }
     }
 
-    internal static async Task UpsertGeneratedValuesAsync(
-        NpgsqlDataSource source, string actor, IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
+    internal static async Task<int> RegenerateMetaValuesAsync(
+        NpgsqlDataSource source, string actor, IReadOnlyCollection<PostMetaValueUpsert> items,
+        IReadOnlyCollection<PostMetaSequenceUpsert> sequences, CancellationToken cancellationToken)
     {
         var values = new Dictionary<(Guid, Guid), CmsMetaJson.WriteValue>();
         foreach (var item in items)
             values[(item.PostId, item.MetaField.Id)] = CmsMetaJson.WriteValue.FromGenerated(item);
         var metaJson = CmsMetaJson.WriteValues(values.Values);
+        var sequenceJson = JsonSerializer.Serialize(sequences, CmsMetaJson.Options);
 
         try
         {
-            await source.ScalarAsync<int>("""
-                SELECT cms.upsert_generated_post_meta_values($1::jsonb, $2::jsonb)
-                """, cancellationToken, actor, metaJson);
+            return await source.ScalarAsync<int>("""
+                SELECT cms.regenerate_post_meta_values($1::jsonb, jsonb_build_object('values', $2::jsonb, 'sequences', $3::jsonb))
+                """, cancellationToken, actor, metaJson, sequenceJson);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_generated_post_meta_owner")
         {

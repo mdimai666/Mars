@@ -20,6 +20,7 @@ using Mars.QueryLang.Host.Services;
 using Mars.QueryLang.Services;
 using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Handlers;
@@ -253,6 +254,41 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
             Title = type, Type = type, Slug = type, Tags = [], UserId = UserConstants.TestUserId,
             Status = null, Content = null, Excerpt = null, LangCode = "", CategoryIds = [], MetaValues = fields,
         };
+    }
+
+    [IntegrationFact]
+    public async Task Handle_DisabledPostType_AdminProjectsTypedRowWithoutPublishingTheModel()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string typeName = "disabledproduct";
+        var (type, posts) = await SetupPostType(typeName, createPostCount: 1);
+        await using var db = DbContext;
+        var definition = await db.PostTypes.SingleAsync(item => item.Id == type.Id, ct);
+        definition.Disabled = true;
+        await db.SaveChangesAsync(ct);
+
+        using var adminScope = AppFixture.CreateCmsAdminScope();
+        using var anonymousScope = AppFixture.ServiceProvider.CreateScope();
+        var admin = adminScope.ServiceProvider;
+        var anonymous = anonymousScope.ServiceProvider;
+        var catalog = anonymous.GetRequiredService<IMetaModelTypesLocator>();
+        catalog.InvalidateCompiledMetaMtoModels();
+
+        var adminRepository = admin.GetRequiredService<IPostTypeRepository>();
+        (await adminRepository.ListAllDetail(ct)).Should().Contain(item => item.Id == type.Id && item.Disabled);
+        (await adminRepository.ListPublicDetail(ct)).Should().NotContain(item => item.Id == type.Id);
+
+        var expression = $"""{typeName}.FirstOrDefault(str1 == "v0")""";
+        var row = (await admin.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>().Handle(expression, new(), ct))
+            .Should().BeAssignableTo<PostQueryModel>().Which;
+        row.Id.Should().Be(posts.Single().Id);
+        row.GetType().GetProperty("str1")!.GetValue(row).Should().Be("v0");
+
+        (await anonymous.GetRequiredService<IPostTypeRepository>().ListAllDetail(ct)).Should().NotContain(item => item.Id == type.Id);
+        catalog.PostTypesDict().Should().NotContainKey(typeName);
+        catalog.MetaMtoModelsCompiledTypeDict.Should().NotContainKey(typeName);
+        var publicQuery = anonymous.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => publicQuery.Handle(expression, new(), ct));
     }
 
     async Task<(PostTypeDetail postTypeDetail, PostDetail[] posts)> SetupPostType(string typeName = "mytype", int createPostCount = 3)

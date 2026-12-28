@@ -126,7 +126,6 @@ public class MetaValuesGeneratorServiceTests
             categoryRepository,
             new MetaValuesValidator(serviceProvider),
             postRepository ?? Substitute.For<IPostRepository>(),
-            sequenceRepository,
             metaModelTypesLocator ?? Substitute.For<IMetaModelTypesLocator>());
 
         return (service, sequenceRepository);
@@ -249,6 +248,11 @@ public class MetaValuesGeneratorServiceTests
         postRepository.ListAllDetail(Arg.Any<ListAllPostQuery>(), Arg.Any<CancellationToken>())
                       .Returns(Task.FromResult<IReadOnlyCollection<PostDetail>>(posts));
 
+        postRepository.RegenerateMetaValuesAsync(Arg.Any<IReadOnlyCollection<PostMetaValueUpsert>>(),
+            Arg.Any<IReadOnlyCollection<PostMetaSequenceUpsert>>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<IReadOnlyCollection<PostMetaValueUpsert>>().Count
+                + call.Arg<IReadOnlyCollection<PostMetaSequenceUpsert>>().Count);
+
         var locator = Substitute.For<IMetaModelTypesLocator>();
         locator.GetPostTypeByName("post").Returns(PostType(field));
 
@@ -268,18 +272,17 @@ public class MetaValuesGeneratorServiceTests
             Post(field, day.AddDays(1)),
         };
         var (service, sequenceRepository, postRepository) = RegenerationService(field, posts);
-        IReadOnlyCollection<PostMetaValueUpsert>? upserts = null;
-        postRepository.UpsertMetaValuesAsync(
-                Arg.Do<IReadOnlyCollection<PostMetaValueUpsert>>(u => upserts = u), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
-
         var result = await service.RegenerateAsync(
             new RegenerateMetaValuesQuery { PostTypeName = "post", Mode = MetaValuesRegenerationMode.All }, CancellationToken.None);
 
         result.Should().Be(new RegenerateMetaValuesResult(3, 3));
-        upserts.Should().NotBeNull();
-        upserts!.Select(u => u.Value).Should().ContainInOrder("ВУ0001", "ВУ0002", "ВУ0003");
-        await sequenceRepository.Received().SetValueAsync(field.Id, "ВУ", 3, Arg.Any<CancellationToken>());
+        await postRepository.Received(1).RegenerateMetaValuesAsync(
+            Arg.Is<IReadOnlyCollection<PostMetaValueUpsert>>(items => items.Count == 0),
+            Arg.Is<IReadOnlyCollection<PostMetaSequenceUpsert>>(items =>
+                items.Select(item => item.ResetValue).SequenceEqual(new long?[] { 1, 2, 3 })
+                && items.Select(item => item.PostId).SequenceEqual(new[] { posts[1].Id, posts[2].Id, posts[0].Id })),
+            Arg.Any<CancellationToken>());
+        await sequenceRepository.DidNotReceiveWithAnyArgs().NextValueAsync(default, default!, default);
     }
 
     [Fact]
@@ -293,21 +296,16 @@ public class MetaValuesGeneratorServiceTests
             Post(field, day.AddHours(1)),
         };
         var (service, sequenceRepository, postRepository) = RegenerationService(field, posts);
-        sequenceRepository.NextValueAsync(field.Id, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(2);
-        IReadOnlyCollection<PostMetaValueUpsert>? upserts = null;
-        postRepository.UpsertMetaValuesAsync(
-                Arg.Do<IReadOnlyCollection<PostMetaValueUpsert>>(u => upserts = u), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
-
         var result = await service.RegenerateAsync(
             new RegenerateMetaValuesQuery { PostTypeName = "post", Mode = MetaValuesRegenerationMode.FromLast }, CancellationToken.None);
 
         result.Should().Be(new RegenerateMetaValuesResult(2, 1));
-        upserts.Should().NotBeNull();
-        upserts!.Should().ContainSingle();
-        upserts!.Single().PostId.Should().Be(posts[1].Id);
-        upserts.Single().Value.Should().Be("ВУ0002");
-        await sequenceRepository.DidNotReceive().SetValueAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await postRepository.Received(1).RegenerateMetaValuesAsync(
+            Arg.Is<IReadOnlyCollection<PostMetaValueUpsert>>(items => items.Count == 0),
+            Arg.Is<IReadOnlyCollection<PostMetaSequenceUpsert>>(items =>
+                items.Count == 1 && items.Single().PostId == posts[1].Id && items.Single().ResetValue == null),
+            Arg.Any<CancellationToken>());
+        await sequenceRepository.DidNotReceiveWithAnyArgs().NextValueAsync(default, default!, default);
     }
 
     [Fact]
@@ -320,13 +318,16 @@ public class MetaValuesGeneratorServiceTests
             Post(field, day, status: new KeyValuePair<string, string>("published", "Опубликован")),
             Post(field, day.AddHours(1), status: new KeyValuePair<string, string>("draft", "Черновик")),
         };
-        var (service, sequenceRepository, postRepository) = RegenerationService(field, posts);
+        var (service, _, postRepository) = RegenerationService(field, posts);
 
         var result = await service.RegenerateAsync(
             new RegenerateMetaValuesQuery { PostTypeName = "post", Mode = MetaValuesRegenerationMode.All, StatusSlugs = ["published"] },
             CancellationToken.None);
 
         result.Should().Be(new RegenerateMetaValuesResult(1, 1));
-        await sequenceRepository.Received().SetValueAsync(field.Id, "ВУ", 1, Arg.Any<CancellationToken>());
+        await postRepository.Received(1).RegenerateMetaValuesAsync(
+            Arg.Any<IReadOnlyCollection<PostMetaValueUpsert>>(),
+            Arg.Is<IReadOnlyCollection<PostMetaSequenceUpsert>>(items => items.Single().PostId == posts[0].Id),
+            Arg.Any<CancellationToken>());
     }
 }

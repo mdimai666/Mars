@@ -46,7 +46,7 @@ internal class MetaModelTypesLocator : IMetaModelTypesLocator, IMarsAppLifetimeS
             await _lockPostTypes.WaitAsync(1000);
             _postTypesById = [];
 
-            var types = await _scopeFactory.ExecuteScopedAsync((IPostTypeRepository repo) => repo.ListAllDetail(CancellationToken.None));
+            var types = await _scopeFactory.ExecuteScopedAsync((IPostTypeRepository repo) => repo.ListPublicDetail(CancellationToken.None));
             return types.ToFrozenDictionary(s => s.TypeName, s =>
             {
                 _postTypesById.Add(s.Id, s.TypeName);

@@ -89,6 +89,7 @@ public class PostJsonController : ControllerBase
     }
 
     [HttpPut]
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesErrorResponseType(typeof(void))]

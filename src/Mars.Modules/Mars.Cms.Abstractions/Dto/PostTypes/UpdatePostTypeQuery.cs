@@ -11,6 +11,7 @@ namespace Mars.Cms.Abstractions.Dto.PostTypes;
 public record UpdatePostTypeQuery : IGeneralPostTypeQuery, IGeneralMetaFieldsSupportDto
 {
     public required Guid Id { get; init; }
+    public uint? ExpectedVersion { get; init; }
     public required string Title { get; init; }
     public required string TypeName { get; init; }
     public required IReadOnlyCollection<string> Tags { get; init; }

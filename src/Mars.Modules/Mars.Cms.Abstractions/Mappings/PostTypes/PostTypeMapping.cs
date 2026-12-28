@@ -29,6 +29,7 @@ public static class PostTypeMapping
             Id = entity.Id,
             CreatedAt = entity.CreatedAt,
             ModifiedAt = entity.ModifiedAt,
+            Version = entity.Version,
             Title = entity.Title,
             TypeName = entity.TypeName,
             Tags = entity.Tags,

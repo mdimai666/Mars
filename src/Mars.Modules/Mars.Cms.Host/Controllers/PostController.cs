@@ -123,6 +123,7 @@ public class PostController : ControllerBase
     }
 
     [HttpPut]
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PostDetailResponse))]
     [ProducesErrorResponseType(typeof(void))]

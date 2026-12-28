@@ -72,6 +72,8 @@ public class PostTypeController : ControllerBase
     }
 
     [HttpPut]
+    [ExpiredVersionTokenExceptionFilter(Order = 1)]
+    [ProducesResponseType(ExpiredVersionTokenExceptionFilter.Status460ConcurrencyTokenException, Type = typeof(UserActionResult))]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PostTypeSummaryResponse))]
     [ProducesErrorResponseType(typeof(void))]
     [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ValidationProblemDetails))]

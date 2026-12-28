@@ -32,6 +32,7 @@ public record CreatePostTypeRequest
 public record UpdatePostTypeRequest
 {
     public required Guid Id { get; init; }
+    public uint? ExpectedVersion { get; init; }
 
     [Required]
     public required string Title { get; init; }

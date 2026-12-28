@@ -1125,6 +1125,12 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasColumnName("visibility")
                         .HasComment("Видимость: публичный тип или встроенный компонент");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id")
                         .HasName("pk_post_types");
 

@@ -5,6 +5,7 @@ using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.OwnedTypes.MetaFields;
 using Mars.Data.Repositories.Mappings;
+using Microsoft.EntityFrameworkCore;
 
 namespace Mars.Data.Repositories;
 
@@ -40,7 +41,7 @@ public static class MetaFieldsTools
             EnsureVariantKeys(qe.Variants);
 
             // смена типа поля: перенос значений между колонками, где это возможно
-            if (item.Type != qe.Type)
+            if (item.Type != qe.Type && !UsesPostgreSqlWidening(_marsDbContext, item, qe))
             {
                 MetaValuesTools.MigrateValuesOnFieldTypeChange(_marsDbContext, item, item.Type, qe.Type);
             }
@@ -71,6 +72,14 @@ public static class MetaFieldsTools
         }
 
     }
+
+    private static bool UsesPostgreSqlWidening(MarsDbContext db, MetaFieldEntity field, MetaFieldEntity updated)
+        => db.Database.IsNpgsql() && field.PostTypeId is not null && field.IsNullable && !field.IsMultiple
+            && !updated.IsMultiple && (updated.IsNullable || !updated.Disabled)
+            && (field.Type, updated.Type) is
+                (EMetaFieldType.Int, EMetaFieldType.Long or EMetaFieldType.Decimal)
+                or (EMetaFieldType.Long, EMetaFieldType.Decimal)
+                or (EMetaFieldType.String, EMetaFieldType.Text);
 
     static void SetDefault(MetaFieldEntity entity, MetaFieldDefaultValue? newValue)
     {

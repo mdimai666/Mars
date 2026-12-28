@@ -29,6 +29,7 @@ public static class PostTypeRequestExtensions
             Title = request.Title,
             TypeName = request.TypeName,
             Id = request.Id,
+            ExpectedVersion = request.ExpectedVersion,
             Tags = request.Tags,
             Disabled = request.Disabled,
             Visibility = request.Visibility,

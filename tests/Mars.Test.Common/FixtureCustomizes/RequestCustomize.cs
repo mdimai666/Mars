@@ -71,6 +71,7 @@ public sealed class RequestCustomize : ICustomization
         // их задают явно в тестах, которые проверяют сохранение
         fixture.Customize<UpdatePostTypeRequest>(composer => composer
                                     .Without(s => s.SystemFields)
+                                    .Without(s => s.ExpectedVersion)
                                     );
 
         fixture.Customize<CreateFeedbackRequest>(composer => composer

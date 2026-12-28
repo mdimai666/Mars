@@ -36,7 +36,7 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
                                                                         .Include(s => s.Presentation);
 
     public async Task<PostTypeDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-        => (await InternalDetail.FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToDetail();
+        => (await InternalDetail.AsSingleQuery().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToDetail();
 
     public async Task<PostTypeSummary?> GetByName(string name, CancellationToken cancellationToken)
         => (await _marsDbContext.PostTypes.AsNoTracking().FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))?.ToSummary();
@@ -67,11 +67,25 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
+        var isPostgreSql = _marsDbContext.Database.IsNpgsql();
+        await using var transaction = isPostgreSql && _marsDbContext.Database.CurrentTransaction is null
+            ? await _marsDbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        if (isPostgreSql)
+        {
+            await _marsDbContext.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM cms.post_types WHERE id = {query.Id} FOR NO KEY UPDATE
+                """).ToListAsync(cancellationToken);
+        }
+
         var entity = await _marsDbContext.PostTypes.Include(s => s.MetaFields!)
                                                         .ThenInclude(s => s.Variants)
                                                     .Include(s => s.Statuses)
                                                     .FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken)
                                                     ?? throw new NotFoundException();
+        if (query.ExpectedVersion is uint expectedVersion && entity.Version != expectedVersion)
+            throw new ExpiredVersionTokenException("VersionToken Expired");
+
         var oldTypeName = entity.TypeName;
         entity.UpdateEntity(query);
         var modifiedAt = entity.ModifiedAt!.Value;
@@ -80,27 +94,20 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         MetaFieldsTools.ModifyMetaFields(_marsDbContext, entity.MetaFields!, query.MetaFields, modifiedAt);
 
         if (oldTypeName != entity.TypeName)
-        {
-            await using var transaction = _marsDbContext.Database.IsNpgsql() && _marsDbContext.Database.CurrentTransaction is null
-                ? await _marsDbContext.Database.BeginTransactionAsync(cancellationToken)
-                : null;
             await PropagateTypeNameInRelationTargetsAsync(oldTypeName, entity.TypeName, cancellationToken);
-            await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
-            if (transaction is not null)
-            {
-                try
-                {
-                    await transaction.CommitAsync(cancellationToken);
-                }
-                catch (Exception error) when (PostReferenceStorage.ValidationError(error) is { } validation)
-                {
-                    throw validation;
-                }
-            }
-            return;
-        }
 
         await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
+        if (transaction is not null)
+        {
+            try
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception error) when (PostScalarStorage.ValidationError(error) is { } validation)
+            {
+                throw validation;
+            }
+        }
     }
 
     /// <summary>
@@ -186,7 +193,7 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         {
             return await _marsDbContext.PostTypes.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
         }
-        catch (Exception error) when (PostReferenceStorage.ValidationError(error) is { } validation)
+            catch (Exception error) when (PostScalarStorage.ValidationError(error) is { } validation)
         {
             throw validation;
         }

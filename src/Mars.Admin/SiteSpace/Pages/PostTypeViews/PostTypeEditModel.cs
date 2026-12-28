@@ -26,6 +26,8 @@ public class PostTypeEditModel : IBasicEntity
     [Display(Name = nameof(AppRes.DateModified), ResourceType = typeof(AppRes))]
     public DateTimeOffset? ModifiedAt { get; init; }
 
+    public uint? ExpectedVersion { get; init; }
+
     [Required(ErrorMessageResourceName = nameof(AppRes.Title), ErrorMessageResourceType = typeof(AppRes))]
     public string Title { get; set; } = "";
 
@@ -246,7 +248,7 @@ public class PostTypeEditModel : IBasicEntity
         {
             await client.PostType.Update(postType.ToUpdateRequest());
         }
-        return postType;
+        return await GetAction(client, postType.Id);
     }
 
     public static Task DeleteAction(IMarsWebApiClient client, PostTypeEditModel postType)
@@ -274,6 +276,7 @@ public class PostTypeEditModel : IBasicEntity
         => new()
         {
             Id = Id,
+            ExpectedVersion = ExpectedVersion,
             Title = Title,
             TypeName = TypeName,
             EnabledFeatures = EnabledFeatures,
@@ -297,6 +300,7 @@ public class PostTypeEditModel : IBasicEntity
             Title = response.Title,
             CreatedAt = response.CreatedAt,
             ModifiedAt = response.ModifiedAt,
+            ExpectedVersion = response.Version,
             TypeName = response.TypeName,
             EnabledFeatures = response.EnabledFeatures.ToList(),
             Disabled = response.Disabled,

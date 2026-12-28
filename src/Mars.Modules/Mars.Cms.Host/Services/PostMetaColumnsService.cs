@@ -47,68 +47,14 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
                              .ToList();
         if (fields.Count == 0) return empty;
 
-        var scalarFields = _marsDbContext.Database.IsNpgsql()
-            ? fields.Where(f => PostTypeGridConstants.UsesScalarStorage(f.Type, f.IsNullable, f.IsMultiple))
-                .Select(f => f.Id).ToHashSet()
-            : [];
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            var required = await PostScalarStorage.RequiredFieldIdsAsync(_marsDbContext,
-                fields.Where(f => PostScalarStorage.CanMapRequired(f.Type, f.IsNullable, f.IsMultiple))
-                    .Select(f => f.Id).ToArray(), cancellationToken);
-            scalarFields.UnionWith(required);
-        }
-        var scalarValues = scalarFields.Count == 0
-            ? new Dictionary<(Guid, Guid), PostScalarStorage>()
-            : await PostScalarStorage.Query(_marsDbContext, postType.Id, scalarFields.ToArray(), postIds.ToArray())
-                .ToDictionaryAsync(v => (v.PostId, v.FieldId), cancellationToken);
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            var listIds = fields.Where(f => PostScalarStorage.IsListMapped(f.Type, f.IsMultiple))
-                .Select(f => f.Id).ToArray();
-            if (listIds.Length != 0)
-            {
-                var items = await PostScalarStorage.QueryList(_marsDbContext, postType.Id, listIds, postIds.ToArray())
-                    .OrderBy(v => v.Index).ThenBy(v => v.ValueId).ToListAsync(cancellationToken);
-                // The grid contract displays the first scalar item, including an empty first item.
-                foreach (var item in items)
-                    scalarValues.TryAdd((item.PostId, item.FieldId), item);
-                scalarFields.UnionWith(listIds);
-            }
-        }
-
-        var choiceFields = _marsDbContext.Database.IsNpgsql()
-            ? fields.Where(f => PostChoiceStorage.IsMapped(f.Type)).Select(f => f.Id).ToHashSet()
-            : [];
-        var choices = new Dictionary<(Guid, Guid), PostChoiceStorage>();
-        if (choiceFields.Count != 0)
-        {
-            var items = await PostChoiceStorage.Query(_marsDbContext, postType.Id, choiceFields.ToArray(), postIds.ToArray())
-                .OrderBy(value => value.Index).ThenBy(value => value.ValueId).ToListAsync(cancellationToken);
-            foreach (var item in items)
-                choices.TryAdd((item.PostId, item.FieldId), item);
-        }
-
-        var fieldIds = fields.Select(f => f.Id).Where(id => !scalarFields.Contains(id) && !choiceFields.Contains(id)).ToList();
-        var values = fieldIds.Count == 0 ? [] : await _marsDbContext.PostMetaValues.AsNoTracking()
-                                         .Where(v => postIds.Contains(v.PostId) && fieldIds.Contains(v.MetaFieldId))
-                                         .OrderBy(v => v.Index).ThenBy(v => v.Id)
-                                         .ToListAsync(cancellationToken);
-
-        if (_marsDbContext.Database.IsNpgsql())
-        {
-            var referenceIds = fields.Where(field => PostReferenceStorage.IsMapped(field.Type, field.ModelName))
-                .Select(field => field.Id).ToHashSet();
-            if (referenceIds.Count != 0)
-            {
-                var references = await PostReferenceStorage.Query(_marsDbContext, postType.Id,
-                        referenceIds.ToArray(), postIds.ToArray())
-                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetId, cancellationToken);
-                foreach (var value in values.Where(value => referenceIds.Contains(value.MetaFieldId)))
-                    value.ModelId = references.TryGetValue(value.Id, out var targetId) ? targetId : null;
-            }
-        }
+        var ids = postIds.ToArray();
+        var fieldIds = fields.Select(field => field.Id).ToArray();
+        var valuesQuery = _marsDbContext.Database.IsNpgsql()
+            ? PostMetaValueReader.Query(_marsDbContext, ids, fieldIds)
+            : _marsDbContext.PostMetaValues.AsNoTracking()
+                .Where(value => ids.Contains(value.PostId) && fieldIds.Contains(value.MetaFieldId));
+        var values = await valuesQuery.OrderBy(value => value.Index).ThenBy(value => value.Id)
+            .ToListAsync(cancellationToken);
 
         var relationTitles = await LoadRelationTitlesAsync(fields, values, cancellationToken);
         var filePreviews = await LoadFilePreviewsAsync(fields, values, cancellationToken);
@@ -120,17 +66,6 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             var row = new Dictionary<string, string?>();
             foreach (var field in fields)
             {
-                if (scalarFields.Contains(field.Id))
-                {
-                    row[field.Key] = FormatScalar(scalarValues.GetValueOrDefault((postId, field.Id)));
-                    continue;
-                }
-                if (choiceFields.Contains(field.Id))
-                {
-                    var choice = choices.GetValueOrDefault((postId, field.Id));
-                    row[field.Key] = choice is null ? null : FormatChoice(field, choice.VariantId, choice.VariantsIds);
-                    continue;
-                }
                 var fieldValues = byPostAndField[(postId, field.Id)].ToList();
                 row[field.Key] = FormatField(field, fieldValues, relationTitles, filePreviews);
             }
@@ -139,12 +74,6 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
 
         return result;
     }
-
-    static string? FormatScalar(PostScalarStorage? value)
-        => value?.StringShort ?? value?.StringText ?? value?.Bool?.ToString().ToLowerInvariant()
-            ?? value?.Int?.ToString(CultureInfo.InvariantCulture) ?? value?.Long?.ToString(CultureInfo.InvariantCulture)
-            ?? value?.Float?.ToString(CultureInfo.InvariantCulture) ?? value?.Decimal?.ToString(CultureInfo.InvariantCulture)
-            ?? value?.DateTime?.ToString("g", CultureInfo.InvariantCulture);
 
     /// <summary>Батчем подгружает заголовки целей связей по всем полям-отношениям</summary>
     async Task<Dictionary<Guid, string>> LoadRelationTitlesAsync(List<MetaFieldDto> fields,

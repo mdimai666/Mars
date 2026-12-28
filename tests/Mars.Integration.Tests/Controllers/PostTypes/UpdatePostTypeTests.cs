@@ -9,6 +9,7 @@ using Mars.Cms.Host.Controllers;
 using Mars.Contracts.Common;
 using Mars.Data.Entities;
 using Mars.Data.Repositories;
+using Mars.Data.Repositories.Helpers;
 using Mars.Forms.Contracts;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
@@ -79,9 +80,16 @@ public class UpdatePostTypeTests : ApplicationTests
         await AssertStorageAsync("numeric", 2);
 
         var renamedPrice = price with { Key = "sale_price" };
+        var versionBeforeRename = (await client.Request(_apiUrl, postType.Id).GetJsonAsync<PostTypeDetailResponse>()).Version;
         await client.Request(_apiUrl)
-                    .PutJsonAsync(request with { MetaFields = [renamedPrice] })
+                    .PutJsonAsync(request with { MetaFields = [renamedPrice], ExpectedVersion = versionBeforeRename })
                     .CatchUserActionError();
+
+        var stale = await client.Request(_apiUrl).AllowAnyHttpStatus()
+            .PutJsonAsync(request with { MetaFields = [], ExpectedVersion = versionBeforeRename });
+        stale.StatusCode.Should().Be(460, await stale.GetStringAsync());
+        (await client.Request(_apiUrl, postType.Id).GetJsonAsync<PostTypeDetailResponse>()).Version
+            .Should().NotBe(versionBeforeRename);
 
         (await db.MetaFields.AsNoTracking().SingleAsync(field => field.Id == price.Id, cancellationToken))
             .Key.Should().Be("sale_price");
@@ -135,6 +143,51 @@ public class UpdatePostTypeTests : ApplicationTests
                 """).SingleAsync(cancellationToken);
             storageMatches.Should().BeTrue();
         }
+    }
+
+    [IntegrationFact]
+    public async Task UpdatePostType_WidenPopulatedScalar_PreservesValueAndRejectsNarrowing()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var db = AppFixture.MarsDbContext();
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "wideproduct", Title = "Product" };
+        var field = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "stock", Title = "Stock", IsNullable = true,
+            Type = EMetaFieldType.Int,
+        };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "stock-test", Title = "Product",
+            UserId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken),
+        };
+        db.PostMetaValues.Add(new PostMetaValueEntity { Post = post, MetaField = field, Type = field.Type, Int = int.MaxValue });
+        await db.SaveChangesAsync(cancellationToken);
+        var stock = _fixture.Create<UpdateMetaFieldRequest>() with
+        {
+            Id = field.Id, Key = field.Key, Title = field.Title, Type = MetaFieldType.Long,
+            IsNullable = true, IsMultiple = false, Disabled = false, ModelName = null, Options = null,
+            Variants = null, Default = null, MinValue = null, MaxValue = null,
+        };
+        var request = _fixture.Create<UpdatePostTypeRequest>() with
+        {
+            Id = type.Id, TypeName = type.TypeName, MetaFields = [stock], PostStatusList = [], Disabled = false,
+        };
+
+        await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
+        var values = PostScalarStorage.Query(db, type.Id, [field.Id], [post.Id]);
+        (await values.SingleAsync(cancellationToken)).Long.Should().Be(int.MaxValue);
+        var legacy = await db.PostMetaValues.AsNoTracking().SingleAsync(value => value.PostId == post.Id, cancellationToken);
+        legacy.Int.Should().BeNull();
+        legacy.Long.Should().Be(int.MaxValue);
+
+        var rejected = await client.Request(_apiUrl).AllowAnyHttpStatus()
+            .PutJsonAsync(request with { MetaFields = [stock with { Type = MetaFieldType.Int }] });
+        rejected.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await rejected.GetStringAsync());
+        (await values.SingleAsync(cancellationToken)).Long.Should().Be(int.MaxValue);
+        (await db.MetaFields.AsNoTracking().SingleAsync(value => value.Id == field.Id, cancellationToken))
+            .Type.Should().Be(EMetaFieldType.Long);
     }
 
     [IntegrationFact]

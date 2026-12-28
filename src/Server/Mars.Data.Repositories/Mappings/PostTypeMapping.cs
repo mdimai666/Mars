@@ -31,6 +31,7 @@ internal static class PostTypeMapping
             TypeName = entity.TypeName,
             Tags = entity.Tags,
             ModifiedAt = entity.ModifiedAt,
+            Version = entity.Version,
             EnabledFeatures = entity.EnabledFeatures,
             Disabled = entity.Disabled,
             Visibility = (PostTypeVisibility)entity.Visibility,

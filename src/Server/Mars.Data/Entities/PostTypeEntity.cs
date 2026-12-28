@@ -20,6 +20,9 @@ public class PostTypeEntity : IBasicEntity
     [Comment("Изменен")]
     public DateTimeOffset? ModifiedAt { get; set; }
 
+    [Timestamp]
+    public uint Version { get; init; }
+
     [Comment("Название")]
     [Required]
     public string Title { get; set; } = default!;

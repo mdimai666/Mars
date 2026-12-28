@@ -58,6 +58,8 @@ public record PostTypeDetailResponse : IBasicEntityResponse
     [Display(Name = nameof(AppRes.ModifiedAt), ResourceType = typeof(AppRes))]
     public required DateTimeOffset? ModifiedAt { get; init; }
 
+    public uint Version { get; init; }
+
     public required IReadOnlyCollection<PostStatusResponse> PostStatusList { get; init; }
     public required IReadOnlyCollection<string> EnabledFeatures { get; init; }
     public required bool Disabled { get; init; }

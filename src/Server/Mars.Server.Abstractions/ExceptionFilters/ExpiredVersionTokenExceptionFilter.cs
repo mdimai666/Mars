@@ -6,11 +6,11 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Mars.Server.Abstractions.ExceptionFilters;
 
-public sealed class ExpiredVersionTokenExceptionFilter : IExceptionFilter
+public sealed class ExpiredVersionTokenExceptionFilter : ExceptionFilterAttribute
 {
     public const int Status460ConcurrencyTokenException = 460;
 
-    public void OnException(ExceptionContext context)
+    public override void OnException(ExceptionContext context)
     {
         if (context.Exception is not ExpiredVersionTokenException ex) return;
 
@@ -28,5 +28,6 @@ public sealed class ExpiredVersionTokenExceptionFilter : IExceptionFilter
             ContentType = "application/json",
             Content = JsonSerializer.Serialize(response)
         };
+        context.ExceptionHandled = true;
     }
 }

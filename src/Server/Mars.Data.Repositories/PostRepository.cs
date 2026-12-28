@@ -37,13 +37,14 @@ internal class PostRepository : IPostRepository
                                         .FirstOrDefaultAsync(s => s.Id == id, cancellationToken))
                                         ?.ToSummary();
 
-    IQueryable<PostEntity> InternalDetail => _marsDbContext.Posts.AsNoTracking()
+    IQueryable<PostEntity> InternalDetail => IncludeLegacyMetaValues(_marsDbContext.Posts.AsNoTracking()
                                         .Include(s => s.PostType)
                                         .Include(s => s.PostStatus)
                                         .Include(s => s.User)
-                                        .Include(s => s.MetaValues!)
-                                            .ThenInclude(s => s.MetaField)
-                                        .Include(s => s.Categories);
+                                        .Include(s => s.Categories));
+
+    private IQueryable<PostEntity> IncludeLegacyMetaValues(IQueryable<PostEntity> posts)
+        => _marsDbContext.Database.IsNpgsql() ? posts : posts.Include(post => post.MetaValues!).ThenInclude(value => value.MetaField);
 
     public async Task<PostDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
         => (await ReadDetailAsync(InternalDetail.Where(post => post.Id == id), cancellationToken))?.ToDetail();
@@ -73,117 +74,16 @@ internal class PostRepository : IPostRepository
     }
 
     private async Task ReadStoredMetaValuesAsync(
-        IEnumerable<PostEntity> posts, CancellationToken cancellationToken, bool retainUnresolvedReferences = false)
+        IReadOnlyCollection<PostEntity> posts, CancellationToken cancellationToken, bool retainUnresolvedReferences = false)
     {
-        if (!_marsDbContext.Database.IsNpgsql()) return;
+        if (!_marsDbContext.Database.IsNpgsql() || posts.Count == 0) return;
 
-        foreach (var group in posts.GroupBy(post => post.PostTypeId))
-        {
-            var values = group.SelectMany(post => post.MetaValues!)
-                .Where(value => value.MetaField?.PostTypeId == group.Key)
-                .ToArray();
-            var required = await PostScalarStorage.RequiredFieldIdsAsync(_marsDbContext,
-                values.Where(value => PostScalarStorage.CanMapRequired(
-                        (MetaFieldType)value.MetaField!.Type, value.MetaField.IsNullable, value.MetaField.IsMultiple))
-                    .Select(value => value.MetaFieldId).Distinct().ToArray(), cancellationToken);
-            var metaValues = values
-                .Where(value => PostScalarStorage.IsMapped(value.MetaField!) || required.Contains(value.MetaFieldId))
-                .GroupBy(value => (value.PostId, value.MetaFieldId))
-                .Select(values => values.OrderBy(value => value.Index).ThenBy(value => value.Id).First())
-                .ToArray();
-            if (metaValues.Length != 0)
-            {
-                var postIds = metaValues.Select(value => value.PostId).Distinct().ToArray();
-                var fieldIds = metaValues.Select(value => value.MetaFieldId).Distinct().ToArray();
-                var stored = await PostScalarStorage.Query(_marsDbContext, group.Key, fieldIds, postIds)
-                    .ToDictionaryAsync(value => (value.PostId, value.FieldId), cancellationToken);
-                foreach (var value in metaValues)
-                    PostScalarStorage.Apply(value, stored.GetValueOrDefault((value.PostId, value.MetaFieldId)));
-            }
-
-            var listFields = values.Select(value => value.MetaField!)
-                .Where(field => PostScalarStorage.IsListMapped((MetaFieldType)field.Type, field.IsMultiple))
-                .DistinctBy(field => field.Id).ToDictionary(field => field.Id);
-            if (listFields.Count != 0)
-                await ReplaceScalarListsAsync(group, listFields, cancellationToken);
-
-            var choiceFields = values.Select(value => value.MetaField!)
-                .Where(field => PostChoiceStorage.IsMapped((MetaFieldType)field.Type))
-                .DistinctBy(field => field.Id).ToDictionary(field => field.Id);
-            if (choiceFields.Count != 0)
-                await ReplaceChoicesAsync(group, choiceFields, cancellationToken);
-
-            var references = values.Where(value =>
-                PostReferenceStorage.IsMapped((MetaFieldType)value.MetaField!.Type, value.MetaField.ModelName)).ToArray();
-            if (references.Length != 0)
-            {
-                var stored = await PostReferenceStorage.Query(_marsDbContext, group.Key,
-                        references.Select(value => value.MetaFieldId).Distinct().ToArray(),
-                        group.Select(post => post.Id).ToArray())
-                    .ToDictionaryAsync(value => value.ValueId, value => value.TargetId, cancellationToken);
-                foreach (var reference in references)
-                {
-                    if (stored.TryGetValue(reference.Id, out var targetId))
-                        reference.ModelId = targetId;
-                    else if (!retainUnresolvedReferences)
-                        reference.ModelId = null;
-                }
-            }
-        }
-    }
-
-    private async Task ReplaceScalarListsAsync(
-        IGrouping<Guid, PostEntity> posts, Dictionary<Guid, MetaFieldEntity> fields, CancellationToken cancellationToken)
-    {
-        var items = await PostScalarStorage.QueryList(_marsDbContext, posts.Key, fields.Keys.ToArray(),
-                posts.Select(post => post.Id).ToArray())
-            .OrderBy(item => item.Index).ThenBy(item => item.ValueId).ToListAsync(cancellationToken);
-        var replacements = items.Select(item =>
-        {
-            var field = fields[item.FieldId];
-            var value = new PostMetaValueEntity
-            {
-                Id = item.ValueId!.Value, PostId = item.PostId, MetaFieldId = field.Id,
-                MetaField = field, Index = item.Index, Type = field.Type,
-            };
-            PostScalarStorage.Apply(value, item);
-            return value;
-        });
-        ReplaceMetaValues(posts, fields, replacements);
-    }
-
-    private async Task ReplaceChoicesAsync(
-        IGrouping<Guid, PostEntity> posts, Dictionary<Guid, MetaFieldEntity> fields, CancellationToken cancellationToken)
-    {
-        var items = await PostChoiceStorage.Query(_marsDbContext, posts.Key, fields.Keys.ToArray(),
-                posts.Select(post => post.Id).ToArray())
-            .OrderBy(item => item.Index).ThenBy(item => item.ValueId).ToListAsync(cancellationToken);
-        var replacements = items.Select(item =>
-        {
-            var field = fields[item.FieldId];
-            return new PostMetaValueEntity
-            {
-                Id = item.ValueId, PostId = item.PostId, MetaFieldId = field.Id,
-                MetaField = field, Index = item.Index, Type = field.Type,
-                VariantId = item.VariantId, VariantsIds = item.VariantsIds,
-                StringShort = field.Variants.FirstOrDefault(variant => variant.Id == item.VariantId)?.Key,
-            };
-        });
-        ReplaceMetaValues(posts, fields, replacements);
-    }
-
-    private static void ReplaceMetaValues(
-        IEnumerable<PostEntity> posts, Dictionary<Guid, MetaFieldEntity> fields, IEnumerable<PostMetaValueEntity> replacements)
-    {
-        var byPost = replacements.ToLookup(item => item.PostId);
+        var rows = await PostMetaValueReader.Query(_marsDbContext, posts.Select(post => post.Id).ToArray(),
+                retainUnresolvedReferences: retainUnresolvedReferences)
+            .Include(value => value.MetaField).ToListAsync(cancellationToken);
+        var values = rows.ToLookup(value => value.PostId);
         foreach (var post in posts)
-        {
-            var values = post.MetaValues!;
-            foreach (var legacy in values.Where(value => fields.ContainsKey(value.MetaFieldId)).ToArray())
-                values.Remove(legacy);
-            foreach (var item in byPost[post.Id])
-                values.Add(item);
-        }
+            post.MetaValues = values[post.Id].ToList();
     }
 
     public async Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken)
@@ -377,9 +277,7 @@ internal class PostRepository : IPostRepository
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
-        var list = ListAllInternal(query).Include(s => s.MetaValues!)
-                                            .ThenInclude(s => s.MetaField)
-                                        .Include(s => s.Categories);
+        var list = IncludeLegacyMetaValues(ListAllInternal(query).Include(post => post.Categories));
 
         var posts = await list.ToListAsync(cancellationToken);
         await ReadStoredMetaValuesAsync(posts, cancellationToken);
@@ -691,8 +589,8 @@ internal class PostRepository : IPostRepository
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        IQueryable<PostEntity> queryable = (await ListFilterQueryAsync(query, cancellationToken)).Include(s => s.MetaValues!).ThenInclude(s => s.MetaField)
-                                                                .Include(s => s.Categories);
+        var queryable = IncludeLegacyMetaValues((await ListFilterQueryAsync(query, cancellationToken))
+            .Include(post => post.Categories));
         queryable = await ApplySortingAsync(queryable, query, cancellationToken);
 
         var list = await queryable.ToListDataResult(query with { Sort = null }, cancellationToken);
@@ -707,8 +605,8 @@ internal class PostRepository : IPostRepository
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        IQueryable<PostEntity> queryable = (await ListFilterQueryAsync(query, cancellationToken)).Include(s => s.MetaValues!).ThenInclude(s => s.MetaField)
-                                                                .Include(s => s.Categories);
+        var queryable = IncludeLegacyMetaValues((await ListFilterQueryAsync(query, cancellationToken))
+            .Include(post => post.Categories));
         queryable = await ApplySortingAsync(queryable, query, cancellationToken);
 
         var list = await queryable.ToPagingResult(query with { Sort = null }, cancellationToken);

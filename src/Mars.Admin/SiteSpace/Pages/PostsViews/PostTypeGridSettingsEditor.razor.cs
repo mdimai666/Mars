@@ -27,7 +27,7 @@ public partial class PostTypeGridSettingsEditor
 
     bool CanSort(GridColumnRow row)
         => row.IsSystem || MetaFields?.Any(field => field.Key == row.Key
-            && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsNullable, field.IsMultiple)) == true;
+            && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsMultiple)) == true;
 
     protected override void OnParametersSet()
     {

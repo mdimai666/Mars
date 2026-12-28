@@ -209,6 +209,7 @@ public class GetPostTests : ApplicationTests
 
         var ef = AppFixture.MarsDbContext();
         var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        foreach (var field in metaFields) field.IsNullable = true;
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         postType.MetaFields = metaFields;
         await ef.MetaFields.AddRangeAsync(metaFields);

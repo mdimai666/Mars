@@ -14,26 +14,24 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         await writer.OpenAsync(cancellationToken);
 
         var productId = Guid.NewGuid();
-        var priceId = Guid.NewGuid();
-        (await CreatePostAsync(writer, null, productId, priceId, 12.50m, cancellationToken)).Should().Be(productId);
+        (await CreatePostAsync(writer, null, productId, 12.50m, cancellationToken)).Should().Be(productId);
 
         await using var observer = fixture.CreateApplicationConnection();
         await observer.OpenAsync(cancellationToken);
-        var version = await ReadProductAsync(observer, productId, priceId, 12.50m, cancellationToken);
+        var version = await ReadProductAsync(observer, productId, 12.50m, cancellationToken);
         var provisionalId = Guid.NewGuid();
-        var provisionalPriceId = Guid.NewGuid();
         var failedId = Guid.NewGuid();
 
         await using (var transaction = await writer.BeginTransactionAsync(cancellationToken))
         {
-            (await CreatePostAsync(writer, transaction, provisionalId, provisionalPriceId, 17.75m, cancellationToken))
+            (await CreatePostAsync(writer, transaction, provisionalId, 17.75m, cancellationToken))
                 .Should().Be(provisionalId);
-            await ReadProductAsync(writer, provisionalId, provisionalPriceId, 17.75m, cancellationToken, transaction);
+            await ReadProductAsync(writer, provisionalId, 17.75m, cancellationToken, transaction);
 
             var failure = await Assert.ThrowsAsync<PostgresException>(
-                () => CreatePostAsync(writer, transaction, failedId, priceId, 99m, cancellationToken));
-            failure.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
-            failure.ConstraintName.Should().Be("pk_post_meta_values");
+                () => CreatePostAsync(writer, transaction, failedId, 99m, cancellationToken, duplicateField: true));
+            failure.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
+            failure.ConstraintName.Should().Be("cms_update_post_fields");
             await transaction.RollbackAsync(cancellationToken);
         }
 
@@ -44,7 +42,7 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         absent.Parameters.AddWithValue("posts", new[] { provisionalId, failedId });
         absent.Parameters.AddWithValue("field", fixture.PriceFieldId);
         (await absent.ExecuteScalarAsync(cancellationToken)).Should().Be(true);
-        (await ReadProductAsync(observer, productId, priceId, 12.50m, cancellationToken)).Should().Be(version);
+        (await ReadProductAsync(observer, productId, 12.50m, cancellationToken)).Should().Be(version);
     }
 
     [Fact]
@@ -54,9 +52,8 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         await using var connection = fixture.CreateApplicationConnection();
         await connection.OpenAsync(cancellationToken);
         var postId = Guid.NewGuid();
-        var priceId = Guid.NewGuid();
-        await CreatePostAsync(connection, null, postId, priceId, 12.50m, cancellationToken);
-        var oldVersion = await ReadProductAsync(connection, postId, priceId, 12.50m, cancellationToken);
+        await CreatePostAsync(connection, null, postId, 12.50m, cancellationToken);
+        var oldVersion = await ReadProductAsync(connection, postId, 12.50m, cancellationToken);
 
         await using var update = new NpgsqlCommand("""
             SELECT cms.update_post(@post, @version::xid, cms.lock_writable_post_type('product'),
@@ -66,13 +63,13 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         update.Parameters.AddWithValue("slug", postId.ToString("N"));
         update.Parameters.AddWithValue("version", oldVersion);
         (await update.ExecuteScalarAsync(cancellationToken)).Should().Be(postId);
-        var version = await ReadProductAsync(connection, postId, priceId, 12.50m, cancellationToken);
+        var version = await ReadProductAsync(connection, postId, 12.50m, cancellationToken);
         version.Should().NotBe(oldVersion);
 
         var failure = await Assert.ThrowsAsync<PostgresException>(() => update.ExecuteScalarAsync(cancellationToken));
         failure.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
         failure.ConstraintName.Should().Be("cms_update_post_version");
-        (await ReadProductAsync(connection, postId, priceId, 12.50m, cancellationToken)).Should().Be(version);
+        (await ReadProductAsync(connection, postId, 12.50m, cancellationToken)).Should().Be(version);
     }
 
     [Fact]
@@ -98,7 +95,7 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
     }
 
     private async Task<Guid> CreatePostAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
-        Guid postId, Guid priceId, decimal price, CancellationToken cancellationToken)
+        Guid postId, decimal price, CancellationToken cancellationToken, bool duplicateField = false)
     {
         // Stage 1 uses the actor ID with the existing author argument. Stage 8 consumes
         // the full trusted context in the operation and applies authorization.
@@ -107,19 +104,20 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
             SELECT cms.create_post(
                 @post, cms.lock_writable_post_type('product'), (@actor::jsonb->>'user_id')::uuid,
                 'Product', @slug, '{}'::text[], '', '', '', '', '{}'::uuid[],
-                jsonb_build_array(jsonb_build_object(
-                    'id', @value, 'meta_field_id', @field, 'type', 15, 'index', 0, 'decimal', @price)))
+                (SELECT jsonb_agg(jsonb_build_object(
+                    'id', gen_random_uuid(), 'meta_field_id', @field, 'type', 15, 'index', 0, 'decimal', @price))
+                 FROM generate_series(1, @count)))
             """, connection, transaction);
         command.Parameters.AddWithValue("post", postId);
         command.Parameters.AddWithValue("slug", postId.ToString("N"));
         command.Parameters.AddWithValue("actor", actor);
-        command.Parameters.AddWithValue("value", priceId);
+        command.Parameters.AddWithValue("count", duplicateField ? 2 : 1);
         command.Parameters.AddWithValue("field", fixture.PriceFieldId);
         command.Parameters.AddWithValue("price", price);
         return (Guid)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    private async Task<string> ReadProductAsync(NpgsqlConnection connection, Guid postId, Guid priceId,
+    private async Task<string> ReadProductAsync(NpgsqlConnection connection, Guid postId,
         decimal price, CancellationToken cancellationToken, NpgsqlTransaction? transaction = null)
     {
         await using var command = new NpgsqlCommand("""
@@ -137,7 +135,7 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var version = reader.GetString(0);
         version.Should().MatchRegex("^[0-9]+$");
         reader.GetGuid(1).Should().Be(fixture.AuthorId);
-        reader.GetGuid(2).Should().Be(priceId);
+        reader.GetGuid(2).Should().NotBeEmpty();
         reader.GetDecimal(3).Should().Be(price);
         reader.GetInt64(4).Should().Be(2L);
         (await reader.ReadAsync(cancellationToken)).Should().BeFalse();

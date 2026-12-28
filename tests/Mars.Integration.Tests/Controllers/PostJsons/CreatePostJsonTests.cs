@@ -58,6 +58,7 @@ public class CreatePostJsonTests : ApplicationTests
 
         var ef = AppFixture.MarsDbContext();
         var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        foreach (var field in metaFields) field.IsNullable = true;
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         postType.MetaFields = metaFields;
         ef.MetaFields.AddRange(metaFields);
@@ -91,7 +92,7 @@ public class CreatePostJsonTests : ApplicationTests
             .ComparingByMembers<CreatePostJsonRequest>()
             .Excluding(s => s.Meta)
             .ExcludingMissingMembers());
-        dbPost.MetaValues.Should().AllSatisfy(e =>
+        dbPost.MetaValues.Should().HaveCount(metaValuesQuery.Count).And.AllSatisfy(e =>
         {
             var expectValue = metaValuesQuery.First(s => s.MetaField.Key == e.MetaField.Key);
             var current = e.Get();
@@ -146,7 +147,7 @@ public class CreatePostJsonTests : ApplicationTests
         _ = nameof(PostJsonService.Create);
         _ = nameof(CreatePostJsonRequest);
         var client = AppFixture.GetClient();
-        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1" };
+        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1", IsNullable = true };
         SetupMetaFields([mf]);
 
         var json = """
@@ -178,7 +179,7 @@ public class CreatePostJsonTests : ApplicationTests
         _ = nameof(CreatePostJsonRequest);
         _ = nameof(CreatePostJsonQueryValidator);
         var client = AppFixture.GetClient();
-        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1" };
+        var mf = new MetaFieldEntity { Type = EMetaFieldType.Int, Key = "int1", Title = "Int 1", IsNullable = true };
         SetupMetaFields([mf]);
 
         var json = """

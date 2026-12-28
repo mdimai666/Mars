@@ -151,7 +151,7 @@ public partial class ManagePostView : IDisposable
 
     bool IsSortableScalar(string key)
         => _metaFields.Any(field => field.Key == key
-            && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsNullable, field.IsMultiple));
+            && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsMultiple));
 
     static string ColumnWidth(GridColumn column)
         => column.Key switch

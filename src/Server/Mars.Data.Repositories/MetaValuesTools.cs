@@ -114,9 +114,7 @@ public static class MetaValuesTools
         if (oldType == newType) return;
 
         List<MetaValueBase> values;
-        if (field.PostTypeId is not null)
-            values = ctx.PostMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();
-        else if (field is NonPostMetaFieldEntity { UserTypeId: not null })
+        if (field is NonPostMetaFieldEntity { UserTypeId: not null })
             values = ctx.UserMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();
         else if (field is NonPostMetaFieldEntity { PostCategoryTypeId: not null })
             values = ctx.PostCategoryMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();

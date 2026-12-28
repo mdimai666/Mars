@@ -75,6 +75,7 @@ public class CreatePostJsonMetaValidationTests : ApplicationTests
             Title = "Code",
             Key = codeKey,
             Type = EMetaFieldType.String,
+            IsNullable = true,
             CreatedAt = DateTimeOffset.Now,
             Options = new JsonObject
             {

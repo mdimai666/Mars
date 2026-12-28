@@ -165,13 +165,13 @@ public class UpdatePostTypeTests : ApplicationTests
 
         // Both identifiers contain only fixed prefixes and GUID hex digits.
         const int storedPrice = 125;
-        var insertPrice = $"INSERT INTO cms.{tableName} (post_id, {columnName}) VALUES ({{0}}, {{1}})";
-        await db.Database.ExecuteSqlRawAsync(insertPrice, [product.Id, storedPrice], cancellationToken);
         var error = await Assert.ThrowsAsync<PostgresException>(async () =>
             await db.MetaFields.Where(field => field.Id == price.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(field => field.IsNullable, false), cancellationToken));
         error.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
         await AssertStorageAsync("integer", 3);
+        var updatePrice = $"UPDATE cms.{tableName} SET {columnName} = {{1}} WHERE post_id = {{0}}";
+        (await db.Database.ExecuteSqlRawAsync(updatePrice, [product.Id, storedPrice], cancellationToken)).Should().Be(1);
         var readPrice = $"SELECT {columnName} AS \"Value\" FROM cms.{tableName} WHERE post_id = {{0}}";
         (await db.Database.SqlQueryRaw<int>(readPrice, product.Id).SingleAsync(cancellationToken)).Should().Be(storedPrice);
 

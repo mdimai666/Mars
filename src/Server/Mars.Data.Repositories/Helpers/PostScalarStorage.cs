@@ -26,13 +26,10 @@ public sealed class PostScalarStorage
 
     public static bool IsMapped(MetaFieldEntity field)
         => field.PostTypeId is not null && PostTypeGridConstants.UsesScalarStorage(
-            (MetaFieldType)field.Type, field.IsNullable, field.IsMultiple);
-
-    public static bool CanMapRequired(MetaFieldType type, bool isNullable, bool isMultiple)
-        => !isNullable && PostTypeGridConstants.UsesScalarStorage(type, true, isMultiple);
+            (MetaFieldType)field.Type, field.IsMultiple);
 
     public static bool IsListMapped(MetaFieldType type, bool isMultiple)
-        => isMultiple && PostTypeGridConstants.UsesScalarStorage(type, true, false);
+        => isMultiple && PostTypeGridConstants.UsesScalarStorage(type, false);
 
     public static async Task<HashSet<Guid>> RequiredFieldIdsAsync(
         MarsDbContext db, Guid[] fieldIds, CancellationToken cancellationToken)

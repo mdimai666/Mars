@@ -37,7 +37,7 @@ public class ListPostQueryValidator : AbstractValidator<ListPostQuery>
 
                 var key = column[PostTypeGridConstants.MetaSortPrefix.Length..];
                 return metaModelTypesLocator.GetPostTypeByName(query.Type)?.MetaFields.Any(field =>
-                    field.Key == key && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsNullable, field.IsMultiple)) == true;
+                    field.Key == key && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsMultiple)) == true;
             })
             .When(x => x.Sort.IsNotNullOrEmpty())
             .WithMessage(x => $"Sorting by field '{x.Sort}' not support");

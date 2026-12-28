@@ -56,6 +56,7 @@ public class UpdatePostJsonTests : ApplicationTests
         var createdPost = _fixture.Create<PostEntity>();
         var ef = AppFixture.MarsDbContext();
         var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        foreach (var field in metaFields) field.IsNullable = true;
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         postType.MetaFields = metaFields;
         var metaValues = metaFields.ConvertAll(mf =>
@@ -99,7 +100,7 @@ public class UpdatePostJsonTests : ApplicationTests
         dbPost.MetaValues.Count.Should().Be(metaValuesQuery.Count);
         dbPost.MetaValues.Should().AllSatisfy(e =>
         {
-            var expectValue = metaValuesQuery.First(s => s.MetaField.Key == e.MetaField.Key && s.Id == e.Id);
+            var expectValue = metaValuesQuery.First(s => s.MetaField.Key == e.MetaField.Key);
             var current = e.Get();
             var expect = expectValue.GetValueSimple();
             current.Should().BeEquivalentTo(expect);
@@ -126,6 +127,7 @@ public class UpdatePostJsonTests : ApplicationTests
         ef.Posts.Add(createdPost);
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        foreach (var field in metaFields) field.IsNullable = true;
         postType.MetaFields = metaFields;
         ef.MetaFields.AddRange(metaFields);
         ef.SaveChanges();

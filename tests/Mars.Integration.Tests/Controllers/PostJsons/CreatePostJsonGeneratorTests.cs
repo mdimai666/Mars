@@ -13,7 +13,6 @@ using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Controllers.PostJsons;
@@ -33,6 +32,13 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
         var field = new MetaFieldEntity
         {
             Id = Guid.NewGuid(),
+            PostType = new PostTypeEntity
+            {
+                Id = Guid.NewGuid(),
+                TypeName = $"generated_{Guid.NewGuid():N}",
+                Title = "Generated numbers",
+                EnabledFeatures = [PostTypeConstants.Features.Category],
+            },
             Title = "Number",
             Key = $"num_{Guid.NewGuid():N}"[..12],
             Type = EMetaFieldType.String,
@@ -41,8 +47,6 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
             Options = new JsonObject { ["generator"] = generatorOptions },
         };
 
-        var postType = await ef.PostTypes.Include(s => s.MetaFields).FirstAsync(s => s.TypeName == "post");
-        postType.MetaFields = [.. postType.MetaFields, field];
         await ef.MetaFields.AddAsync(field);
         await ef.SaveChangesAsync();
         ef.ChangeTracker.Clear();
@@ -51,12 +55,13 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
         return field;
     }
 
-    static async Task<PostJsonResponse> CreatePostJsonAsync(IFlurlClient client, IReadOnlyCollection<Guid>? categoryIds = null)
+    static async Task<PostJsonResponse> CreatePostJsonAsync(IFlurlClient client, string type, IReadOnlyCollection<Guid>? categoryIds = null)
     {
         var fixture = new Fixture().Customize(new FixtureCustomize());
         var request = fixture.Create<CreatePostJsonRequest>() with
         {
-            Type = "post",
+            Type = type,
+            Status = null,
             Meta = null,
             CategoryIds = categoryIds,
         };
@@ -81,8 +86,8 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
         });
 
         //Act: обязательное поле без значения в запросе — генератор заполняет сам
-        var first = await CreatePostJsonAsync(client);
-        var second = await CreatePostJsonAsync(client);
+        var first = await CreatePostJsonAsync(client, field.PostType!.TypeName);
+        var second = await CreatePostJsonAsync(client, field.PostType.TypeName);
 
         //Assert
         first.Meta[field.Key].ToString().Should().Be("ВУ0001");
@@ -96,25 +101,7 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
         _ = nameof(PostJsonController.Create);
         var client = AppFixture.GetClient();
 
-        // тип «post» в сиде без фичи категорий — включаем, чтобы пост можно было привязать к категории
-        var ef = AppFixture.MarsDbContext();
-        var postType = await ef.PostTypes.FirstAsync(s => s.TypeName == "post");
-        if (!postType.EnabledFeatures.Contains(PostTypeConstants.Features.Category))
-            postType.EnabledFeatures.Add(PostTypeConstants.Features.Category);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
-
-        var categoryRequest = _fixture.Create<CreatePostCategoryRequest>() with
-        {
-            Type = PostCategoryTypeEntity.DefaultTypeName,
-            PostType = "post",
-            MetaValues = [],
-        };
-        var categoryResponse = await client.Request("/api/PostCategory").PostJsonAsync(categoryRequest);
-        categoryResponse.StatusCode.Should().Be(StatusCodes.Status201Created);
-        var category = await categoryResponse.GetJsonAsync<PostCategoryDetailResponse>();
-
+        var categorySlug = $"category-{Guid.NewGuid():N}";
         var field = await AddGeneratorFieldAsync(new JsonObject
         {
             ["type"] = MetaFieldGeneratorCatalog.Sequence,
@@ -122,13 +109,24 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
             {
                 ["prefix"] = "ОБЩ",
                 ["paddingWidth"] = 3,
-                ["categoryPrefixes"] = new JsonObject { [categoryRequest.Slug] = "ПРЕ" },
+                ["categoryPrefixes"] = new JsonObject { [categorySlug] = "ПРЕ" },
             },
         });
+        var typeName = field.PostType!.TypeName;
+        var categoryRequest = _fixture.Create<CreatePostCategoryRequest>() with
+        {
+            Type = PostCategoryTypeEntity.DefaultTypeName,
+            PostType = typeName,
+            Slug = categorySlug,
+            MetaValues = [],
+        };
+        var categoryResponse = await client.Request("/api/PostCategory").PostJsonAsync(categoryRequest);
+        categoryResponse.StatusCode.Should().Be(StatusCodes.Status201Created);
+        var category = await categoryResponse.GetJsonAsync<PostCategoryDetailResponse>();
 
         //Act: категория из словаря — её префикс; без категории — дефолтный
-        var withCategory = await CreatePostJsonAsync(client, [category.Id]);
-        var withoutCategory = await CreatePostJsonAsync(client);
+        var withCategory = await CreatePostJsonAsync(client, typeName, [category.Id]);
+        var withoutCategory = await CreatePostJsonAsync(client, typeName);
 
         //Assert
         withCategory.Meta[field.Key].ToString().Should().Be("ПРЕ001");

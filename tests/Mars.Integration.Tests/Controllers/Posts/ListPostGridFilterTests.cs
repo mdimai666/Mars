@@ -320,6 +320,9 @@ public partial class ListPostGridFilterTests : ApplicationTests
         await using var db = DbContext;
         var typeId = await db.PostTypes.Where(type => type.TypeName == "post")
             .Select(type => type.Id).SingleAsync(cancellationToken);
+        var first = await CreatePostAsync(client, $"{marker} A", "draft", null);
+        var second = await CreatePostAsync(client, $"{marker} B", "draft", null);
+        var missing = await CreatePostAsync(client, $"{marker} C", "draft", null);
         var field = new MetaFieldEntity
         {
             Id = Guid.NewGuid(), Key = $"price_{_run}", Title = "Price",
@@ -329,28 +332,12 @@ public partial class ListPostGridFilterTests : ApplicationTests
         await db.SaveChangesAsync(cancellationToken);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
-        var first = await CreatePostAsync(client, $"{marker} A", "draft", Price(12.25m));
-        var second = await CreatePostAsync(client, $"{marker} B", "draft", Price(30.5m));
-        var missing = await CreatePostAsync(client, $"{marker} C", "draft", null);
+        var updated = await UpdatePriceAsync(first, 12.25m);
+        await UpdatePriceAsync(second, 30.5m);
         await AssertPriceAsync(first, 12.25m);
 
-        var post = await client.Request("/api/PostJson", first).GetJsonAsync<PostJsonResponse>();
-        var updated = new UpdatePostJsonRequest
-        {
-            Id = post.Id, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
-            Content = null, Status = "draft", Excerpt = null, LangCode = null,
-            Meta = Price(18.125m),
-        };
-        await client.Request("/api/PostJson").PutJsonAsync(updated);
-        await AssertPriceAsync(first, 18.125m);
-
-        // Give the two sources different values to prove which the card and grid use.
-        var table = $"post_type_{typeId:N}";
-        var column = $"field_{field.Id:N}";
-        var setTypedPrice = $"UPDATE cms.{table} SET {column} = {{0}} WHERE post_id = {{1}}";
-        await db.Database.ExecuteSqlRawAsync(setTypedPrice, [42.375m, first], cancellationToken);
-        var detail = await client.Request("/api/PostJson", first).GetJsonAsync<PostJsonResponse>();
-        ((JsonElement)detail.Meta[field.Key]!).GetDecimal().Should().Be(42.375m);
+        await UpdatePriceAsync(first, 42.375m);
+        await AssertPriceAsync(first, 42.375m);
 
         var sort = PostTypeGridConstants.MetaSortPrefix + field.Key;
         var query = new ListPostQueryRequest { Search = marker, Take = 1, Sort = sort, MetaFields = [field.Key] };
@@ -387,13 +374,28 @@ public partial class ListPostGridFilterTests : ApplicationTests
             """).ToListAsync(cancellationToken);
         typed.Should().BeEmpty();
 
-        Dictionary<string, JsonNode> Price(decimal value) => new() { [field.Key] = JsonValue.Create(value)! };
+        async Task<UpdatePostJsonRequest> UpdatePriceAsync(Guid id, decimal price)
+        {
+            var post = await client.Request("/api/PostJson", id).GetJsonAsync<PostJsonResponse>();
+            var update = new UpdatePostJsonRequest
+            {
+                Id = id, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
+                Content = null, Status = "draft", Excerpt = null, LangCode = null,
+                Meta = new Dictionary<string, JsonNode> { [field.Key] = JsonValue.Create(price)! },
+            };
+            await client.Request("/api/PostJson").PutJsonAsync(update);
+            return update;
+        }
 
         async Task AssertPriceAsync(Guid postId, decimal expected)
         {
-            var value = await db.PostMetaValues.Where(v => v.PostId == postId && v.MetaFieldId == field.Id)
-                .Select(v => v.Decimal).SingleAsync(cancellationToken);
-            value.Should().Be(expected);
+            var detail = await client.Request("/api/PostJson", postId).GetJsonAsync<PostJsonResponse>();
+            ((JsonElement)detail.Meta[field.Key]!).GetDecimal().Should().Be(expected);
+            var noCopies = await db.Database.SqlQuery<bool>($"""
+                SELECT NOT EXISTS (SELECT FROM cms.post_field_entries WHERE post_id = {postId} AND meta_field_id = {field.Id})
+                   AND NOT EXISTS (SELECT FROM cms.post_scalar_list_values WHERE post_id = {postId} AND field_id = {field.Id}) AS "Value"
+                """).SingleAsync(cancellationToken);
+            noCopies.Should().BeTrue();
             var typedPrice = await db.Database.SqlQuery<decimal>($"""
                 SELECT decimal_value AS "Value"
                 FROM cms.read_post_decimal_values({typeId}, {new[] { field.Id }}, {new[] { postId }})

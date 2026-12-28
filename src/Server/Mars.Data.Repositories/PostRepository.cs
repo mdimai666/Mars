@@ -325,7 +325,6 @@ internal class PostRepository : IPostRepository
         if (query.Filters is not { Count: > 0 }) return q;
 
         Dictionary<string, MetaFieldEntity>? metaFields = null;
-        HashSet<Guid>? requiredFields = null;
 
         foreach (var filter in query.Filters)
         {
@@ -379,18 +378,9 @@ internal class PostRepository : IPostRepository
                         break;
                     }
 
-                    if (_marsDbContext.Database.IsNpgsql()
-                        && PostScalarStorage.CanMapRequired((MetaFieldType)field.Type, field.IsNullable, field.IsMultiple))
-                    {
-                        requiredFields ??= await PostScalarStorage.RequiredFieldIdsAsync(_marsDbContext,
-                            metaFields.Values.Where(value => PostScalarStorage.CanMapRequired(
-                                    (MetaFieldType)value.Type, value.IsNullable, value.IsMultiple))
-                                .Select(value => value.Id).ToArray(), cancellationToken);
-                    }
-
                     var isScalarList = PostScalarStorage.IsListMapped((MetaFieldType)field.Type, field.IsMultiple);
                     if (_marsDbContext.Database.IsNpgsql()
-                        && (isScalarList || PostScalarStorage.IsMapped(field) || requiredFields?.Contains(field.Id) == true))
+                        && (isScalarList || PostScalarStorage.IsMapped(field)))
                     {
                         var values = isScalarList
                             ? PostScalarStorage.QueryList(_marsDbContext, field.PostTypeId!.Value, [field.Id])

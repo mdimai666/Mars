@@ -34,8 +34,8 @@ public static class PostTypeGridConstants
 
     public const string MetaSortPrefix = "meta.";
 
-    public static bool UsesScalarStorage(MetaFieldType type, bool isNullable, bool isMultiple)
-        => isNullable && !isMultiple && type is MetaFieldType.Bool or MetaFieldType.Int or MetaFieldType.Long
+    public static bool UsesScalarStorage(MetaFieldType type, bool isMultiple)
+        => !isMultiple && type is MetaFieldType.Bool or MetaFieldType.Int or MetaFieldType.Long
             or MetaFieldType.Float or MetaFieldType.Decimal or MetaFieldType.DateTime or MetaFieldType.String or MetaFieldType.Text;
 
     public static IReadOnlyList<string> BaseColumns { get; } = PostTypeGridColumns.BaseKeys;

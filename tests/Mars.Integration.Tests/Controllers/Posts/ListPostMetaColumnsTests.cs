@@ -48,6 +48,7 @@ public class ListPostMetaColumnsTests : ApplicationTests
             Title = "Subtitle",
             Key = stringKey,
             Type = EMetaFieldType.String,
+            IsNullable = true,
             CreatedAt = DateTimeOffset.Now,
         };
         var selectField = new MetaFieldEntity

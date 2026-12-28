@@ -64,8 +64,8 @@ public sealed class CreatePostTypeTests : ApplicationTests
             MetaFields = [optionalDecimalField, .. postTypeRequest.MetaFields.Skip(1).Select(field => field with { IsNullable = false })],
         };
         var requiredScalarCount = postTypeRequest.MetaFields.Count(field =>
-            !field.IsNullable && PostTypeGridConstants.UsesScalarStorage(field.Type, true, field.IsMultiple));
-        var expectedVersion = 2L + requiredScalarCount * 2L;
+            !field.IsNullable && PostTypeGridConstants.UsesScalarStorage(field.Type, field.IsMultiple));
+        var expectedVersion = 2L + requiredScalarCount;
 
         //Act
         var res = await client.Request(_apiUrl).PostJsonAsync(postTypeRequest).CatchUserActionError();

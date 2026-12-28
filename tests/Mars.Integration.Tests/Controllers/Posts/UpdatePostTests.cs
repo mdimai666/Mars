@@ -38,6 +38,7 @@ public sealed class UpdatePostTests : ApplicationTests
         var createdPost = _fixture.Create<PostEntity>();
         var ef = AppFixture.MarsDbContext();
         var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        foreach (var field in metaFields) field.IsNullable = true;
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         postType.MetaFields = metaFields;
         var metaValues = metaFields.Select(mf =>
@@ -83,12 +84,13 @@ public sealed class UpdatePostTests : ApplicationTests
             .Excluding(s => s.MetaValues)
             .ExcludingMissingMembers());
 
-        dbPost.MetaValues.Should().AllSatisfy(e =>
+        dbPost.MetaValues.Should().HaveCount(metaValueUpdates.Length).And.AllSatisfy(e =>
         {
-            var req = post.MetaValues.First(s => s.Id == e.Id);
+            var req = post.MetaValues.Single(s => s.MetaFieldId == e.MetaFieldId);
             e.Should().BeEquivalentTo(req, options => options
                 .ComparingRecordsByValue()
                 .ComparingByMembers<UpdateMetaValueRequest>()
+                .Excluding(s => s.Id)
                 //.Excluding(s => s.DateTime)
                 .ExcludingMissingMembers());
             //e.DateTime.Date.ToString("g").Should().Be(req.DateTime.Date.ToString("g"));

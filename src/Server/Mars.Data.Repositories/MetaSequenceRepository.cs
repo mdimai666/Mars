@@ -20,6 +20,10 @@ internal class MetaSequenceRepository : IMetaSequenceRepository
 
     public async Task<long> NextValueAsync(Guid metaFieldId, string scopeKey, CancellationToken cancellationToken)
     {
+        ThrowIfDisposed();
+        if (_marsDbContext.Database.IsNpgsql())
+            return await WriteAsync(metaFieldId, scopeKey, null, cancellationToken);
+
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -71,6 +75,13 @@ internal class MetaSequenceRepository : IMetaSequenceRepository
 
     public async Task SetValueAsync(Guid metaFieldId, string scopeKey, long value, CancellationToken cancellationToken)
     {
+        ThrowIfDisposed();
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            await WriteAsync(metaFieldId, scopeKey, value, cancellationToken);
+            return;
+        }
+
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -118,6 +129,11 @@ internal class MetaSequenceRepository : IMetaSequenceRepository
 
         throw new InvalidOperationException($"cannot set sequence value for meta field '{metaFieldId}' scope '{scopeKey}'");
     }
+
+    private Task<long> WriteAsync(Guid fieldId, string scopeKey, long? value, CancellationToken cancellationToken)
+        => _marsDbContext.Database.SqlQuery<long>($"""
+            SELECT cms.write_meta_sequence({fieldId}, {scopeKey}, {value}::bigint) AS "Value"
+            """).SingleAsync(cancellationToken);
 
     void DetachTracked(Guid metaFieldId, string scopeKey)
     {

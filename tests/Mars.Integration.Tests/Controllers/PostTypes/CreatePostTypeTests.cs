@@ -86,6 +86,15 @@ public sealed class CreatePostTypeTests : ApplicationTests
             """).SingleAsync(TestContext.Current.CancellationToken);
         storageExists.Should().BeTrue();
 
+        var sqlMatches = await ef.Database.SqlQuery<bool>($"""
+            SELECT (definition->'type'->>'type_name') = {result.TypeName}
+                AND jsonb_array_length(definition->'fields') = {postTypeRequest.MetaFields.Count}
+                AND jsonb_array_length(definition->'statuses') = {postTypeRequest.PostStatusList.Count}
+                AS "Value"
+            FROM cms.read_post_type_definitions({result.Id}, NULL) AS definition
+            """).SingleAsync(TestContext.Current.CancellationToken);
+        sqlMatches.Should().BeTrue();
+
         var postTypeEntity = ef.PostTypes.Include(s => s.MetaFields)
                                          .Include(s => s.Statuses)
                                          .FirstOrDefault(s => s.Id == postTypeRequest.Id);

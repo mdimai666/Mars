@@ -37,7 +37,7 @@ public sealed class UpdatePostCategoryTests : ApplicationTests
 
         var createdPostCategory = _fixture.Create<PostCategoryEntity>();
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToList();
         var postCategoryType = ef.PostCategoryTypes.Include(s => s.MetaFields).First(s => s.TypeName == PostCategoryTypeEntity.DefaultTypeName);
         postCategoryType.MetaFields = metaFields;
         var metaValues = metaFields.Select(mf =>

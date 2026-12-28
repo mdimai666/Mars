@@ -36,9 +36,11 @@ public static class MetaValuesTools
         {
             if (selectVariants is not null) return selectVariants;
             var fieldIds = modifyMetaFields.Select(q => q.MetaFieldId).Distinct().ToList();
-            selectVariants = _marsDbContext.MetaFields
-                .Where(f => fieldIds.Contains(f.Id) && f.Type == EMetaFieldType.Select)
-                .ToDictionary(f => f.Id, f => f.Variants);
+            selectVariants = typeof(TValue) == typeof(PostMetaValueEntity)
+                ? _marsDbContext.MetaFields.Where(f => fieldIds.Contains(f.Id) && f.Type == EMetaFieldType.Select)
+                    .ToDictionary(f => f.Id, f => f.Variants)
+                : _marsDbContext.NonPostMetaFields.Where(f => fieldIds.Contains(f.Id) && f.Type == EMetaFieldType.Select)
+                    .ToDictionary(f => f.Id, f => f.Variants);
             return selectVariants;
         }
 
@@ -114,9 +116,9 @@ public static class MetaValuesTools
         List<MetaValueBase> values;
         if (field.PostTypeId is not null)
             values = ctx.PostMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();
-        else if (field.UserTypeId is not null)
+        else if (field is NonPostMetaFieldEntity { UserTypeId: not null })
             values = ctx.UserMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();
-        else if (field.PostCategoryTypeId is not null)
+        else if (field is NonPostMetaFieldEntity { PostCategoryTypeId: not null })
             values = ctx.PostCategoryMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();
         else
             return;

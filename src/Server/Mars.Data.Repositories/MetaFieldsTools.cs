@@ -11,9 +11,10 @@ namespace Mars.Data.Repositories;
 
 public static class MetaFieldsTools
 {
-    public static void ModifyMetaFields(MarsDbContext _marsDbContext, ICollection<MetaFieldEntity> existMetaFields, IReadOnlyCollection<MetaFieldDto> modifyMetaFields, DateTimeOffset modifiedAt)
+    public static void ModifyMetaFields<TField>(MarsDbContext _marsDbContext, ICollection<TField> existMetaFields, IReadOnlyCollection<MetaFieldDto> modifyMetaFields, DateTimeOffset modifiedAt)
+        where TField : MetaFieldEntity, new()
     {
-        var metaDiff = DiffList.FindDifferencesBy(existMetaFields.ToList(), modifyMetaFields.ToEntity(), s => s.Id);
+        var metaDiff = DiffList.FindDifferencesBy(existMetaFields.ToList(), modifyMetaFields.ToEntity<TField>(), s => s.Id);
 
         var queryDict = modifyMetaFields.ToDictionary(s => s.Id);
 
@@ -22,15 +23,14 @@ public static class MetaFieldsTools
             foreach (var item in metaDiff.ToRemove)
             {
                 existMetaFields.Remove(item);
-                _marsDbContext.MetaFields.Remove(item);
+                _marsDbContext.Set<TField>().Remove(item);
             }
             foreach (var item in metaDiff.ToAdd)
             {
-                var q = queryDict[item.Id];
                 item.CreatedAt = modifiedAt;
                 item.ModifiedAt = null;
                 EnsureVariantKeys(item.Variants);
-                _marsDbContext.MetaFields.Add(item);
+                _marsDbContext.Set<TField>().Add(item);
                 existMetaFields.Add(item);
             }
         }

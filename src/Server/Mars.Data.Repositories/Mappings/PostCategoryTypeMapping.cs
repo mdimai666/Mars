@@ -41,7 +41,7 @@ internal static class PostCategoryTypeMapping
             TypeName = query.TypeName,
             Tags = query.Tags.ToList(),
 
-            MetaFields = query.MetaFields.ToEntity()
+            MetaFields = query.MetaFields.ToEntity<NonPostMetaFieldEntity>()
         };
 
 }

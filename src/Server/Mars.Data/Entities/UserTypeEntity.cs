@@ -35,7 +35,7 @@ public class UserTypeEntity : IBasicEntity
 
     // Relations
 
-    public virtual ICollection<MetaFieldEntity>? MetaFields { get; set; }
+    public virtual ICollection<NonPostMetaFieldEntity>? MetaFields { get; set; }
 
     [NotMapped] //вспомогательный, для получения
     public virtual List<UserEntity>? Users { get; set; }

@@ -143,23 +143,8 @@ public sealed class EntitiesCustomize : ICustomization
                                     .With(s => s.Url)
                                    );
 
-        fixture.Customize<MetaFieldEntity>(composer => composer
-                                    .FromFactory(() =>
-                                    {
-                                        var type = Chance([EMetaFieldType.String, EMetaFieldType.Int, EMetaFieldType.Bool, EMetaFieldType.DateTime])();
-                                        return new()
-                                        {
-                                            Type = type,
-                                            Key = $"{type.ToString().ToLower()}-{Guid.NewGuid()}",
-                                            Title = $"Title {type}",
-                                        };
-                                    })
-                                    .OmitAutoProperties()
-                                    .With(s => s.Id)
-                                    .With(s => s.Order)
-                                    .With(s => s.Tags)
-                                    .With(s => s.Variants)
-                                   );
+        CustomizeField<MetaFieldEntity>(fixture);
+        CustomizeField<NonPostMetaFieldEntity>(fixture);
 
         fixture.Customize<PostMetaValueEntity>(composer => composer
                                     .OmitAutoProperties()
@@ -216,4 +201,23 @@ public sealed class EntitiesCustomize : ICustomization
                                    );
     }
 
+    private static void CustomizeField<TField>(IFixture fixture) where TField : MetaFieldEntity, new()
+    {
+        fixture.Customize<TField>(composer => composer
+            .FromFactory(() =>
+            {
+                var type = Chance([EMetaFieldType.String, EMetaFieldType.Int, EMetaFieldType.Bool, EMetaFieldType.DateTime])();
+                return new TField
+                {
+                    Type = type,
+                    Key = $"{type.ToString().ToLowerInvariant()}-{Guid.NewGuid()}",
+                    Title = $"Title {type}",
+                };
+            })
+            .OmitAutoProperties()
+            .With(field => field.Id)
+            .With(field => field.Order)
+            .With(field => field.Tags)
+            .With(field => field.Variants));
+    }
 }

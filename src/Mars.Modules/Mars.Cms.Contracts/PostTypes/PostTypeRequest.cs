@@ -32,6 +32,7 @@ public record CreatePostTypeRequest
 public record UpdatePostTypeRequest
 {
     public required Guid Id { get; init; }
+    /// <summary>Version returned when the edit form was opened.</summary>
     public uint? ExpectedVersion { get; init; }
 
     [Required]

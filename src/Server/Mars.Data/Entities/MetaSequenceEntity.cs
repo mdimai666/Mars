@@ -15,7 +15,7 @@ public class MetaSequenceEntity
 
     [Comment("Мета-поле")]
     public Guid MetaFieldId { get; set; }
-    public virtual MetaFieldEntity? MetaField { get; set; }
+    public virtual NonPostMetaFieldEntity? MetaField { get; set; }
 
     [Comment("Скоуп счётчика (префикс, опционально + дата)")]
     public string ScopeKey { get; set; } = "";

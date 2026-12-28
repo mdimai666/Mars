@@ -53,7 +53,7 @@ public sealed class UpdateUserTests : ApplicationTests
 
         var createdUser = _fixture.Create<UserEntity>();
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToArray();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToArray();
         var userType = ef.UserTypes.Include(s => s.MetaFields).First(s => s.TypeName == UserTypeEntity.DefaultTypeName);
         userType.MetaFields = metaFields.ToList();
         var metaValues = metaFields.Select(mf =>

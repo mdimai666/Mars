@@ -322,10 +322,6 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasColumnName("order")
                         .HasComment("Порядок");
 
-                    b.Property<Guid?>("PostCategoryTypeId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("post_category_type_id");
-
                     b.Property<Guid?>("PostTypeId")
                         .HasColumnType("uuid")
                         .HasColumnName("post_type_id");
@@ -348,26 +344,13 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasColumnName("type")
                         .HasComment("Тип");
 
-                    b.Property<Guid?>("UserTypeId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_type_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_meta_fields");
-
-                    b.HasIndex("PostCategoryTypeId", "Key")
-                        .IsUnique()
-                        .HasDatabaseName("ix_meta_fields_post_category_type_id_key");
+                    b.HasKey("Id");
 
                     b.HasIndex("PostTypeId", "Key")
                         .IsUnique()
                         .HasDatabaseName("ix_meta_fields_post_type_id_key");
 
-                    b.HasIndex("UserTypeId", "Key")
-                        .IsUnique()
-                        .HasDatabaseName("ix_meta_fields_user_type_id_key");
-
-                    b.ToTable("meta_fields", (string)null);
+                    b.ToTable("meta_fields", "cms");
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.MetaSequenceEntity", b =>
@@ -488,6 +471,126 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasName("pk_nav_menus");
 
                     b.ToTable("nav_menus", "cms");
+                });
+
+            modelBuilder.Entity("Mars.Data.Entities.NonPostMetaFieldEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("ИД");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()")
+                        .HasComment("Создан");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("text")
+                        .HasColumnName("description")
+                        .HasComment("Описание");
+
+                    b.Property<bool>("Disabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("disabled")
+                        .HasComment("Отключен: исключён из генерации/форм, значения сохраняются");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden")
+                        .HasComment("Скрытое: хранится и отдаётся в API, но скрыт в формах");
+
+                    b.Property<bool>("IsMultiple")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_multiple")
+                        .HasComment("Множественное: поле допускает несколько значений");
+
+                    b.Property<bool>("IsNullable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_nullable")
+                        .HasComment("IsNullable");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("key")
+                        .HasComment("Key");
+
+                    b.Property<decimal?>("MaxValue")
+                        .HasColumnType("numeric")
+                        .HasColumnName("max_value")
+                        .HasComment("Максимальное");
+
+                    b.Property<decimal?>("MinValue")
+                        .HasColumnType("numeric")
+                        .HasColumnName("min_value")
+                        .HasComment("Минимальное");
+
+                    b.Property<string>("ModelName")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("model_name")
+                        .HasComment("Модель");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at")
+                        .HasComment("Изменен");
+
+                    b.Property<JsonNode>("Options")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("options")
+                        .HasComment("Опции (точка расширения)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("order")
+                        .HasComment("Порядок");
+
+                    b.Property<Guid?>("PostCategoryTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_category_type_id");
+
+                    b.PrimitiveCollection<List<string>>("Tags")
+                        .IsRequired()
+                        .HasColumnType("character varying(128)[]")
+                        .HasColumnName("tags")
+                        .HasComment("Теги");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("title")
+                        .HasComment("Название");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type")
+                        .HasComment("Тип");
+
+                    b.Property<Guid?>("UserTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_type_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meta_fields");
+
+                    b.HasIndex("PostCategoryTypeId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meta_fields_post_category_type_id_key");
+
+                    b.HasIndex("UserTypeId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meta_fields_user_type_id_key");
+
+                    b.ToTable("meta_fields", "public");
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.OptionEntity", b =>
@@ -973,12 +1076,15 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasKey("Id")
                         .HasName("pk_post_meta_values");
 
+                    b.HasIndex("MetaFieldId")
+                        .HasDatabaseName("ix_post_meta_values_meta_field_id");
+
                     b.HasIndex("PostId")
                         .HasDatabaseName("ix_post_meta_values_post_id");
 
-                    b.ToTable("post_meta_values", "cms", table =>
+                    b.ToTable("post_meta_values", "cms", t =>
                         {
-                            table.ExcludeFromMigrations();
+                            t.ExcludeFromMigrations();
                         });
                 });
 
@@ -1120,16 +1226,16 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasColumnName("type_name")
                         .HasComment("Тип");
 
-                    b.Property<int>("Visibility")
-                        .HasColumnType("integer")
-                        .HasColumnName("visibility")
-                        .HasComment("Видимость: публичный тип или встроенный компонент");
-
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<int>("Visibility")
+                        .HasColumnType("integer")
+                        .HasColumnName("visibility")
+                        .HasComment("Видимость: публичный тип или встроенный компонент");
 
                     b.HasKey("Id")
                         .HasName("pk_post_types");
@@ -1810,23 +1916,11 @@ namespace Mars.Data.PostgreSQL.Migrations
 
             modelBuilder.Entity("Mars.Data.Entities.MetaFieldEntity", b =>
                 {
-                    b.HasOne("Mars.Data.Entities.PostCategoryTypeEntity", "PostCategoryType")
-                        .WithMany("MetaFields")
-                        .HasForeignKey("PostCategoryTypeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_meta_fields_post_category_types_post_category_type_id");
-
                     b.HasOne("Mars.Data.Entities.PostTypeEntity", "PostType")
                         .WithMany("MetaFields")
                         .HasForeignKey("PostTypeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_meta_fields_post_types_post_type_id");
-
-                    b.HasOne("Mars.Data.Entities.UserTypeEntity", "UserType")
-                        .WithMany("MetaFields")
-                        .HasForeignKey("UserTypeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_meta_fields_user_types_user_type_id");
 
                     b.OwnsOne("Mars.Data.OwnedTypes.MetaFields.MetaFieldDefaultValue", "Default", b1 =>
                         {
@@ -1855,9 +1949,10 @@ namespace Mars.Data.PostgreSQL.Migrations
 
                             b1.PrimitiveCollection<string>("VariantsIds");
 
-                            b1.HasKey("MetaFieldEntityId");
+                            b1.HasKey("MetaFieldEntityId")
+                                .HasName("pk_meta_fields");
 
-                            b1.ToTable("meta_fields");
+                            b1.ToTable("meta_fields", "cms");
 
                             b1
                                 .ToJson("default")
@@ -1865,7 +1960,7 @@ namespace Mars.Data.PostgreSQL.Migrations
 
                             b1.WithOwner()
                                 .HasForeignKey("MetaFieldEntityId")
-                                .HasConstraintName("fk_meta_fields_meta_fields_id");
+                                .HasConstraintName("fk_meta_fields_meta_fields_meta_field_entity_id");
                         });
 
                     b.OwnsMany("Mars.Data.OwnedTypes.MetaFields.MetaFieldVariant", "Variants", b1 =>
@@ -1892,9 +1987,10 @@ namespace Mars.Data.PostgreSQL.Migrations
 
                             b1.Property<float>("Value");
 
-                            b1.HasKey("MetaFieldEntityId", "__synthesizedOrdinal");
+                            b1.HasKey("MetaFieldEntityId", "__synthesizedOrdinal")
+                                .HasName("pk_meta_fields");
 
-                            b1.ToTable("meta_fields");
+                            b1.ToTable("meta_fields", "cms");
 
                             b1
                                 .ToJson("variants")
@@ -1907,23 +2003,19 @@ namespace Mars.Data.PostgreSQL.Migrations
 
                     b.Navigation("Default");
 
-                    b.Navigation("PostCategoryType");
-
                     b.Navigation("PostType");
-
-                    b.Navigation("UserType");
 
                     b.Navigation("Variants");
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.MetaSequenceEntity", b =>
                 {
-                    b.HasOne("Mars.Data.Entities.MetaFieldEntity", "MetaField")
+                    b.HasOne("Mars.Data.Entities.NonPostMetaFieldEntity", "MetaField")
                         .WithMany()
                         .HasForeignKey("MetaFieldId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_meta_sequences_meta_fields_meta_field_id");
+                        .HasConstraintName("fk_meta_sequences_non_post_meta_fields_meta_field_id");
 
                     b.Navigation("MetaField");
                 });
@@ -1997,6 +2089,106 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.Navigation("MenuItems");
                 });
 
+            modelBuilder.Entity("Mars.Data.Entities.NonPostMetaFieldEntity", b =>
+                {
+                    b.HasOne("Mars.Data.Entities.PostCategoryTypeEntity", "PostCategoryType")
+                        .WithMany("MetaFields")
+                        .HasForeignKey("PostCategoryTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_meta_fields_post_category_types_post_category_type_id");
+
+                    b.HasOne("Mars.Data.Entities.UserTypeEntity", "UserType")
+                        .WithMany("MetaFields")
+                        .HasForeignKey("UserTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_meta_fields_user_types_user_type_id");
+
+                    b.OwnsOne("Mars.Data.OwnedTypes.MetaFields.MetaFieldDefaultValue", "Default", b1 =>
+                        {
+                            b1.Property<Guid>("NonPostMetaFieldEntityId");
+
+                            b1.Property<bool?>("Bool");
+
+                            b1.Property<DateTime?>("DateTime");
+
+                            b1.Property<decimal?>("Decimal");
+
+                            b1.Property<double?>("Float");
+
+                            b1.Property<int?>("Int");
+
+                            b1.Property<long?>("Long");
+
+                            b1.Property<Guid?>("ModelId");
+
+                            b1.Property<string>("StringShort")
+                                .HasMaxLength(256);
+
+                            b1.Property<string>("StringText");
+
+                            b1.Property<Guid?>("VariantId");
+
+                            b1.PrimitiveCollection<string>("VariantsIds");
+
+                            b1.HasKey("NonPostMetaFieldEntityId");
+
+                            b1.ToTable("meta_fields", "public");
+
+                            b1
+                                .ToJson("default")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("NonPostMetaFieldEntityId")
+                                .HasConstraintName("fk_meta_fields_meta_fields_id");
+                        });
+
+                    b.OwnsMany("Mars.Data.OwnedTypes.MetaFields.MetaFieldVariant", "Variants", b1 =>
+                        {
+                            b1.Property<Guid>("NonPostMetaFieldEntityId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<bool>("Disable");
+
+                            b1.Property<Guid>("Id");
+
+                            b1.Property<string>("Key")
+                                .IsRequired()
+                                .HasMaxLength(255);
+
+                            b1.PrimitiveCollection<string>("Tags")
+                                .IsRequired();
+
+                            b1.Property<string>("Title")
+                                .IsRequired()
+                                .HasMaxLength(255);
+
+                            b1.Property<float>("Value");
+
+                            b1.HasKey("NonPostMetaFieldEntityId", "__synthesizedOrdinal");
+
+                            b1.ToTable("meta_fields", "public");
+
+                            b1
+                                .ToJson("variants")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("NonPostMetaFieldEntityId")
+                                .HasConstraintName("fk_meta_fields_meta_fields_non_post_meta_field_entity_id");
+                        });
+
+                    b.Navigation("Default");
+
+                    b.Navigation("PostCategoryType");
+
+                    b.Navigation("UserType");
+
+                    b.Navigation("Variants");
+                });
+
             modelBuilder.Entity("Mars.Data.Entities.PostCategoryEntity", b =>
                 {
                     b.HasOne("Mars.Data.Entities.PostCategoryEntity", "Parent")
@@ -2036,12 +2228,12 @@ namespace Mars.Data.PostgreSQL.Migrations
 
             modelBuilder.Entity("Mars.Data.Entities.PostCategoryMetaValueEntity", b =>
                 {
-                    b.HasOne("Mars.Data.Entities.MetaFieldEntity", "MetaField")
+                    b.HasOne("Mars.Data.Entities.NonPostMetaFieldEntity", "MetaField")
                         .WithMany("PostCategoryMetaValues")
                         .HasForeignKey("MetaFieldId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_post_category_meta_values_meta_fields_meta_field_id");
+                        .HasConstraintName("fk_post_category_meta_values_non_post_meta_fields_meta_field_id");
 
                     b.HasOne("Mars.Data.Entities.PostCategoryEntity", "PostCategory")
                         .WithMany("MetaValues")
@@ -2233,12 +2425,12 @@ namespace Mars.Data.PostgreSQL.Migrations
 
             modelBuilder.Entity("Mars.Data.Entities.UserMetaValueEntity", b =>
                 {
-                    b.HasOne("Mars.Data.Entities.MetaFieldEntity", "MetaField")
+                    b.HasOne("Mars.Data.Entities.NonPostMetaFieldEntity", "MetaField")
                         .WithMany("UserMetaValues")
                         .HasForeignKey("MetaFieldId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_user_meta_values_meta_fields_meta_field_id");
+                        .HasConstraintName("fk_user_meta_values_non_post_meta_fields_meta_field_id");
 
                     b.HasOne("Mars.Data.Entities.UserEntity", "User")
                         .WithMany("MetaValues")
@@ -2311,9 +2503,12 @@ namespace Mars.Data.PostgreSQL.Migrations
 
             modelBuilder.Entity("Mars.Data.Entities.MetaFieldEntity", b =>
                 {
-                    b.Navigation("PostCategoryMetaValues");
-
                     b.Navigation("PostMetaValues");
+                });
+
+            modelBuilder.Entity("Mars.Data.Entities.NonPostMetaFieldEntity", b =>
+                {
+                    b.Navigation("PostCategoryMetaValues");
 
                     b.Navigation("UserMetaValues");
                 });

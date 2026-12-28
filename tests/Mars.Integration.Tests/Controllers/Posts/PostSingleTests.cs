@@ -155,6 +155,7 @@ public sealed class PostSingleTests : ApplicationTests
         var update = _fixture.Create<UpdatePostTypeRequest>() with
         {
             Id = postType.Id,
+            ExpectedVersion = postType.Version,
             TypeName = postType.TypeName,
             EnabledFeatures = [PostTypeConstants.Features.Single],
             ImageFieldKey = null,

@@ -44,13 +44,13 @@ public abstract class MetaValueBase : IBasicEntity
     // Relations
 
     public Guid MetaFieldId { get; set; }
-    public virtual MetaFieldEntity? MetaField { get; set; }
+    public abstract MetaFieldEntity? FieldDefinition { get; }
 
     #region SETTER
 
     public object? Get()
     {
-        return MetaField.Type switch
+        return FieldDefinition.Type switch
         //return Type switch // проблема Type приходит 0 вместо нужного enum
         {
             EMetaFieldType.String => StringShort,
@@ -63,8 +63,8 @@ public abstract class MetaValueBase : IBasicEntity
             EMetaFieldType.Decimal => Decimal,
             EMetaFieldType.DateTime => DateTime,
 
-            EMetaFieldType.Select => MetaField.Variants.FirstOrDefault(s => s.Id == VariantId),
-            EMetaFieldType.SelectMany => MetaField.Variants.Where(s => VariantsIds.Contains(s.Id)).ToArray(),
+            EMetaFieldType.Select => FieldDefinition.Variants.FirstOrDefault(s => s.Id == VariantId),
+            EMetaFieldType.SelectMany => FieldDefinition.Variants.Where(s => VariantsIds.Contains(s.Id)).ToArray(),
 
             EMetaFieldType.Relation => ModelId,
             EMetaFieldType.File => ModelId,
@@ -255,9 +255,9 @@ public abstract class MetaValueBase : IBasicEntity
     #region VALIDATE
     public IEnumerable<string> Check(object value)
     {
-        if (MetaField is null) throw new ArgumentNullException("MetaFieldTemplate is null");
+        if (FieldDefinition is null) throw new ArgumentNullException("MetaFieldTemplate is null");
 
-        return MetaValueBase.Check(MetaField, value);
+        return MetaValueBase.Check(FieldDefinition, value);
     }
 
     public static IEnumerable<string> Check(MetaFieldEntity t, object value)
@@ -290,9 +290,9 @@ public abstract class MetaValueBase : IBasicEntity
 
     public bool IsValid(object value)
     {
-        if (MetaField is null) throw new ArgumentNullException("MetaFieldTemplate is null");
+        if (FieldDefinition is null) throw new ArgumentNullException("MetaFieldTemplate is null");
 
-        return MetaValueBase.IsValid(MetaField, value);
+        return MetaValueBase.IsValid(FieldDefinition, value);
     }
 
     public static bool IsValid(MetaFieldEntity t, object value)

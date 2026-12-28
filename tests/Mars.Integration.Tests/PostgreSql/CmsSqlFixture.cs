@@ -36,8 +36,7 @@ public sealed class CmsSqlFixture : IAsyncLifetime
             await roles.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var migrationConnection = ConnectionSettings(Migrator, "test-migrator");
-        migrationConnection.Options = "-c role=cms_test_owner";
+        var migrationConnection = CatalogConnectionSettings();
         var factory = new MarsDbContextPostgreSQLFactory(new()
         {
             ConnectionString = migrationConnection.ConnectionString,
@@ -60,13 +59,12 @@ public sealed class CmsSqlFixture : IAsyncLifetime
             VALUES (@author_id, @user_type_id, 'Test', 'Author', 0, false, 0, false, false, 0, false);
             INSERT INTO cms.post_types (id, type_name, title, tags, disabled, visibility, enabled_features)
             VALUES (@type_id, 'product', 'Product', '{}', false, 0, '[]');
-            INSERT INTO public.meta_fields (id, post_type_id, key, title, description, disabled,
+            INSERT INTO cms.meta_fields (id, post_type_id, key, title, description, disabled,
                 hidden, is_multiple, is_nullable, "order", tags, type)
             VALUES (@price_field_id, @type_id, 'price', 'Price', '', false, false, false, true, 0, '{}', 15);
 
             GRANT USAGE ON SCHEMA cms TO cms_test_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cms TO cms_test_app;
-            GRANT SELECT, UPDATE (id) ON public.meta_fields TO cms_test_app;
             """, owner);
         seed.Parameters.AddWithValue("user_type_id", Guid.NewGuid());
         seed.Parameters.AddWithValue("author_id", AuthorId);
@@ -79,6 +77,15 @@ public sealed class CmsSqlFixture : IAsyncLifetime
 
     internal NpgsqlConnection CreateApplicationConnection() =>
         new(ConnectionSettings(Application, "test-app").ConnectionString);
+
+    internal NpgsqlConnection CreateCatalogConnection() => new(CatalogConnectionSettings().ConnectionString);
+
+    private NpgsqlConnectionStringBuilder CatalogConnectionSettings()
+    {
+        var settings = ConnectionSettings(Migrator, "test-migrator");
+        settings.Options = "-c role=cms_test_owner";
+        return settings;
+    }
 
     private NpgsqlConnectionStringBuilder ConnectionSettings(string username, string password) =>
         new(_postgres.GetConnectionString())

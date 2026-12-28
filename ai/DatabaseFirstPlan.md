@@ -40,9 +40,9 @@ ASP.NET аутентифицирует пользователя, передаё�
 
 ## 2. Каталог и изменение схемы
 
-- [ ] Перенеси определения полей CMS и принадлежащие им счётчики из общего хранилища в каталог CMS. Сохрани отдельное владение пользовательскими и категорийными полями. Проверь зависимости Media и ядра.
-- [ ] Реализуй SQL-операции создания, чтения, изменения и удаления типа, полей, вариантов и статусов. В [PostTypeRepository](../src/Server/Mars.Data.Repositories/PostTypeRepository.cs) убери расчёт изменений графа EF. БД сама вычисляет изменения из определения, блокирует модель, применяет DDL и обновляет каталог одной транзакцией.
-- [ ] Для изменения существующей модели требуй версию открытой формы. Исключи обход через пропущенную версию. Сохраняй физические имена при переименовании. Проверь безопасное расширение типа, отказ при несовместимых данных, обязательное поле на заполненном типе и отмену операции.
+- [x] Перенеси определения полей CMS и принадлежащие им счётчики из общего хранилища в каталог CMS. Сохрани отдельное владение пользовательскими и категорийными полями. Проверь зависимости Media и ядра.
+- [x] Реализуй SQL-операции создания, чтения, изменения и удаления типа, полей, вариантов и статусов. В [PostTypeRepository](../src/Server/Mars.Data.Repositories/PostTypeRepository.cs) убери расчёт изменений графа EF. БД сама вычисляет изменения из определения, блокирует модель, применяет DDL и обновляет каталог одной транзакцией.
+- [x] Для изменения существующей модели требуй версию открытой формы. Исключи обход через пропущенную версию. Сохраняй физические имена при переименовании. Проверь безопасное расширение типа, отказ при несовместимых данных, обязательное поле на заполненном типе и отмену операции.
 
 Готово, когда SQL и API создают одну и ту же модель, две правки одной версии дают один успех и один конфликт, а после ошибки доступны прежняя схема и данные.
 
@@ -141,4 +141,17 @@ ASP.NET аутентифицирует пользователя, передаё�
 - **8.** `PostCommands` передаёт ID автора и версии без единого контекста. В `CmsMigrations` операции этапа 1 исполняются с правами вызывающего, а чтения в репозиториях и модулях требуют доступа к таблицам. Эти точки нужно перевести на рабочую роль и контекст.
 - **9.** `SetupService` проверяет подключение и сохраняет `DefaultConnection`. При старте `MarsWebAppStartup` вызывает `MarsDbStartup.SeedData`, который запускает `CmsSeedDataHandler`. `SeedPostData.SeedPostType`, `SeedNavMenu`, `SeedPosts` и `SeedPostCategories.SeedFirstData` напрямую заполняют CMS через EF. Штатные миграции в `Mars.Data.PostgreSQL/Migrations` подключают `CmsMigrations`.
 
-Следующий этап — каталог и атомарное изменение схемы. Начни с `PostTypeRepository`, общего каталога метаполей и счётчиков.
+### Результат этапа 2
+
+Этап закрыт. [Миграция каталога](../src/Server/Mars.Data.PostgreSQL/Migrations/20261228170000_MoveCmsPostTypeCatalog.cs) выделяет `cms.meta_fields` и `cms.meta_sequences`. Поля и счётчики пользователей и категорий хранятся в `public` со своими внешними ключами. Существующие ссылки CMS на Media, посты и ядро поддерживают прежние ограничения. Цель миграции — чистая установка PostgreSQL 15.
+
+[SQL-операции каталога](../src/Server/Mars.Data.PostgreSQL/CmsMigrations/026_PostTypeDefinitions.Up.sql) читают, создают, редактируют и удаляют типы. `PostTypeRepository` передаёт полное определение и параметры системных полей. PostgreSQL блокирует модель, проверяет `xmin`, меняет статусы, поля и варианты, применяет DDL и фиксирует изменения одной транзакцией. Существующий клиент передаёт версию открытой формы. Запись каталога требует PostgreSQL.
+
+[Тесты SQL](../tests/Mars.Integration.Tests/PostgreSql/CmsPostTypeDefinitionTests.cs) проверяют изоляцию счётчиков, чтение статусов и вариантов, стабильность физических имён при переименовании, расширение типа и откат несовместимых изменений. [Тесты API](../tests/Mars.Integration.Tests/Controllers/PostTypes/) сверяют модель с SQL-каталогом и проверяют обязательность версии и конкурирующие обновления.
+
+- Итоговый запуск `dotnet test --no-restore --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj` с фильтрами классов `Mars.Integration.Tests.PostgreSql.*`, `*PostTypeTests`, `*PostCategoryTypeTests`, `*ListPostGridFilterTests`, `*CreatePostCategoryTests`, `*UpdatePostCategoryTests`, `*GetPostCategoryTests`, `*UserTypeTests`, `*CreateUserTests`, `*UpdateUserTests`, `*CreatePostJsonGeneratorTests` и `*PostSingleTests` — 119 тестов прошли. У `GetPostCategory__NonFilledMetaField_ReturnsBlankMetaValues` сохранился прежний пропуск `not yet`.
+- `dotnet test --no-restore --project tests/Mars.Server.Tests/Mars.Server.Tests.csproj -- --filter-class '*PostSingleValidatorTests'` — 7 тестов прошли.
+- `dotnet test --no-restore --project tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj -- --filter-class '*UpdatePostTypeTests'` — 3 теста прошли.
+- `dotnet build --no-restore tests/Mars.E2E.Tests/Mars.E2E.Tests.csproj` — сборка прошла с предупреждениями NuGet. Браузерные сценарии и бенчмарки не запускались.
+
+Следующий этап — одиночные скалярные поля. Точки входа для него — `cms.meta_fields`, `cms.post_type_field_storage`, `PostScalarStorage` и `PostMetaValueReader`.

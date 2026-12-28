@@ -512,7 +512,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         await client.Request("/api/PostType").PutJsonAsync(_fixture.Create<UpdatePostTypeRequest>() with
         {
-            Id = manufacturer.Id, TypeName = $"renamed_{_run}", Title = manufacturer.Title,
+            Id = manufacturer.Id, ExpectedVersion = manufacturer.Version, TypeName = $"renamed_{_run}", Title = manufacturer.Title,
             EnabledFeatures = [], Disabled = false, MetaFields = [], PostStatusList = [],
         });
         var detail = await client.Request("/api/PostJson", created.Id).GetJsonAsync<PostJsonResponse>();
@@ -767,7 +767,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         await client.Request("/api/PostType").PutJsonAsync(_fixture.Create<UpdatePostTypeRequest>() with
         {
-            Id = type.Id, TypeName = type.TypeName, PostStatusList = [], EnabledFeatures = [], Disabled = false,
+            Id = type.Id, ExpectedVersion = type.Version, TypeName = type.TypeName, PostStatusList = [], EnabledFeatures = [], Disabled = false,
             MetaFields =
             [
                 Definition(state, [Variant(first, "ready", "Ready")]),

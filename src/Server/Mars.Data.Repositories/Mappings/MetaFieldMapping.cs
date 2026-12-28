@@ -38,7 +38,9 @@ internal static class MetaFieldMapping
     public static IReadOnlyCollection<MetaFieldDto> ToDto(this IEnumerable<MetaFieldEntity> entities)
         => entities.Select(ToDto).ToList();
 
-    public static MetaFieldEntity ToEntity(this MetaFieldDto dto)
+    public static MetaFieldEntity ToEntity(this MetaFieldDto dto) => dto.ToEntity<MetaFieldEntity>();
+
+    public static TField ToEntity<TField>(this MetaFieldDto dto) where TField : MetaFieldEntity, new()
         => new()
         {
             Id = dto.Id == Guid.Empty ? Guid.NewGuid() : dto.Id,
@@ -62,6 +64,10 @@ internal static class MetaFieldMapping
 
     public static List<MetaFieldEntity> ToEntity(this IReadOnlyCollection<MetaFieldDto> entities)
         => entities.Select(ToEntity).ToList();
+
+    public static List<TField> ToEntity<TField>(this IReadOnlyCollection<MetaFieldDto> entities)
+        where TField : MetaFieldEntity, new()
+        => entities.Select(ToEntity<TField>).ToList();
 
     public static EMetaFieldType ToEntity(this MetaFieldType dto)
         => (EMetaFieldType)(int)dto;

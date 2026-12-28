@@ -77,6 +77,10 @@ public class UpdatePostTypeTests : ApplicationTests
         };
         var secondEdit = firstEdit with { Title = "Second edit" };
 
+        var withoutVersion = await firstEditor.Request(_apiUrl).AllowAnyHttpStatus()
+            .PutJsonAsync(firstEdit with { ExpectedVersion = null }, cancellationToken: cancellationToken);
+        withoutVersion.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+
         var responses = await Task.WhenAll(
             firstEditor.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(firstEdit, cancellationToken: cancellationToken),
             secondEditor.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(secondEdit, cancellationToken: cancellationToken));
@@ -123,6 +127,7 @@ public class UpdatePostTypeTests : ApplicationTests
         var request = _fixture.Create<UpdatePostTypeRequest>() with
         {
             Id = postType.Id,
+            ExpectedVersion = postType.Version,
             TypeName = postType.TypeName,
             MetaFields = [price],
             PostStatusList = [],
@@ -153,7 +158,8 @@ public class UpdatePostTypeTests : ApplicationTests
         await AssertStorageAsync("numeric", 2);
 
         await client.Request(_apiUrl)
-                    .PutJsonAsync(request with { MetaFields = [renamedPrice with { Type = MetaFieldType.Int }] })
+                    .PutJsonAsync(request with { MetaFields = [renamedPrice with { Type = MetaFieldType.Int }],
+                        ExpectedVersion = (await client.Request(_apiUrl, postType.Id).GetJsonAsync<PostTypeDetailResponse>()).Version })
                     .CatchUserActionError();
         await AssertStorageAsync("integer", 3);
 
@@ -169,7 +175,8 @@ public class UpdatePostTypeTests : ApplicationTests
         var readPrice = $"SELECT {columnName} AS \"Value\" FROM cms.{tableName} WHERE post_id = {{0}}";
         (await db.Database.SqlQueryRaw<int>(readPrice, product.Id).SingleAsync(cancellationToken)).Should().Be(storedPrice);
 
-        await client.Request(_apiUrl).PutJsonAsync(request with { MetaFields = [] }).CatchUserActionError();
+        await client.Request(_apiUrl).PutJsonAsync(request with { MetaFields = [],
+            ExpectedVersion = (await client.Request(_apiUrl, postType.Id).GetJsonAsync<PostTypeDetailResponse>()).Version }).CatchUserActionError();
         var columnRemoved = await db.Database.SqlQuery<bool>($"""
             SELECT NOT EXISTS (SELECT 1 FROM cms.post_type_field_storage WHERE field_id = {price.Id})
                 AND NOT EXISTS (
@@ -227,7 +234,7 @@ public class UpdatePostTypeTests : ApplicationTests
         };
         var request = _fixture.Create<UpdatePostTypeRequest>() with
         {
-            Id = type.Id, TypeName = type.TypeName, MetaFields = [stock], PostStatusList = [], Disabled = false,
+            Id = type.Id, ExpectedVersion = type.Version, TypeName = type.TypeName, MetaFields = [stock], PostStatusList = [], Disabled = false,
         };
 
         await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
@@ -238,7 +245,8 @@ public class UpdatePostTypeTests : ApplicationTests
         legacy.Long.Should().Be(int.MaxValue);
 
         var rejected = await client.Request(_apiUrl).AllowAnyHttpStatus()
-            .PutJsonAsync(request with { MetaFields = [stock with { Type = MetaFieldType.Int }] });
+            .PutJsonAsync(request with { MetaFields = [stock with { Type = MetaFieldType.Int }],
+                ExpectedVersion = (await client.Request(_apiUrl, type.Id).GetJsonAsync<PostTypeDetailResponse>()).Version });
         rejected.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await rejected.GetStringAsync());
         (await values.SingleAsync(cancellationToken)).Long.Should().Be(int.MaxValue);
         (await db.MetaFields.AsNoTracking().SingleAsync(value => value.Id == field.Id, cancellationToken))
@@ -334,7 +342,7 @@ public class UpdatePostTypeTests : ApplicationTests
         };
         var request = _fixture.Create<UpdatePostTypeRequest>() with
         {
-            Id = postType.Id, TypeName = postType.TypeName, MetaFields = [price, stock], PostStatusList = [],
+            Id = postType.Id, ExpectedVersion = postType.Version, TypeName = postType.TypeName, MetaFields = [price, stock], PostStatusList = [],
         };
         await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
 
@@ -410,6 +418,7 @@ public class UpdatePostTypeTests : ApplicationTests
         var request = _fixture.Create<UpdatePostTypeRequest>() with
         {
             Id = postType.Id,
+            ExpectedVersion = postType.Version,
             MetaFields = [_fixture.Create<UpdateMetaFieldRequest>(), metafieldUpdateItem]
         };
 
@@ -481,6 +490,7 @@ public class UpdatePostTypeTests : ApplicationTests
         var request = _fixture.Create<UpdatePostTypeRequest>() with
         {
             Id = postType.Id,
+            ExpectedVersion = postType.Version,
             TypeName = postType.TypeName,
             EnabledFeatures = [PostTypeConstants.Features.Excerpt],
             ImageFieldKey = null,
@@ -540,6 +550,7 @@ public class UpdatePostTypeTests : ApplicationTests
         var request = _fixture.Create<UpdatePostTypeRequest>() with
         {
             Id = postType.Id,
+            ExpectedVersion = postType.Version,
             TypeName = postType.TypeName,
             MetaFields = [],
             PostStatusList = [],

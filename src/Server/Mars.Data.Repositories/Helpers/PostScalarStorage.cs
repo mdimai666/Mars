@@ -85,7 +85,7 @@ public sealed class PostScalarStorage
                 value.date_time, value.string_short, value.string_text
             FROM cms.post_scalar_list_values AS value
             JOIN cms.posts AS post ON post.id = value.post_id
-            JOIN public.meta_fields AS field
+            JOIN cms.meta_fields AS field
                 ON field.id = value.field_id AND field.post_type_id = post.post_type_id AND field.is_multiple
             WHERE post.post_type_id = {typeId} AND value.field_id = ANY({fieldIds})
               AND ({postIds}::uuid[] IS NULL OR value.post_id = ANY({postIds}::uuid[]))

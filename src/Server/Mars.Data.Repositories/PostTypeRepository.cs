@@ -1,4 +1,3 @@
-using System.Globalization;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.PostTypes;
@@ -6,14 +5,12 @@ using Mars.Contracts.Common;
 using Mars.Contracts.Extensions;
 using Mars.Core.Exceptions;
 using Mars.Core.Extensions;
-using Mars.Core.Utils;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Extensions;
 using Mars.Data.Repositories.Helpers;
 using Mars.Data.Repositories.Mappings;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Mars.Data.Repositories;
 
@@ -22,7 +19,11 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
     private readonly MarsDbContext _marsDbContext;
     private bool _disposed;
 
-    IQueryable<PostTypeEntity> _listAllQuery => _marsDbContext.PostTypes.OrderByDescending(s => s.CreatedAt);
+    private IQueryable<PostTypeEntity> CatalogTypes => _marsDbContext.Database.IsNpgsql()
+        ? _marsDbContext.PostTypes.FromSqlRaw("SELECT * FROM cms.read_post_types()")
+        : _marsDbContext.PostTypes;
+
+    IQueryable<PostTypeEntity> _listAllQuery => CatalogTypes.OrderByDescending(s => s.CreatedAt);
 
     public PostTypeRepository(MarsDbContext marsDbContext)
     {
@@ -30,7 +31,7 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
     }
 
     public async Task<PostTypeSummary?> Get(Guid id, CancellationToken cancellationToken)
-        => (await _marsDbContext.PostTypes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToSummary();
+        => (await CatalogTypes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToSummary();
 
     IQueryable<PostTypeEntity> InternalDetail => _marsDbContext.PostTypes.AsNoTracking()
                                                                         .Include(s => s.Statuses)
@@ -38,16 +39,20 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
                                                                         .Include(s => s.Presentation);
 
     public async Task<PostTypeDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-        => (await InternalDetail.AsSingleQuery().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToDetail();
+        => _marsDbContext.Database.IsNpgsql()
+            ? (await PostTypeDefinitions.ReadAsync(_marsDbContext, id, null, cancellationToken)).SingleOrDefault()
+            : (await InternalDetail.AsSingleQuery().FirstOrDefaultAsync(s => s.Id == id, cancellationToken))?.ToDetail();
 
     public async Task<PostTypeSummary?> GetByName(string name, CancellationToken cancellationToken)
-        => (await _marsDbContext.PostTypes.AsNoTracking().FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))?.ToSummary();
+        => (await CatalogTypes.AsNoTracking().FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))?.ToSummary();
 
     public async Task<PostTypeDetail?> GetDetailByName(string name, CancellationToken cancellationToken)
-        => (await InternalDetail.FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))?.ToDetail();
+        => _marsDbContext.Database.IsNpgsql()
+            ? (await PostTypeDefinitions.ReadAsync(_marsDbContext, null, name, cancellationToken)).SingleOrDefault()
+            : (await InternalDetail.FirstOrDefaultAsync(s => s.TypeName == name, cancellationToken))?.ToDetail();
 
     public Task<bool> TypeNameExist(string name, CancellationToken cancellationToken)
-        => _marsDbContext.PostTypes.AsNoTracking().AnyAsync(s => s.TypeName == name, cancellationToken);
+        => CatalogTypes.AsNoTracking().AnyAsync(s => s.TypeName == name, cancellationToken);
 
     public async Task<Guid> Create(CreatePostTypeQuery query, CancellationToken cancellationToken)
     {
@@ -55,12 +60,8 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        var entity = query.ToEntity();
-
-        await _marsDbContext.PostTypes.AddAsync(entity, cancellationToken);
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
-
-        return entity.Id;
+        return await PostTypeDefinitions.SaveAsync(_marsDbContext, query.ToEntity(), null,
+            create: true, saveOptions: true, cancellationToken);
     }
 
     public async Task Update(UpdatePostTypeQuery query, CancellationToken cancellationToken)
@@ -69,116 +70,8 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        var isPostgreSql = _marsDbContext.Database.IsNpgsql();
-        await using var transaction = isPostgreSql && _marsDbContext.Database.CurrentTransaction is null
-            ? await _marsDbContext.Database.BeginTransactionAsync(cancellationToken)
-            : null;
-        if (isPostgreSql)
-        {
-            try
-            {
-                var versionParameter = query.ExpectedVersion?.ToString(CultureInfo.InvariantCulture);
-                var locked = await _marsDbContext.Database.SqlQuery<bool>($"""
-                    SELECT cms.lock_post_type_edit({query.Id}, {versionParameter}::xid) AS "Value"
-                    """).SingleAsync(cancellationToken);
-                if (!locked) throw new NotFoundException();
-            }
-            catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
-            {
-                throw new ExpiredVersionTokenException("VersionToken Expired", error);
-            }
-        }
-
-        var entity = await _marsDbContext.PostTypes.Include(s => s.MetaFields!)
-                                                        .ThenInclude(s => s.Variants)
-                                                    .Include(s => s.Statuses)
-                                                    .FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken)
-                                                    ?? throw new NotFoundException();
-        if (!isPostgreSql && query.ExpectedVersion is uint expectedVersion && entity.Version != expectedVersion)
-            throw new ExpiredVersionTokenException("VersionToken Expired");
-
-        var oldTypeName = entity.TypeName;
-        entity.UpdateEntity(query);
-        var modifiedAt = entity.ModifiedAt!.Value;
-
-        ModifyStatusList(entity, query, modifiedAt);
-        MetaFieldsTools.ModifyMetaFields(_marsDbContext, entity.MetaFields!, query.MetaFields, modifiedAt);
-
-        if (oldTypeName != entity.TypeName)
-            await PropagateTypeNameInRelationTargetsAsync(oldTypeName, entity.TypeName, cancellationToken);
-
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
-        if (transaction is not null)
-        {
-            try
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (Exception error) when (PostScalarStorage.ValidationError(error) is { } validation)
-            {
-                throw validation;
-            }
-        }
-    }
-
-    /// <summary>
-    /// При переименовании типа обновляет цели связей "Post.&lt;староеИмя&gt;" у всех мета-полей
-    /// </summary>
-    async Task PropagateTypeNameInRelationTargetsAsync(string oldTypeName, string newTypeName, CancellationToken cancellationToken)
-    {
-        var oldModel = $"Post.{oldTypeName}";
-        var newModel = $"Post.{newTypeName}";
-
-        // уже отслеживаемые поля (например, поля самого переименованного типа) правим в памяти,
-        // чтобы SaveChanges не перезаписал ExecuteUpdate
-        var tracked = _marsDbContext.ChangeTracker.Entries<MetaFieldEntity>()
-                                    .Where(e => e.Entity.ModelName == oldModel)
-                                    .Select(e => e.Entity)
-                                    .ToList();
-        foreach (var field in tracked)
-        {
-            field.ModelName = newModel;
-        }
-        var trackedIds = tracked.Select(f => f.Id).ToList();
-
-        await _marsDbContext.MetaFields
-            .Where(f => f.ModelName == oldModel && !trackedIds.Contains(f.Id))
-            .ExecuteUpdateAsync(s => s.SetProperty(f => f.ModelName, newModel), cancellationToken);
-    }
-
-    void ModifyStatusList(PostTypeEntity entity, UpdatePostTypeQuery query, DateTimeOffset modifiedAt)
-    {
-        var existStatuses = entity.Statuses ??= [];
-        var newStatuses = query.PostStatusList.Select(s => s.ToEntity(modifiedAt)).ToList();
-
-        var statusDiff = DiffList.FindDifferencesBy(existStatuses.ToList(), newStatuses, s => s.Id);
-        if (statusDiff.HasChanges)
-        {
-            foreach (var item in statusDiff.ToRemove)
-            {
-                existStatuses.Remove(item);
-                _marsDbContext.Remove(item);
-            }
-            foreach (var item in statusDiff.ToAdd)
-            {
-                item.CreatedAt = modifiedAt;
-                item.ModifiedAt = null;
-                item.PostTypeId = entity.Id;
-                // Add в контекст обязателен: через навигацию сущность с заполненным
-                // первичным ключом прикрепилась бы как Modified (UPDATE вместо INSERT)
-                _marsDbContext.Add(item);
-                existStatuses.Add(item);
-            }
-        }
-        foreach (var item in existStatuses.Except(statusDiff.ToRemove).Except(statusDiff.ToAdd))
-        {
-            var q = newStatuses.First(s => s.Id == item.Id);
-            item.Slug = q.Slug;
-            item.Title = q.Title;
-            item.Color = q.Color;
-            item.Order = q.Order;
-            item.ModifiedAt = modifiedAt;
-        }
+        await PostTypeDefinitions.SaveAsync(_marsDbContext, query.ToEntity(), query.ExpectedVersion,
+            create: false, saveOptions: query.SystemFields is not null, cancellationToken);
     }
 
     public async Task Delete(Guid id, CancellationToken cancellationToken)
@@ -186,12 +79,8 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
-        var entity = await _marsDbContext.PostTypes.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-
-        if (entity is null) throw new NotFoundException();
-
-        _marsDbContext.Remove(entity);
-        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
+        if (await PostTypeDefinitions.DeleteAsync(_marsDbContext, [id], cancellationToken) == 0)
+            throw new NotFoundException();
     }
 
     public async Task<int> DeleteMany(DeleteManyPostTypeQuery query, CancellationToken cancellationToken)
@@ -200,14 +89,7 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
-        try
-        {
-            return await _marsDbContext.PostTypes.Where(s => query.Ids.Contains(s.Id)).ExecuteDeleteAsync(cancellationToken);
-        }
-            catch (Exception error) when (PostScalarStorage.ValidationError(error) is { } validation)
-        {
-            throw validation;
-        }
+        return await PostTypeDefinitions.DeleteAsync(_marsDbContext, query.Ids.ToArray(), cancellationToken);
     }
 
     /// <summary>
@@ -258,7 +140,9 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
 
-        return (await InternalDetail.ToListAsync(cancellationToken)).ToDetailList();
+        return _marsDbContext.Database.IsNpgsql()
+            ? await PostTypeDefinitions.ReadAsync(_marsDbContext, null, null, cancellationToken)
+            : (await InternalDetail.ToListAsync(cancellationToken)).ToDetailList();
     }
 
     IQueryable<PostTypeEntity> ListFilterQuery(ListPostTypeQuery query) => _listAllQuery

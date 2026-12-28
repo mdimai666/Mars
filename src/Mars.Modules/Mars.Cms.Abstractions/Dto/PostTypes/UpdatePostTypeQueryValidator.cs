@@ -11,6 +11,7 @@ public class UpdatePostTypeQueryValidator : AbstractValidator<UpdatePostTypeQuer
 {
     public UpdatePostTypeQueryValidator(IMetaModelTypesLocator metaModelTypesLocator, IPostRepository postRepository)
     {
+        RuleFor(x => x.ExpectedVersion).NotNull();
         RuleFor(x => x).SetValidator(new GeneralPostTypeQueryValidator());
 
         RuleFor(x => x)

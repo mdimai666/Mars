@@ -85,19 +85,12 @@ public class MetaFieldEntity : IBasicEntity
     // Relations
 
     public virtual ICollection<PostMetaValueEntity>? PostMetaValues { get; set; }
-    public virtual ICollection<UserMetaValueEntity>? UserMetaValues { get; set; }
-    public virtual ICollection<PostCategoryMetaValueEntity>? PostCategoryMetaValues { get; set; }
 
     // Поле принадлежит ровно одному типу (1:1 из трёх владельцев)
 
     public Guid? PostTypeId { get; set; }
     public virtual PostTypeEntity? PostType { get; set; }
 
-    public Guid? UserTypeId { get; set; }
-    public virtual UserTypeEntity? UserType { get; set; }
-
-    public Guid? PostCategoryTypeId { get; set; }
-    public virtual PostCategoryTypeEntity? PostCategoryType { get; set; }
 
     #region ENUMS
     public static readonly EMetaFieldType[] ENumbers = MetaValueBase.ENumbers;

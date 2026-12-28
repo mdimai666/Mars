@@ -180,11 +180,11 @@ public class GetPostCategoryTests : ApplicationTests
         var client = AppFixture.GetClient();
 
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToList();
         var typeName = PostCategoryTypeEntity.DefaultTypeName;
         var postType = ef.PostCategoryTypes.Include(s => s.MetaFields).First(s => s.TypeName == typeName);
         postType.MetaFields = metaFields;
-        await ef.MetaFields.AddRangeAsync(metaFields);
+        await ef.NonPostMetaFields.AddRangeAsync(metaFields);
 
         var createdPostCategory = _fixture.Create<PostCategoryEntity>();
 
@@ -212,11 +212,11 @@ public class GetPostCategoryTests : ApplicationTests
         var client = AppFixture.GetClient();
 
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToList();
         var typeName = PostCategoryTypeEntity.DefaultTypeName;
         var postType = ef.PostCategoryTypes.Include(s => s.MetaFields).First(s => s.TypeName == typeName);
         postType.MetaFields = metaFields;
-        await ef.MetaFields.AddRangeAsync(metaFields);
+        await ef.NonPostMetaFields.AddRangeAsync(metaFields);
 
         var createdPostCategory = _fixture.Create<PostCategoryEntity>();
 

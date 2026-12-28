@@ -70,6 +70,7 @@ public class EditPostSystemFieldEditorTests : BaseE2ETests
         var request = new UpdatePostTypeRequest
         {
             Id = detail.Id,
+            ExpectedVersion = detail.Version,
             Title = detail.Title,
             TypeName = detail.TypeName,
             Tags = detail.Tags,

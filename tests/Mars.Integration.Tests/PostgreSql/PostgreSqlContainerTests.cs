@@ -3,6 +3,7 @@ using Mars.Data.Constants;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.OwnedTypes.MetaFields;
+using Mars.Data.Options;
 using Mars.Data.PostgreSQL;
 using Mars.Data.Repositories.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ namespace Mars.Integration.Tests.PostgreSql;
 
 public sealed class PostgreSqlContainerTests : IAsyncLifetime
 {
+    private const string BeforeCatalogMove = "20261228164000_SplitCmsPostFieldValues";
+
     private readonly PostgreSqlContainer _postgreSqlContainer = new PostgreSqlBuilder("postgres:15-alpine").Build();
 
     public ValueTask InitializeAsync()
@@ -62,7 +65,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             CREATE VIEW public.mt_view_unrelated AS SELECT 1 AS value;
             """, cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
 
         var views = await db.Database.SqlQueryRaw<bool>("""
             SELECT to_regclass('public.mt_view_article') IS NULL
@@ -75,7 +78,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingPostFieldValues_SeparatesIdentityFromPayloadAndCanRollBack()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228162000_RouteCmsFieldValueWrites";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -106,7 +109,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         // The type and field identifiers are GUIDs formatted as hexadecimal.
         var setPrice = $"UPDATE cms.post_type_{type.Id:N} SET field_{price.Id:N} = {{0}} WHERE post_id = {{1}}";
         await db.Database.ExecuteSqlRawAsync(setPrice, [17.75m, post.Id], cancellationToken);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
 
         (await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (
@@ -196,7 +199,6 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             CREATE ROLE cms_content_reader;
             GRANT USAGE ON SCHEMA cms, public TO cms_content_reader;
             GRANT SELECT ON ALL TABLES IN SCHEMA cms TO cms_content_reader;
-            GRANT SELECT ON public.meta_fields TO cms_content_reader;
             GRANT EXECUTE ON FUNCTION cms.scalar_eav_column(integer) TO cms_content_reader;
             """, cancellationToken);
 
@@ -311,7 +313,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingOptionalDecimalField_BackfillsStorageAndCascadesOnTypeDeletion()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previousMigration = "20261228081623_CreateCmsPostTypeStorage";
         await migrator.MigrateAsync(previousMigration, cancellationToken);
@@ -326,14 +328,14 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var tableName = $"post_type_{type.Id:N}";
         var columnName = $"field_{price.Id:N}";
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         (await ColumnExistsAsync()).Should().BeTrue();
 
         await migrator.MigrateAsync(previousMigration, cancellationToken);
         (await ColumnExistsAsync()).Should().BeFalse();
         (await db.MetaFields.AnyAsync(field => field.Id == price.Id, cancellationToken)).Should().BeTrue();
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         (await ColumnExistsAsync()).Should().BeTrue();
         await db.PostTypes.Where(postType => postType.Id == type.Id).ExecuteDeleteAsync(cancellationToken);
         (await db.Database.SqlQuery<bool>($"""
@@ -353,7 +355,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingScalarFieldDefinitions_BackfillsOnlyOptionalScalars()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previousMigration = "20261228090000_CreateCmsPostTypeFieldStorage";
         await migrator.MigrateAsync(previousMigration, cancellationToken);
@@ -415,7 +417,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingDecimalValues_BackfillsAndSynchronizesTransactionalChanges()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228092000_CreateCmsPostTypeScalarFieldStorage";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -443,7 +445,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         db.PostMetaValues.Add(value);
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         (await ReadPriceAsync()).Should().Be(12.3456789m);
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -453,7 +455,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         }
         (await ReadPriceAsync()).Should().Be(12.3456789m);
 
-        await using var backfillDb = CreateMarsDbContextFactory().CreateInstance();
+        await using var backfillDb = CreateHistoricalContext().CreateInstance();
         await backfillDb.Database.OpenConnectionAsync(cancellationToken);
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -476,7 +478,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         (await db.PostMetaValues.Where(v => v.Id == value.Id).Select(v => v.Decimal).SingleAsync(cancellationToken))
             .Should().Be(55.125m);
         await SetPriceAsync(72.25m);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         (await ReadPriceAsync()).Should().Be(72.25m);
 
         Task<int> SetPriceAsync(decimal newPrice) => db.PostMetaValues.Where(v => v.Id == value.Id)
@@ -492,7 +494,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingScalarValues_CopiesNativeTypesAndRetainsEavOnDowngrade()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228094000_SyncCmsPostDecimalValues";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -531,7 +533,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertTypedValuesAsync();
         var intField = fields[EMetaFieldType.Int].Id;
         await db.PostMetaValues.Where(value => value.MetaFieldId == intField)
@@ -551,7 +553,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var intColumn = $"SELECT field_{intField:N} AS \"Value\" FROM cms.post_type_{type.Id:N} WHERE post_id = {{0}}";
         (await db.Database.SqlQueryRaw<int?>(intColumn, post.Id).SingleAsync(cancellationToken)).Should().BeNull();
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertTypedValuesAsync();
 
         async Task AssertTypedValuesAsync()
@@ -572,7 +574,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_RequiredScalarWithIncompleteLegacyData_LeavesMissingValuesOnEavUntilActivation()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228100000_SyncCmsPostScalarValues";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -602,7 +604,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         });
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         var activeIds = await PostScalarStorage.RequiredFieldIdsAsync(db, [active.Id, pending.Id], cancellationToken);
         activeIds.Should().Equal(active.Id);
         var initial = await PostScalarStorage.Query(db, type.Id, [active.Id, pending.Id], [post.Id]).SingleAsync(cancellationToken);
@@ -618,7 +620,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var legacyValue = await db.PostMetaValues.Where(value => value.MetaFieldId == pending.Id)
             .Select(value => value.StringShort).SingleAsync(cancellationToken);
         legacyValue.Should().Be("legacy-code");
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         (await PostScalarStorage.RequiredFieldIdsAsync(db, [active.Id, pending.Id], cancellationToken))
             .Should().BeEquivalentTo([active.Id, pending.Id]);
 
@@ -634,7 +636,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingScalarList_BackfillsStableItemsAndPreservesEavOnDowngrade()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228102000_RequireCmsPostScalarValues";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -677,9 +679,9 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         });
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertItemsAsync();
-        var flag = await PostScalarStorage.QueryList(db, type.Id, [availability.Id], [post.Id]).SingleAsync(cancellationToken);
+        var flag = await ReadListAsync(type.Id, availability.Id).SingleAsync(cancellationToken);
         flag.Bool.Should().BeFalse();
         flag.HasValue.Should().BeTrue();
 
@@ -704,7 +706,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var rows = await db.PostMetaValues.AsNoTracking().Where(value => value.PostId == post.Id && value.MetaFieldId == price.Id)
             .OrderBy(value => value.Index).ThenBy(value => value.Id).ToListAsync(cancellationToken);
         rows.Select(value => (value.Id, value.Index, value.Decimal)).Should().Equal(expected);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertItemsAsync();
 
         async Task AssertItemsAsync()
@@ -714,15 +716,27 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         }
 
         Task<List<PostScalarStorage>> ReadTypedAsync(Guid typeId)
-            => PostScalarStorage.QueryList(db, typeId, [price.Id], [post.Id])
+            => ReadListAsync(typeId, price.Id)
                 .OrderBy(value => value.Index).ThenBy(value => value.ValueId).ToListAsync(cancellationToken);
+
+        IQueryable<PostScalarStorage> ReadListAsync(Guid typeId, Guid fieldId)
+            => db.Database.SqlQuery<PostScalarStorage>($"""
+                SELECT value.post_id, value.field_id, value.value_id, value."index",
+                    num_nonnulls(value."bool", value."decimal") > 0 AS has_value, value."bool",
+                    value."int", value."long", value."float", value."decimal", value.date_time,
+                    value.string_short, value.string_text
+                FROM cms.post_scalar_list_values AS value
+                JOIN cms.posts AS post ON post.id = value.post_id
+                JOIN public.meta_fields AS field ON field.id = value.field_id AND field.post_type_id = post.post_type_id
+                WHERE post.post_type_id = {typeId} AND value.field_id = {fieldId} AND value.post_id = {post.Id}
+                """);
     }
 
     [Fact]
     public async Task Migrate_ExistingPostChoices_CopiesIdsAndPreservesEavOnDowngrade()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228104000_SyncCmsPostScalarListValues";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -764,7 +778,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         db.PostMetaValues.AddRange(chosen, sequence);
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertChoicesAsync();
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
@@ -787,10 +801,18 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var retained = await db.PostMetaValues.AsNoTracking().Where(value => value.Id == sequence.Id)
             .Select(value => value.VariantsIds).SingleAsync(cancellationToken);
         retained.Should().Equal(sequence.VariantsIds);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertChoicesAsync();
 
-        Task<List<PostChoiceStorage>> ReadChoicesAsync() => PostChoiceStorage.Query(db, type.Id, [single.Id, many.Id], [post.Id])
+        Task<List<PostChoiceStorage>> ReadChoicesAsync() => db.Database.SqlQuery<PostChoiceStorage>($"""
+                SELECT choice.value_id, choice.post_id, choice.field_id, choice."index",
+                    choice.variant_id, choice.variants_ids
+                FROM cms.post_choice_values AS choice
+                JOIN cms.posts AS post ON post.id = choice.post_id
+                JOIN public.meta_fields AS field ON field.id = choice.field_id AND field.post_type_id = post.post_type_id
+                WHERE post.post_type_id = {type.Id} AND choice.post_id = {post.Id}
+                  AND choice.field_id = ANY({new[] { single.Id, many.Id }})
+                """)
             .ToListAsync(cancellationToken);
 
         async Task AssertChoicesAsync()
@@ -806,7 +828,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingPostReferences_CopiesValidLinksAndRetainsUnresolvedLegacyValues()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228110000_SyncCmsPostChoiceValues";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -834,7 +856,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         }));
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertValidReferenceAsync();
         var error = await Assert.ThrowsAsync<PostgresException>(async () =>
             await db.Posts.Where(post => post.Id == target.Id)
@@ -846,7 +868,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var legacy = await db.PostMetaValues.Where(value => value.PostId == source.Id && value.MetaFieldId == relation.Id)
             .OrderBy(value => value.Index).Select(value => value.ModelId).ToListAsync(cancellationToken);
         legacy.Should().Equal(target.Id, missing, wrongType.Id);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertValidReferenceAsync();
 
         var generic = new MetaFieldEntity
@@ -882,7 +904,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_ExistingPostMedia_BackfillsValidFilesAndCascadesOnFileDeletion()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await using var db = CreateHistoricalContext().CreateInstance();
         var migrator = db.GetService<IMigrator>();
         const string previous = "20261228112000_SyncCmsPostReferenceValues";
         await migrator.MigrateAsync(previous, cancellationToken);
@@ -914,12 +936,12 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
 
         var references = PostReferenceStorage.Query(db, type.Id, [field.Id], [post.Id]);
         var values = db.PostMetaValues.Where(value => value.PostId == post.Id && value.MetaFieldId == field.Id);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertBackfillAsync();
         await migrator.MigrateAsync(previous, cancellationToken);
         (await values.OrderBy(value => value.Index).Select(value => value.ModelId).ToListAsync(cancellationToken))
             .Should().Equal(file.Id, missing, file.Id);
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync(BeforeCatalogMove, cancellationToken);
         await AssertBackfillAsync();
 
         var invalid = await Assert.ThrowsAsync<PostgresException>(() => values.Where(value => value.Index == 0)
@@ -942,6 +964,38 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             var stored = await references.OrderBy(value => value.Index).ToListAsync(cancellationToken);
             stored.Select(value => value.Index).Should().Equal(0, 2);
             stored.Select(value => value.TargetId).Should().Equal(file.Id, file.Id);
+        }
+    }
+
+    private HistoricalContextFactory CreateHistoricalContext() => new(new()
+    {
+        ConnectionString = _postgreSqlContainer.GetConnectionString(),
+        ProviderName = DatabaseProviderConstants.PostgreSQL,
+    });
+
+    private sealed class HistoricalContextFactory(DatabaseConnectionOpt connection) : IMarsDbContextFactory
+    {
+        private readonly MarsDbContextPostgreSQLFactory _factory = new(connection);
+
+        public void OptionsBuilderAction(DbContextOptionsBuilder options)
+        {
+            _factory.OptionsBuilderAction(options);
+            options.EnableServiceProviderCaching(false);
+            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new MarsDbContextOptionExtension(this));
+        }
+
+        public MarsDbContext CreateInstance()
+        {
+            var options = new DbContextOptionsBuilder<MarsDbContext>();
+            OptionsBuilderAction(options);
+            return new MarsDbContext(options.Options);
+        }
+
+        public void OnModelCreating(ModelBuilder builder)
+        {
+            _factory.OnModelCreating(builder);
+            builder.Entity<NonPostMetaFieldEntity>().ToTable("non_post_fields", "public");
+            builder.Entity<MetaFieldEntity>().ToTable("meta_fields", "public");
         }
     }
 

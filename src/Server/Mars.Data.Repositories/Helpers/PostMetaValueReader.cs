@@ -17,7 +17,7 @@ public static class PostMetaValueReader
                 ARRAY(
                     SELECT post.id
                     FROM cms.posts AS post
-                    JOIN public.meta_fields AS field ON field.post_type_id = post.post_type_id
+                    JOIN cms.meta_fields AS field ON field.post_type_id = post.post_type_id
                     WHERE field.id = {fieldId}
                 ),
                 ARRAY[{fieldId}]::uuid[],

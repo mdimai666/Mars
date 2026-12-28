@@ -42,7 +42,7 @@ public static class UserFixtureCustomizeExtension
     public static async Task<UserEntity> AppendUserTypeMetaFieldsAndCreateUserWithMetaValues(this IFixture _fixture, MarsDbContext ef)
     {
         var createdUser = _fixture.Create<UserEntity>();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToArray();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToArray();
         var userType = ef.UserTypes.Include(s => s.MetaFields).First(s => s.TypeName == UserTypeEntity.DefaultTypeName);
         userType.MetaFields = [.. metaFields];
         var metaValues = metaFields.Select(mf =>

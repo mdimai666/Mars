@@ -12,30 +12,30 @@ internal static class MetaValueMapping
         {
             Id = entity.Id,
             ModelId = entity.ModelId,
-            Type = (MetaFieldType)entity.MetaField.Type,
+            Type = (MetaFieldType)entity.FieldDefinition.Type,
             Index = entity.Index,
             //Value = entity.Get(),
             Value = ConvertObjectValue(entity),
             VariantId = entity.VariantId,
             VariantsIds = entity.VariantsIds,
-            MetaField = entity.MetaField!.ToDto(),
+            MetaField = entity.FieldDefinition!.ToDto(),
         };
 
     internal static object? ConvertObjectValue(MetaValueBase metaValue)
     {
-        if (metaValue.MetaField.Type == EMetaFieldType.Select)
+        if (metaValue.FieldDefinition.Type == EMetaFieldType.Select)
         {
-            return metaValue.MetaField.Variants.FirstOrDefault(s => s.Id == metaValue.VariantId)?.ToDto();
+            return metaValue.FieldDefinition.Variants.FirstOrDefault(s => s.Id == metaValue.VariantId)?.ToDto();
         }
-        else if (metaValue.MetaField.Type == EMetaFieldType.SelectMany)
+        else if (metaValue.FieldDefinition.Type == EMetaFieldType.SelectMany)
         {
             if (metaValue is PostMetaValueEntity)
             {
-                var variants = metaValue.MetaField.Variants.ToLookup(variant => variant.Id);
+                var variants = metaValue.FieldDefinition.Variants.ToLookup(variant => variant.Id);
                 return metaValue.VariantsIds.Select(id => variants[id].FirstOrDefault())
                     .OfType<MetaFieldVariant>().Select(variant => variant.ToDto()).ToArray();
             }
-            return metaValue.MetaField.Variants.Where(s => metaValue.VariantsIds.Contains(s.Id)).Select(s => s.ToDto()).ToArray();
+            return metaValue.FieldDefinition.Variants.Where(s => metaValue.VariantsIds.Contains(s.Id)).Select(s => s.ToDto()).ToArray();
         }
         else
         {
@@ -47,7 +47,7 @@ internal static class MetaValueMapping
         => entities.Select(ToDto).ToList();
 
     public static IReadOnlyDictionary<string, MetaValueDto> ToDictionaryDto(this IEnumerable<MetaValueBase> entities)
-        => entities.GroupBy(s => s.MetaField.Key)
+        => entities.GroupBy(s => s.FieldDefinition.Key)
                    .ToDictionary(g => g.Key, g =>
                    {
                        // мульти-значения (несколько строк на поле) не теряются в словаре
@@ -96,7 +96,7 @@ internal static class MetaValueMapping
 
             VariantId = entity.VariantId,
             VariantsIds = entity.VariantsIds,
-            MetaField = entity.MetaField!.ToDto(),
+            MetaField = entity.FieldDefinition!.ToDto(),
             ModelId = entity.ModelId,
         };
 
@@ -104,7 +104,7 @@ internal static class MetaValueMapping
         => entities.Select(ToDetailDto).ToList();
 
     public static IReadOnlyDictionary<string, MetaValueDetailDto> ToDictionaryDetailDto(this IEnumerable<MetaValueBase> entities)
-        => entities.GroupBy(s => s.MetaField.Key)
+        => entities.GroupBy(s => s.FieldDefinition.Key)
                    .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Index).ThenBy(s => s.Id).First().ToDetailDto());
 
     public static TValue ToEntity<TValue>(this ModifyMetaValueDetailQuery dto) where TValue : MetaValueBase, new()

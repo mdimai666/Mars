@@ -67,6 +67,7 @@ public class PostSingleValidatorTests
         => new()
         {
             Id = postType.Id,
+            ExpectedVersion = postType.Version,
             Title = postType.Title,
             TypeName = postType.TypeName,
             Tags = [],

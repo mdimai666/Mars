@@ -55,7 +55,7 @@ public class UpdateUserTypeTests : ApplicationTests
 
         var postType = _fixture.Create<UserTypeEntity>();
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToArray();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToArray();
         postType.MetaFields = [.. metaFields];
         ef.UserTypes.Add(postType);
         ef.SaveChanges();

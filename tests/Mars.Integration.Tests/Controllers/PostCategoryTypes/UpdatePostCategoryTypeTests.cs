@@ -55,7 +55,7 @@ public class UpdatePostCategoryTypeTests : ApplicationTests
 
         var postCategoryType = _fixture.Create<PostCategoryTypeEntity>();
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToArray();
+        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToArray();
         postCategoryType.MetaFields = [.. metaFields];
         ef.PostCategoryTypes.Add(postCategoryType);
         ef.SaveChanges();

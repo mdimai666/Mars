@@ -83,7 +83,7 @@ internal static class PostTypeMapping
     public static PostStatusEntity ToEntity(this PostStatusDto query, DateTimeOffset? modifiedAt)
         => new()
         {
-            Id = query.Id,
+            Id = query.Id == Guid.Empty ? Guid.CreateVersion7() : query.Id,
             Title = query.Title,
             Slug = query.Slug,
             Color = query.Color,
@@ -92,23 +92,21 @@ internal static class PostTypeMapping
             ModifiedAt = modifiedAt,
         };
 
-    public static PostTypeEntity UpdateEntity(this PostTypeEntity entity, UpdatePostTypeQuery query)
-    {
-        entity.Title = query.Title;
-        entity.TypeName = query.TypeName;
-        entity.Tags = query.Tags.ToList();
-        entity.EnabledFeatures = query.EnabledFeatures.ToList();
-        entity.Disabled = query.Disabled;
-        entity.Visibility = (EPostTypeVisibility)query.Visibility;
-        entity.ImageFieldKey = query.ImageFieldKey;
-
-        // параметры системных полей живут в общих опциях типа; null в запросе — сохранённые не трогаем
-        if (query.SystemFields is not null)
-            entity.Options = entity.Options.WithSystemFields(query.SystemFields);
-
-        entity.ModifiedAt = DateTimeOffset.Now;
-        return entity;
-    }
+    public static PostTypeEntity ToEntity(this UpdatePostTypeQuery query)
+        => new()
+        {
+            Id = query.Id,
+            Title = query.Title,
+            TypeName = query.TypeName,
+            Tags = query.Tags.ToList(),
+            EnabledFeatures = query.EnabledFeatures.ToList(),
+            Disabled = query.Disabled,
+            Visibility = (EPostTypeVisibility)query.Visibility,
+            ImageFieldKey = query.ImageFieldKey,
+            Statuses = query.PostStatusList.Select(status => status.ToEntity(null)).ToList(),
+            MetaFields = query.MetaFields.ToEntity(),
+            Options = ((JsonNode?)null).WithSystemFields(query.SystemFields),
+        };
 
     public static PostTypePresentation ToDto(this PostTypePresentationEntity? entity)
         => entity is null

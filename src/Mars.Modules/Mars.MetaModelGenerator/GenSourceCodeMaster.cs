@@ -5,12 +5,13 @@ using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Interfaces;
 using Mars.Core.Extensions;
 using Mars.Data.Entities;
+using Mars.Data.Extensions;
 
 namespace Mars.MetaModelGenerator;
 
 public class GenSourceCodeMaster
 {
-    public const string selectExpressionGetterName = "selectExpression";
+    public const string selectExpressionGetterName = PostModelProjection.SelectorFieldName;
 
     /// <summary>
     /// Создает исходный код для Модели с MetaFields делая поля часью модели. Для запросов через ef

@@ -9,7 +9,6 @@
         <ProjectReference Include="..\..\Server\Mars.Data.Infrastructure\Mars.Data.Infrastructure.csproj" />
         <ProjectReference Include="..\..\Server\Mars.Server.Abstractions\Mars.Server.Abstractions.csproj" />
         <ProjectReference Include="..\Mars.Cms.Abstractions\Mars.Cms.Abstractions.csproj" />
-        <ProjectReference Include="..\Mars.MetaModelGenerator\Mars.MetaModelGenerator.csproj" />
         <ProjectReference Include="..\Mars.QueryLang\Mars.QueryLang.csproj" />
         <ProjectReference Include="..\Mars.SiteEngine.Abstractions\Mars.SiteEngine.Abstractions.csproj" />
     </ItemGroup>

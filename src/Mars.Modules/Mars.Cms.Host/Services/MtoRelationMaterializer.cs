@@ -1,18 +1,15 @@
 using System.Collections;
-using System.Reflection;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
+using Mars.Data.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mars.Cms.Host.Services;
 
 internal class MtoRelationMaterializer : IMtoRelationMaterializer
 {
-    // имя статического поля селекта совпадает с GenSourceCodeMaster.selectExpressionGetterName
-    const string SelectExpressionFieldName = "selectExpression";
-
     private readonly MarsDbContext _marsDbContext;
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
 
@@ -119,23 +116,10 @@ internal class MtoRelationMaterializer : IMtoRelationMaterializer
         _metaModelTypesLocator.TryUpdateMetaModelMtoRuntimeCompiledTypes();
         if (!_metaModelTypesLocator.MetaMtoModelsCompiledTypeDict.TryGetValue(typeName, out var mto)) return [];
 
-        var selectExpression = mto.CreatedType
-            .GetField(SelectExpressionFieldName, BindingFlags.Static | BindingFlags.Public)?
-            .GetValue(null);
-        if (selectExpression is null) return [];
-
         var query = _marsDbContext.Posts.AsNoTracking()
                                     .Where(s => s.PostType.TypeName == typeName && ids.Contains(s.Id));
 
-        var selectMethod = typeof(Queryable)
-            .GetMethods(BindingFlags.Static | BindingFlags.Public)
-            .First(mi => mi.Name == nameof(Queryable.Select)
-                        && mi.IsGenericMethodDefinition
-                        && mi.GetParameters().Length == 2
-                        && mi.GetParameters()[1].Name == "selector")
-            .MakeGenericMethod(typeof(PostEntity), mto.CreatedType);
-
-        var projected = (IEnumerable)selectMethod.Invoke(null, [query, selectExpression])!;
+        var projected = PostModelProjection.Apply(_marsDbContext, query, mto.CreatedType);
 
         var idProp = mto.CreatedType.GetProperty(nameof(Mars.Core.Interfaces.IHasId.Id))!;
         var result = new Dictionary<Guid, object>();

@@ -53,6 +53,9 @@ public class MarsDbContextPostgreSQLFactory(DatabaseConnectionOpt connectionOpt)
     {
         builder.ApplyConfigurationsFromAssembly(GetType().Assembly);
         builder.UseSerialColumns();
+        builder.HasDbFunction(typeof(MarsDbContext).GetMethod(nameof(MarsDbContext.ReadCmsPostMetaValues))!)
+               .HasName("read_post_meta_values")
+               .HasSchema("cms");
     }
 
 }

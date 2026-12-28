@@ -4,7 +4,7 @@ using Mars.Core.Features;
 using Mars.Data.Common;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
-using Mars.MetaModelGenerator;
+using Mars.Data.Extensions;
 using Mars.QueryLang.Services;
 using Mars.SiteEngine.Abstractions.Templators;
 using Microsoft.EntityFrameworkCore;
@@ -132,33 +132,14 @@ public class QueryLangLinqDatabaseQueryHandler : IQueryLangLinqDatabaseQueryHand
 
         if (typeof(PostEntity) == metaModelType.BaseEntityType)
         {
-            var query = _marsDbContext.Posts.Include(s => s.MetaValues!)
-                                                .ThenInclude(s => s.MetaField)
-                                            .Include(s => s.User)
-                                            .Include(s => s.PostType)
-                                            .AsNoTracking()
-                                            .Where(s => s.PostType.TypeName == metaModelType.EntityUri[1]);
-            return ApplySelectExpression(query, metaModelType.MetaEntityModelType);
+            var query = _marsDbContext.Posts.AsNoTracking()
+                .Where(post => post.PostType.TypeName == metaModelType.EntityUri[1]);
+            return PostModelProjection.Apply(_marsDbContext, query, metaModelType.MetaEntityModelType);
         }
         else
         {
             throw new NotImplementedException();
         }
-    }
-
-    IQueryable? ApplySelectExpression(IQueryable<PostEntity> query, Type compiledType)
-    {
-        var selectExpression = compiledType.GetField(GenSourceCodeMaster.selectExpressionGetterName, BindingFlags.Static | BindingFlags.Public).GetValue(null)!;
-
-        MethodInfo selectMethod = typeof(Queryable)
-              .GetMethods(BindingFlags.Static | BindingFlags.Public)
-              .First(mi => mi.Name == nameof(Queryable.Select)
-                         && mi.IsGenericMethodDefinition
-                         && mi.GetParameters().Length == 2
-                && mi.GetParameters()[1].Name == "selector")
-              .MakeGenericMethod(typeof(PostEntity), compiledType);
-
-        return selectMethod.Invoke(query, [query, selectExpression]) as IQueryable;
     }
 
     async Task<IEnumerable<object>> ExecuteUnionExpressions(string linqExpression, XInterpreter ppt, CancellationToken cancellationToken)

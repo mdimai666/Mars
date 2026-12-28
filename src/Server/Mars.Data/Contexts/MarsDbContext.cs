@@ -98,6 +98,9 @@ public partial class MarsDbContext : IdentityDbContext<UserEntity, RoleEntity, G
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 
+    public IQueryable<PostMetaValueEntity> ReadCmsPostMetaValues(Guid[] postIds, Guid[]? fieldIds, bool retainUnresolvedReferences)
+        => FromExpression(() => ReadCmsPostMetaValues(postIds, fieldIds, retainUnresolvedReferences));
+
     public void ChangeTrackerClearIfPooled()
     {
         if (IsPooled) ChangeTracker.Clear();

@@ -135,12 +135,19 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     public async Task Handle_SumAverageOnMetaIntField_TranslateOnPostgres()
     {
         // Arrange
-        await _setupDataHelper.SetupPostTypeAndPosts(
+        var (postType, posts) = await _setupDataHelper.SetupPostTypeAndPosts(
             "sumavgType",
             [new() { Id = Guid.NewGuid(), Type = EMetaFieldType.Int, Key = "price", Title = "Price" }],
             3,
             (post, i) => post.Slug = $"sumavg-{i}",
             (post, i) => [new() { Type = EMetaFieldType.Int, Int = (i + 1) * 10 }]);
+
+        var postId = posts.Single(post => post.Slug == "sumavg-2").Id;
+        var fieldId = postType.MetaFields!.Single().Id;
+        var db = AppFixture.MarsDbContext();
+        // Both SQL identifiers consist of fixed prefixes and GUID hex digits.
+        var update = $"UPDATE cms.post_type_{postType.Id:N} SET field_{fieldId:N} = 60 WHERE post_id = {{0}}";
+        await db.Database.ExecuteSqlRawAsync(update, postId);
 
         // Act
         var sum = await _handler.Handle("sumavgType.Sum(price)", new(), default);
@@ -148,9 +155,9 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var max = await _handler.Handle("sumavgType.Max(price)", new(), default);
 
         // Assert
-        sum.Should().Be(60);
-        average.Should().Be(20d);
-        max.Should().Be(30);
+        sum.Should().Be(90);
+        average.Should().Be(30d);
+        max.Should().Be(60);
     }
 
     [IntegrationFact]

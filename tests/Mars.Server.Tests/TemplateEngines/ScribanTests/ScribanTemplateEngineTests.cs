@@ -3,7 +3,7 @@ using Mars.TemplateEngine.Providers.ScribanProvider;
 
 namespace Mars.Server.Tests.TemplateEngines.ScribanTests;
 
-public class ScribanTemplateEngineTests : ITemplateEngineInterfaceTests
+public class ScribanTemplateEngineTests
 {
     // Тест 1: Обычный рендеринг (Без кэша)
     [Fact]

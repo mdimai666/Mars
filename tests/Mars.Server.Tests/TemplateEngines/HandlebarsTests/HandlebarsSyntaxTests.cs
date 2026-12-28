@@ -3,7 +3,7 @@ using Mars.TemplateEngine.Providers.HandlebarsProvider;
 
 namespace Mars.Server.Tests.TemplateEngines.HandlebarsTests;
 
-public class HandlebarsSyntaxTests : ITemplateEngineSyntaxTests
+public class HandlebarsSyntaxTests
 {
     // 1. Тест: Вывод переменной
     [Fact]

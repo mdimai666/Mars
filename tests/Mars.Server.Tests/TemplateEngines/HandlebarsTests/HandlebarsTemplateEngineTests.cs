@@ -3,7 +3,7 @@ using Mars.TemplateEngine.Providers.HandlebarsProvider;
 
 namespace Mars.Server.Tests.TemplateEngines.HandlebarsTests;
 
-public class HandlebarsTemplateEngineTests : ITemplateEngineInterfaceTests
+public class HandlebarsTemplateEngineTests
 {
     // Тест 1: Обычный рендеринг (Без кэша)
     [Fact]

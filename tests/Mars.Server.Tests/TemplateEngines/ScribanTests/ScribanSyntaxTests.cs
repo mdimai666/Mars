@@ -3,7 +3,7 @@ using Mars.TemplateEngine.Providers.ScribanProvider;
 
 namespace Mars.Server.Tests.TemplateEngines.ScribanTests;
 
-public class ScribanSyntaxTests : ITemplateEngineSyntaxTests
+public class ScribanSyntaxTests
 {
     // 1. Тест: Вывод переменной
     [Fact]

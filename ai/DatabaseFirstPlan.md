@@ -1,7 +1,7 @@
 # PostgreSQL First и динамические реляционные модели Mars
 
 > 2026-12-28. Этап A завершён. Для сравнения на этапе B зафиксирован [контрольный вариант грида EF/EAV](../benchmarks/Benchmarks.DatabaseQuery/A4.md).
-> Следующая задача — **B1**, минимальная модель товара и производителя на изолированной PostgreSQL.
+> B1 завершён. Следующая задача — **B2**, единая транзакция для записи поста и расширения.
 > [Порядок работы](#как-выполнять-план) · [Проверки](#как-проверять-результат) · [Журнал](#журнал)
 > · [Прогноз стоимости и фактические затраты](./DatabaseFirstCostEstimate.md)
 
@@ -111,7 +111,7 @@
 
 ## B. Проверить гипотезу на изолированном PostgreSQL
 
-- [ ] **B1. Минимальная модель.** В Testcontainers создать Manufacturer и Product
+- [x] **B1. Минимальная модель.** В Testcontainers создать Manufacturer и Product
   с расширениями по `post_id`. Добавить товар без цены, затем nullable-колонку
   `price` на живом процессе. Старый товар доступен, цену можно заполнить.
 - [ ] **B2. Единая транзакция.** Сохранить пост через EF и расширение через Npgsql.
@@ -250,6 +250,13 @@ dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj
 
 Для остальных этапов выбирать затронутые проекты через `dotnet test --project <путь.csproj>`.
 
+Проверка B1 на PostgreSQL 14 через Testcontainers.
+
+```powershell
+dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
+    --filter-class Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests
+```
+
 | Область | Дополнительные проверки |
 |---|---|
 | B–C, F–G | PostgreSQL через Testcontainers, включая блокировки, конкуренцию, транзакции и перезапуск |
@@ -266,6 +273,7 @@ dotnet test --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj
 | 2026-12-27 | A2. На каждом из двух размеров повторены контрольные выборки на чистой PostgreSQL 14 | A3 |
 | 2026-12-27 | A3. На 100 тыс. товаров с тремя колонками p50 HTTP 65 мс без фильтра, 1 295 мс с диапазоном цены. [CSV и планы](../benchmarks/Benchmarks.DatabaseQuery/A3.md) | A4 |
 | 2026-12-28 | A4. На 100 тыс. товаров с диапазоном цены и тремя метаколонками p50 HTTP снизилась с 1 295 до 168 мс. A1 прошёл, в группе API постов 33 успешных теста и 2 пропуска. [Замеры и решение по индексам](../benchmarks/Benchmarks.DatabaseQuery/A4.md) | B1 |
+| 2026-12-28 | B1. На PostgreSQL 14 прошли 2 из 2 тестов. После `ADD COLUMN price numeric NULL` на открытом соединении существующий товар сохранил производителя, вернул `NULL` и принял цену `125.75`. Внешний ключ отклонил смену типа поста с существующим расширением. Прогон рабочего дерева с B1 на `1097a231`. [Тест](../tests/Mars.Integration.Tests/PostgreSql/PostgreSqlContainerTests.cs) | B2 |
 
 ### A1. Ответы HTTP до оптимизации
 

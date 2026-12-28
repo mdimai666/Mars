@@ -4,11 +4,12 @@ using Mars.Contracts.Common;
 using Mars.Core.Exceptions;
 using Mars.Core.Extensions;
 using Mars.Data.Repositories.Helpers;
+using Mars.Identity.Abstractions.Interfaces;
 using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRepository
+internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContext request) : IFeedbackRepository
 {
     private const string Columns = """
         id, created_at, title, feedback_type, content, coalesce(email, author_email), coalesce(phone, author_phone),
@@ -22,14 +23,17 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRep
     public async Task<FeedbackDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
         => (await ReadAsync([id], true, MapDetail, cancellationToken)).SingleOrDefault();
 
-    public Task<Guid> Create(CreateFeedbackQuery query, CancellationToken cancellationToken)
+    public async Task<FeedbackDetail> Create(CreateFeedbackQuery query, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(query);
         var kind = (int)Enum.Parse<FeedbackType>(query.Type);
-        return source.ScalarAsync<Guid>("SELECT cms.create_feedback($1, $2, $3, $4, $5::text, $6::text, $7, $8::uuid)",
-            cancellationToken, Guid.CreateVersion7(), query.Title, kind, query.Content, query.Email, query.Phone,
-            query.FilledUsername, query.AuthorizedUserId);
+        await using var command = source.CreateCommand("""
+            SELECT id, created_at, title, feedback_type, content, email, phone, filled_username, is_authorized_user, is_read
+            FROM cms.create_feedback($1::jsonb, $2, $3, $4, $5, $6::text, $7::text, $8::text)
+            """, CmsUserContext.Serialize(request), Guid.CreateVersion7(), query.Title, kind, query.Content, query.Email,
+            query.Phone, query.FilledUsername);
+        return (await CmsSql.ReadAsync(command, MapDetail, cancellationToken)).Single();
     }
 
     public async Task Update(UpdateFeedbackQuery query, CancellationToken cancellationToken)
@@ -37,14 +41,16 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRep
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(query);
         var kind = (int)Enum.Parse<FeedbackType>(query.Type);
-        if (!await source.ScalarAsync<bool>("SELECT cms.update_feedback_type($1, $2)", cancellationToken, query.Id, kind))
+        if (!await source.ScalarAsync<bool>("SELECT cms.update_feedback_type($1::jsonb, $2, $3)", cancellationToken,
+            CmsUserContext.Serialize(request), query.Id, kind))
             throw new NotFoundException();
     }
 
     public async Task<bool> MarkRead(Guid id, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return await source.ScalarAsync<bool?>("SELECT cms.mark_feedback_read($1)", cancellationToken, id)
+        return await source.ScalarAsync<bool?>("SELECT cms.mark_feedback_read($1::jsonb, $2)", cancellationToken,
+            CmsUserContext.Serialize(request), id)
             ?? throw new NotFoundException();
     }
 
@@ -63,14 +69,15 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRep
     private Task<int> DeleteFeedbacksAsync(Guid[] ids, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return source.ScalarAsync<int>("SELECT cms.delete_feedbacks($1)", cancellationToken, ids);
+        return source.ScalarAsync<int>("SELECT cms.delete_feedbacks($1::jsonb, $2)", cancellationToken,
+            CmsUserContext.Serialize(request), ids);
     }
 
     public Task<int> Count(bool? isRead, DateTimeOffset? createdSince, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return source.ScalarAsync<int>("SELECT cms.count_feedbacks($1::boolean, $2::timestamptz)", cancellationToken,
-            isRead, createdSince?.ToUniversalTime());
+        return source.ScalarAsync<int>("SELECT cms.count_feedbacks($1::jsonb, $2::boolean, $3::timestamptz)", cancellationToken,
+            CmsUserContext.Serialize(request), isRead, createdSince?.ToUniversalTime());
     }
 
     public void Dispose() => _disposed = true;
@@ -86,9 +93,9 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRep
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         await using var command = source.CreateCommand($"""
-            SELECT {Columns} FROM cms.read_feedbacks($1::uuid[], NULL, NULL, $2)
+            SELECT {Columns} FROM cms.read_feedbacks($1::jsonb, $2::uuid[], NULL, NULL, $3)
             ORDER BY created_at DESC, id
-            """, ids, includeAuthor);
+            """, CmsUserContext.Serialize(request), ids, includeAuthor);
         return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
 
@@ -114,10 +121,10 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source) : IFeedbackRep
         var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
         await using var command = source.CreateCommand($"""
             SELECT {Columns}{total}
-            FROM cms.read_feedbacks(NULL, $1::boolean, $2::text, false) AS feedback
+            FROM cms.read_feedbacks($1::jsonb, NULL, $2::boolean, $3::text, false) AS feedback
             ORDER BY {order}
-            OFFSET $3 LIMIT $4
-            """, query.IsRead, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+            OFFSET $4 LIMIT $5
+            """, CmsUserContext.Serialize(request), query.IsRead, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
         return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
     }
 

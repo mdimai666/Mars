@@ -7,6 +7,7 @@ using Mars.Data.Repositories;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.Extensions;
+using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,7 @@ public class CreateFeedbackTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task CreateFeedback_RequestAnonim_Succeeds()
+    public async Task CreateFeedback_AnonymousRequestWithAuthorOverride_StoresNoAccount()
     {
         //Arrange
         _ = nameof(FeedbackRepository.Create);
@@ -33,7 +34,12 @@ public class CreateFeedbackTests : ApplicationTests
         var feedback = _fixture.Create<CreateFeedbackRequest>();
 
         //Act
-        var resultId = await client.Request(_apiUrl).PostJsonAsync(feedback).CatchUserActionError().ReceiveJson<Guid?>();
+        var body = new
+        {
+            feedback.Title, feedback.Phone, feedback.Email, feedback.Type, feedback.FilledUsername, feedback.Content,
+            AuthorizedUserId = UserConstants.TestUserId,
+        };
+        var resultId = await client.Request(_apiUrl).PostJsonAsync(body).CatchUserActionError().ReceiveJson<Guid?>();
 
         //Assert
         resultId.Should().NotBeNull();

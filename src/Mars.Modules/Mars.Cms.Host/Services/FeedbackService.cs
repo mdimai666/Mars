@@ -45,8 +45,7 @@ internal class FeedbackService : IFeedbackService
     {
         await _validatorFactory.ValidateAndThrowAsync(query, cancellationToken);
 
-        var id = await _feedbackRepository.Create(query, cancellationToken);
-        var created = (await GetDetail(id, cancellationToken))!;
+        var created = await _feedbackRepository.Create(query, cancellationToken);
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.FeedbackAdd(), created);//TODO: сделать явный тип.
         _eventManager.TriggerEvent(payload);

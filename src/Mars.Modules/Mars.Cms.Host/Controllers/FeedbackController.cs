@@ -7,7 +7,6 @@ using Mars.Contracts.Common;
 using Mars.Core.Constants;
 using Mars.Core.Exceptions;
 using Mars.Excel.Abstractions;
-using Mars.Identity.Abstractions.Interfaces;
 using Mars.Server.Abstractions.ExceptionFilters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -26,16 +25,13 @@ namespace Mars.Cms.Host.Controllers;
 public class FeedbackController : ControllerBase
 {
     private readonly IFeedbackService _feedbackService;
-    private readonly IRequestContext _requestContext;
     private readonly IExcelService _excelService;
 
     public FeedbackController(
         IFeedbackService feedbackService,
-        IRequestContext requestContext,
         IExcelService excelService)
     {
         _feedbackService = feedbackService;
-        _requestContext = requestContext;
         _excelService = excelService;
     }
 
@@ -60,7 +56,7 @@ public class FeedbackController : ControllerBase
     [ProducesResponseType(HttpConstants.UserActionErrorCode466, Type = typeof(UserActionResult))]
     public async Task<ActionResult<Guid>> Create([FromBody] CreateFeedbackRequest request, CancellationToken cancellationToken)
     {
-        var created = await _feedbackService.Create(request.ToQuery(_requestContext.User?.Id), cancellationToken);
+        var created = await _feedbackService.Create(request.ToQuery(), cancellationToken);
         return Created("{id}", created.Id);
     }
 

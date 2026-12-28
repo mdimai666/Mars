@@ -9,11 +9,12 @@ using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Repositories.Helpers;
+using Mars.Identity.Abstractions.Interfaces;
 using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-public sealed class CmsQueryRepository(NpgsqlDataSource source)
+public sealed class CmsQueryRepository(NpgsqlDataSource source, IRequestContext request)
 {
     public enum Result { List, First, Count, Any }
 
@@ -31,7 +32,7 @@ public sealed class CmsQueryRepository(NpgsqlDataSource source)
         [typeof(PostCategoryDetail)] = new("cms.post_categories AS row", "Id", "Id Slug Title CreatedAt ModifiedAt"),
         [typeof(PostCategoryTypeDetail)] = new("cms.post_category_types AS row", "Id", "Id TypeName Title CreatedAt ModifiedAt"),
         [typeof(NavMenuDetail)] = new("cms.nav_menus AS row", "Id", "Id Slug Title Disabled CreatedAt ModifiedAt"),
-        [typeof(FeedbackDetail)] = new("cms.feedbacks AS row", "Id", "Id Title Content Email Phone IsRead CreatedAt ModifiedAt"),
+        [typeof(FeedbackDetail)] = new("cms.read_feedbacks($1::jsonb, NULL, NULL, NULL, false) AS row", "Id", "Id Title Content Email Phone IsRead CreatedAt ModifiedAt"),
         [typeof(PostStatusQueryModel)] = new("cms.post_statuses AS row", "Id", "Id PostTypeId Title Slug", true),
         [typeof(PostTypePresentationQueryModel)] = new("cms.post_type_presentations AS row", "PostTypeId", "PostTypeId", true),
         [typeof(PostFieldQueryModel)] = new("cms.meta_fields AS row", "Id", "Id PostTypeId Key Title", true),
@@ -71,6 +72,8 @@ public sealed class CmsQueryRepository(NpgsqlDataSource source)
     {
         var definition = _sources[type];
         var arguments = new List<object?>();
+        if (type == typeof(FeedbackDetail))
+            arguments.Add(CmsUserContext.Serialize(request));
         var conditions = new List<string>();
         var joins = new Dictionary<string, (string Sql, string Column, Type Type)>();
         if (postType is not null)

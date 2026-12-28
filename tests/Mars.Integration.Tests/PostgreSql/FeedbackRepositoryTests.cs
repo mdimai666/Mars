@@ -2,7 +2,11 @@ using FluentAssertions;
 using Mars.Cms.Abstractions.Dto.Feedbacks;
 using Mars.Core.Exceptions;
 using Mars.Data.Repositories;
+using Mars.Data.Repositories.Helpers;
+using Mars.Identity.Abstractions.Dto.Users;
+using Mars.Identity.Abstractions.Interfaces;
 using Npgsql;
+using NSubstitute;
 
 namespace Mars.Integration.Tests.PostgreSql;
 
@@ -10,15 +14,20 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
 {
     private readonly NpgsqlDataSource _source;
     private readonly FeedbackRepository _repository;
-    private readonly Guid _authorId;
+    private readonly IRequestContext _request = Substitute.For<IRequestContext>();
     private readonly List<Guid> _ids = [];
 
     public FeedbackRepositoryTests(CmsSqlFixture fixture)
     {
         using var connection = fixture.CreateApplicationConnection();
         _source = NpgsqlDataSource.Create(connection.ConnectionString);
-        _repository = new FeedbackRepository(_source);
-        _authorId = fixture.AuthorId;
+        _repository = new FeedbackRepository(_source, _request);
+        _request.User.Returns(new RequestContextUser
+        {
+            Id = fixture.AuthorId, FirstName = "Test", LastName = "Author", MiddleName = null,
+            Email = null, PhoneNumber = null, BirthDate = null, Gender = default,
+            UserName = "test", Roles = ["Admin"], AvatarUrl = null,
+        });
     }
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
@@ -32,7 +41,7 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
 
     private async Task<Guid> CreateFeedbackAsync(bool isRead = false)
     {
-        var id = await _repository.Create(new()
+        var created = await _repository.Create(new()
         {
             Title = "Test feedback",
             Type = nameof(FeedbackType.InfoMessage),
@@ -40,8 +49,8 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
             Email = null,
             FilledUsername = "Tester",
             Content = "Content",
-            AuthorizedUserId = null,
         }, CancellationToken.None);
+        var id = created.Id;
         _ids.Add(id);
         if (isRead)
             await _repository.MarkRead(id, CancellationToken.None);
@@ -60,11 +69,11 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
             Type = FeedbackType.InfoMessage.ToString(),
             FilledUsername = "Tester",
             Content = "Content",
-            AuthorizedUserId = null,
         };
 
         // Act
-        var id = await _repository.Create(query, CancellationToken.None);
+        var created = await _repository.Create(query, CancellationToken.None);
+        var id = created.Id;
         _ids.Add(id);
 
         // Assert
@@ -85,7 +94,8 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
         changed.Should().BeTrue();
         var entity = await _repository.GetDetail(id, CancellationToken.None);
         entity!.IsRead.Should().BeTrue();
-        await using var command = _source.CreateCommand("SELECT modified_at FROM cms.read_feedbacks($1, NULL, NULL, false)");
+        await using var command = _source.CreateCommand("SELECT modified_at FROM cms.read_feedbacks($1::jsonb, $2, NULL, NULL, false)");
+        command.Parameters.AddWithValue(CmsUserContext.Serialize(_request));
         command.Parameters.AddWithValue(new[] { id });
         (await command.ExecuteScalarAsync()).Should().BeOfType<DateTime>();
     }
@@ -130,7 +140,7 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
     public async Task GetDetail_AuthorizedAuthorWithMissingContactUsesAccountDetails()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var id = await _repository.Create(new()
+        var created = await _repository.Create(new()
         {
             Title = "Authorized feedback",
             Type = nameof(FeedbackType.Question),
@@ -138,14 +148,69 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
             Email = null,
             FilledUsername = null!,
             Content = "",
-            AuthorizedUserId = _authorId,
         }, cancellationToken);
+        var id = created.Id;
         _ids.Add(id);
 
         var detail = await _repository.GetDetail(id, cancellationToken);
         detail!.IsAuthorizedUser.Should().BeTrue();
         detail.FilledUsername.Should().Be("Author Test");
         (await _repository.Get(id, cancellationToken))!.FilledUsername.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Feedback_AnonymousAndNonAdmin_CanSubmitButCannotReadOrModerate()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var id = await CreateFeedbackAsync();
+        var admin = _request.User;
+        try
+        {
+            foreach (var user in new[] { null, admin! with { Roles = ["User"] } })
+            {
+                _request.User.Returns(user);
+                var created = await _repository.Create(new()
+                {
+                    Title = "Public submission", Type = nameof(FeedbackType.InfoMessage),
+                    Phone = null, Email = null, FilledUsername = "Tester", Content = "Content",
+                }, cancellationToken);
+                _ids.Add(created.Id);
+                created.IsAuthorizedUser.Should().Be(user is not null);
+
+                (await _repository.GetDetail(id, cancellationToken)).Should().BeNull();
+                (await _repository.Count(null, null, cancellationToken)).Should().Be(0);
+                var markRead = () => _repository.MarkRead(id, cancellationToken);
+                (await markRead.Should().ThrowAsync<PostgresException>()).Which.SqlState
+                    .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+                var delete = () => _repository.DeleteMany(new() { Ids = [id, created.Id] }, cancellationToken);
+                (await delete.Should().ThrowAsync<PostgresException>()).Which.SqlState
+                    .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+            }
+        }
+        finally
+        {
+            _request.User.Returns(admin);
+        }
+
+        (await _repository.GetDetail(id, cancellationToken))!.IsRead.Should().BeFalse();
+        (await _repository.Count(null, null, cancellationToken)).Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{"roles":["Admin"]}""")]
+    [InlineData("""{"user_id":"invalid","roles":["Admin"]}""")]
+    [InlineData("""{"user_id":"ab7a74e2-229f-45a3-ab78-59771a05d721","roles":{"Admin":true}}""")]
+    public async Task MarkRead_InvalidSqlContext_RejectsOperation(string? actor)
+    {
+        var id = await CreateFeedbackAsync();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var markRead = () => _source.ScalarAsync<bool>("SELECT cms.mark_feedback_read($1::jsonb, $2)",
+            cancellationToken, actor, id);
+
+        (await markRead.Should().ThrowAsync<PostgresException>()).Which.SqlState
+            .Should().Be(PostgresErrorCodes.InsufficientPrivilege);
+        (await _repository.GetDetail(id, cancellationToken))!.IsRead.Should().BeFalse();
     }
 
     [Fact]

@@ -180,7 +180,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task Handle_FirstTypedModel_LoadsPostMenuAndFeedbackRelations()
+    public async Task Handle_FirstTypedModel_AnonymousUserCannotReadFeedbackRelation()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var services = AppFixture.ServiceProvider;
@@ -203,16 +203,16 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
             Id = null, Title = "Example menu", Slug = "relation-menu", Disabled = false, Tags = [], MenuItems = [],
             Class = "", Style = "", Roles = [], RolesInverse = false,
         }, cancellationToken);
-        var feedbackId = await feedback.Create(new()
+        var createdFeedback = await feedback.Create(new()
         {
-            Title = "Example feedback", Content = "", Email = null, Phone = null, AuthorizedUserId = null,
+            Title = "Example feedback", Content = "", Email = null, Phone = null,
             Type = nameof(FeedbackType.InfoMessage), FilledUsername = "",
         }, cancellationToken);
         var sourceId = await posts.Create(Post("source",
         [
             ModifyMetaValueDetailQuery.GetBlank(reference) with { ModelId = targetId },
             ModifyMetaValueDetailQuery.GetBlank(menuField) with { ModelId = menuId },
-            ModifyMetaValueDetailQuery.GetBlank(feedbackField) with { ModelId = feedbackId },
+            ModifyMetaValueDetailQuery.GetBlank(feedbackField) with { ModelId = createdFeedback.Id },
         ]), cancellationToken);
         services.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
@@ -220,7 +220,11 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         source.Id.Should().Be(sourceId);
         source.GetType().GetProperty("linked_post")!.GetValue(source).Should().BeAssignableTo<PostQueryModel>().Which.Id.Should().Be(targetId);
         source.GetType().GetProperty("linked_menu")!.GetValue(source).Should().BeOfType<NavMenuDetail>().Which.Id.Should().Be(menuId);
-        source.GetType().GetProperty("linked_feedback")!.GetValue(source).Should().BeOfType<FeedbackDetail>().Which.Id.Should().Be(feedbackId);
+        source.GetType().GetProperty("linked_feedback")!.GetValue(source).Should().BeNull();
+
+        (await _handler.Handle("Feedbacks.Count()", new(), cancellationToken)).Should().Be(0);
+        (await _handler.Handle("Feedbacks.Any()", new(), cancellationToken)).Should().Be(false);
+        (await _handler.Handle("Feedbacks.FirstOrDefault()", new(), cancellationToken)).Should().BeNull();
 
         static CreatePostTypeQuery Type(string name, MetaFieldDto[] fields) => new()
         {

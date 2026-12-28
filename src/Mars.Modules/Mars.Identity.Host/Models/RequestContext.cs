@@ -25,7 +25,7 @@ internal class RequestContext : IRequestContext
     {
         if (_init) return (_user, _roles);
         _init = true;
-        if (_httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated == false) return (_user, _roles);
+        if (_httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated != true) return (_user, _roles);
 
         // Резолв по Id из claim, а не по username: после переименования в старом JWT/cookie
         // остаётся прежнее имя, и поиск по нему потерял бы авторизацию до истечения токена.

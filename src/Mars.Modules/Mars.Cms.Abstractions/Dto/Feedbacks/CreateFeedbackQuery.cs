@@ -8,7 +8,6 @@ public record CreateFeedbackQuery
     public required string Type { get; init; }
     public required string FilledUsername { get; init; }
     public required string Content { get; init; }
-    public required Guid? AuthorizedUserId { get; init; }
 
 }
 

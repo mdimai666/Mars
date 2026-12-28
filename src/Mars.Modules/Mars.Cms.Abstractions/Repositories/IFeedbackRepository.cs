@@ -8,7 +8,7 @@ public interface IFeedbackRepository : IDisposable
 {
     Task<FeedbackSummary?> Get(Guid id, CancellationToken cancellationToken);
     Task<FeedbackDetail?> GetDetail(Guid id, CancellationToken cancellationToken);
-    Task<Guid> Create(CreateFeedbackQuery query, CancellationToken cancellationToken);
+    Task<FeedbackDetail> Create(CreateFeedbackQuery query, CancellationToken cancellationToken);
 
     /// <exception cref="NotFoundException"/>
     Task Update(UpdateFeedbackQuery query, CancellationToken cancellationToken);

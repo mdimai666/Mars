@@ -5,7 +5,7 @@ namespace Mars.Cms.Abstractions.Dto.Feedbacks;
 
 public static class FeedbackRequestExtensions
 {
-    public static CreateFeedbackQuery ToQuery(this CreateFeedbackRequest request, Guid? authorizedUserId)
+    public static CreateFeedbackQuery ToQuery(this CreateFeedbackRequest request)
         => new()
         {
             Title = request.Title,
@@ -14,7 +14,6 @@ public static class FeedbackRequestExtensions
             Email = request.Email,
             Content = request.Content,
             FilledUsername = request.FilledUsername,
-            AuthorizedUserId = authorizedUserId
         };
     public static UpdateFeedbackQuery ToQuery(this UpdateFeedbackRequest request)
         => new()

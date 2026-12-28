@@ -10,6 +10,7 @@ using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.Extensions;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Controllers.PostTypes;
@@ -44,6 +45,13 @@ public class DeletePostTypeTests : ApplicationTests
 
         var postTypeEntity = ef.PostTypes.FirstOrDefault(s => s.Id == deletingId);
         postTypeEntity.Should().BeNull();
+        var storageTable = $"cms.post_type_{deletingId:N}";
+        var storageRemoved = await ef.Database.SqlQuery<bool>($"""
+            SELECT to_regclass({storageTable}) IS NULL AND NOT EXISTS (
+                SELECT 1 FROM cms.post_type_storage WHERE post_type_id = {deletingId}
+            ) AS "Value"
+            """).SingleAsync(TestContext.Current.CancellationToken);
+        storageRemoved.Should().BeTrue();
     }
 
     [IntegrationFact]

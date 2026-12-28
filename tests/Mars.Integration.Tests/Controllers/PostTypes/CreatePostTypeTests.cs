@@ -62,6 +62,17 @@ public sealed class CreatePostTypeTests : ApplicationTests
         res.StatusCode.Should().Be(StatusCodes.Status201Created);
         result.Should().NotBeNull();
         var ef = AppFixture.MarsDbContext();
+        var storageExists = await ef.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1
+                FROM cms.post_type_storage
+                WHERE post_type_id = {postTypeRequest.Id}
+                  AND applied_version = 1
+                  AND to_regclass('cms.' || quote_ident(table_name)) IS NOT NULL
+            ) AS "Value"
+            """).SingleAsync(TestContext.Current.CancellationToken);
+        storageExists.Should().BeTrue();
+
         var postTypeEntity = ef.PostTypes.Include(s => s.MetaFields)
                                          .Include(s => s.Statuses)
                                          .FirstOrDefault(s => s.Id == postTypeRequest.Id);

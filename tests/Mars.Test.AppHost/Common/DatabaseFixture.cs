@@ -95,6 +95,10 @@ public class DatabaseFixture : IDatabaseFixture
 
     public async Task Reset()
     {
+        // Remove dynamic storage through the CMS delete trigger before Respawn clears the tables.
+        await using var db = DbContext;
+        await db.PostTypes.ExecuteDeleteAsync();
+
         await using var connection = new NpgsqlConnection(_container.GetConnectionString() + ";Include Error Detail=True;");
         await connection.OpenAsync();
         await _respawner.ResetAsync(connection);

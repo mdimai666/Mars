@@ -23,4 +23,8 @@
         <ProjectReference Include="..\Mars.Data\Mars.Data.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+        <EmbeddedResource Include="CmsMigrations\*.sql" />
+    </ItemGroup>
+
 </Project>

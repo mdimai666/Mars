@@ -46,11 +46,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     public async Task Migrate_EmptyDatabase_CreatesSchemasAndPreservesDataOnRepeat()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var factory = new MarsDbContextPostgreSQLFactory(new()
-        {
-            ConnectionString = _postgreSqlContainer.GetConnectionString(),
-            ProviderName = DatabaseProviderConstants.PostgreSQL
-        });
+        var factory = CreateMarsDbContextFactory();
 
         await using var db = factory.CreateInstance();
         await db.Database.MigrateAsync(cancellationToken);
@@ -66,11 +62,44 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             SELECT to_regclass('core.users') IS NOT NULL
                AND to_regclass('cms.posts') IS NOT NULL
                AND to_regclass('cms.ix_posts_slug_lower') IS NOT NULL
+               AND to_regclass('cms.post_type_storage') IS NOT NULL
                AND to_regclass('public.files') IS NOT NULL
                AND to_regclass('public.meta_fields') IS NOT NULL AS "Value"
             """).SingleAsync(cancellationToken);
         schemaReady.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task CreatePostType_Rollback_RemovesCatalogRowAndExtensionTable()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        await db.Database.MigrateAsync(cancellationToken);
+
+        var typeId = Guid.NewGuid();
+        var tableName = $"cms.post_type_{typeId:N}";
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            db.PostTypes.Add(new PostTypeEntity { Id = typeId, TypeName = "product", Title = "Product" });
+            await db.SaveChangesAsync(cancellationToken);
+            (await StorageMatches(expected: true)).Should().BeTrue();
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        (await StorageMatches(expected: false)).Should().BeTrue();
+        (await db.PostTypes.AnyAsync(t => t.Id == typeId, cancellationToken)).Should().BeFalse();
+
+        Task<bool> StorageMatches(bool expected) => db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM cms.post_type_storage WHERE post_type_id = {typeId}) = {expected}
+                AND (to_regclass({tableName}) IS NOT NULL) = {expected} AS "Value"
+            """).SingleAsync(cancellationToken);
+    }
+
+    private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()
+    {
+        ConnectionString = _postgreSqlContainer.GetConnectionString(),
+        ProviderName = DatabaseProviderConstants.PostgreSQL
+    });
 
     [Fact]
     public async Task AddPriceColumn_ExistingProduct_PreservesProductAndAllowsPriceUpdate()

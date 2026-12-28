@@ -35,7 +35,10 @@ public static class MarsDbStartup
         public string LastMigration { get; set; } = string.Empty;
         public int SeedVersion { get; set; }
         public string AppVersion { get; set; } = string.Empty;
+        public DatabaseTarget? Target { get; set; }
     }
+
+    sealed record DatabaseTarget(string Host, int Port, string Database, string? SearchPath);
 
     /// <summary>
     /// Дешёвая проверка файла состояния до создания DbContext: если последняя миграция,
@@ -47,7 +50,8 @@ public static class MarsDbStartup
         if (migrateOptions is not { AutoMigrate: true }) return false;
 
         var state = ReadMigrationState();
-        if (state is null) return false;
+        var target = GetDatabaseTarget(configuration);
+        if (state is null || target is null || state.Target != target) return false;
 
         var lastMigration = GetLastMigrationId(services);
         if (lastMigration is null) return false;
@@ -57,12 +61,13 @@ public static class MarsDbStartup
                && state.AppVersion == GetAppVersion(services);
     }
 
-    public static void SaveDatabaseState(this IServiceProvider services, ILogger? logger = null)
+    public static void SaveDatabaseState(this IServiceProvider services, IConfiguration configuration, ILogger? logger = null)
     {
         try
         {
             var lastMigration = GetLastMigrationId(services);
-            if (lastMigration is null) return;
+            var target = GetDatabaseTarget(configuration);
+            if (lastMigration is null || target is null) return;
 
             var path = GetMigrationStateFilePath();
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -71,6 +76,7 @@ public static class MarsDbStartup
                 LastMigration = lastMigration,
                 SeedVersion = SeedDataVersion,
                 AppVersion = GetAppVersion(services),
+                Target = target,
             };
             File.WriteAllText(path, JsonSerializer.Serialize(state, StateJsonOptions));
         }
@@ -96,6 +102,18 @@ public static class MarsDbStartup
 
     static string GetMigrationStateFilePath() =>
         Path.Combine(Directory.GetCurrentDirectory(), "data", MigrationStateFileName);
+
+    static DatabaseTarget? GetDatabaseTarget(IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString)) return null;
+
+        var settings = new NpgsqlConnectionStringBuilder(connectionString);
+        if (string.IsNullOrWhiteSpace(settings.Host) || string.IsNullOrWhiteSpace(settings.Database))
+            return null;
+
+        return new(settings.Host, settings.Port, settings.Database, settings.SearchPath);
+    }
 
     static string GetAppVersion(IServiceProvider services) =>
         services.GetService<IMarsStartupInfo>()?.Version ?? string.Empty;

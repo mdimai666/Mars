@@ -184,7 +184,7 @@ public static class MarsWebAppStartup
             app.Services.SeedData(builder.Configuration, _logger, migrated);
             var migrateOptions = builder.Configuration.GetSection(AppDatabaseMigrationOptions.SectionName).Get<AppDatabaseMigrationOptions>();
             if (migrateOptions is { AutoMigrate: true })
-                app.Services.SaveDatabaseState(_logger);
+                app.Services.SaveDatabaseState(builder.Configuration, _logger);
         }
 
         app.UseForwardedHeaders(new ForwardedHeadersOptions

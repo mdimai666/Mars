@@ -10,7 +10,7 @@ public class OptionEntityConfiguration : IEntityTypeConfiguration<OptionEntity>
 {
     public void Configure(EntityTypeBuilder<OptionEntity> entity)
     {
-        entity.ToTable("options");
+        entity.ToTable("options", "core");
 
         entity.Property(e => e.CreatedAt)
             .IgnorePropertyFromUpdate()

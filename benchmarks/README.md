@@ -13,7 +13,7 @@
 
 ### Требования
 
-- **Docker Desktop** (запущен) — стенд поднимает PostgreSQL 14 через Testcontainers;
+- **Docker Desktop** (запущен) — стенд поднимает PostgreSQL 15 через Testcontainers;
 - **k6 v2** — `winget install GrafanaLabs.k6`;
 - **.NET SDK 10**.
 
@@ -170,7 +170,7 @@ Docker Desktop (WSL2), PostgreSQL 14 в контейнере, 1000 постов 
 ## Данные для грида товаров (Benchmarks.DatabaseQuery)
 
 Из корня репозитория при работающем Docker Desktop запустите проверку одного
-из двух наборов. Каждый процесс поднимает временную PostgreSQL 14 через
+из двух наборов. Каждый процесс поднимает временную PostgreSQL 15 через
 Testcontainers. Локальная БД Mars не нужна.
 
 ```powershell
@@ -211,7 +211,7 @@ dotnet run --no-build -c Release --project benchmarks/Benchmarks.DatabaseQuery -
 dotnet run --no-build -c Release --project benchmarks/Benchmarks.DatabaseQuery -- --grid 100000
 ```
 
-Для каждого размера родительский процесс готовит отдельную PostgreSQL 14 и запускает
+Для каждого размера родительский процесс готовит отдельную PostgreSQL 15 и запускает
 20 процессов Mars по очереди. В последнем процессе дополнительно измеряются прогретые
 запросы. Стенд сохраняет выборки, сводку, индексы и планы в
 `Benchmarks.DatabaseQuery/results/<размер>/`. Повторный запуск перезаписывает

@@ -119,7 +119,7 @@ public class DataSourceTests : BaseWebApiClientTests
 
         var posts = result.Groups.SelectMany(g => g.Objects).FirstOrDefault(o => o.Name == "posts");
         posts.Should().NotBeNull();
-        posts!.Id.Should().Be("public.posts");
+        posts!.Id.Should().Be("cms.posts");
         posts.DefaultLanguage.Should().Be(DatasourceLanguage.Sql);
         posts.Fields.Should().NotBeEmpty();
         posts.Fields.Should().Contain(c => c.IsKey);
@@ -211,7 +211,7 @@ public class DataSourceTests : BaseWebApiClientTests
         var client = GetWebApiClient();
 
         //Act
-        var result = await client.Datasource().Query("default", new DatasourceRequest { Query = "SELECT COUNT(id) FROM posts" });
+        var result = await client.Datasource().Query("default", new DatasourceRequest { Query = "SELECT COUNT(id) FROM cms.posts" });
 
         //Assert
         result.Ok.Should().BeTrue(result.Message);

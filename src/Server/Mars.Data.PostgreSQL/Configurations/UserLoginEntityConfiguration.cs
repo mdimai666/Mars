@@ -9,7 +9,7 @@ public class UserLoginEntityConfiguration : IEntityTypeConfiguration<UserLoginEn
 {
     public void Configure(EntityTypeBuilder<UserLoginEntity> entity)
     {
-        entity.ToTable("user_logins");
+        entity.ToTable("user_logins", "core");
 
         entity.Property(x => x.LoginProvider).HasColumnType($"varchar({DefaultNameMaxLength})");
         entity.Property(x => x.ProviderKey).HasColumnType($"varchar({DefaultNameMaxLength})");

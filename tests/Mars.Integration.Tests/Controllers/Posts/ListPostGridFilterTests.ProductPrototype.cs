@@ -39,7 +39,7 @@ public partial class ListPostGridFilterTests
 
         var (priceKey, manufacturerKey) = await SeedProductEavAsync(products, manufacturers, cancellationToken);
 
-        await using var prototype = new PostgreSqlBuilder("postgres:14").Build();
+        await using var prototype = new PostgreSqlBuilder("postgres:15-alpine").Build();
         await prototype.StartAsync(cancellationToken);
         await using var connection = new NpgsqlConnection(prototype.GetConnectionString());
         await connection.OpenAsync(cancellationToken);

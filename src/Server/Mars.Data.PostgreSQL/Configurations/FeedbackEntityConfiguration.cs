@@ -10,7 +10,7 @@ public class FeedbackEntityConfiguration : IEntityTypeConfiguration<FeedbackEnti
 {
     public void Configure(EntityTypeBuilder<FeedbackEntity> entity)
     {
-        entity.ToTable("feedbacks");
+        entity.ToTable("feedbacks", "cms");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

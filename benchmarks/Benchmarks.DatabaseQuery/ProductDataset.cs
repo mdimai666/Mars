@@ -49,14 +49,14 @@ internal static class ProductDataset
         {
             var end = Math.Min(count, start + BatchSize - 1);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO posts (id, post_type_id, user_id, title, slug, tags, lang_code, created_at)
+                INSERT INTO cms.posts (id, post_type_id, user_id, title, slug, tags, lang_code, created_at)
                 SELECT ('a2000002-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
                        {ProductTypeId}, {UserConstants.TestUserId},
                        'Product ' || lpad(n::text, 6, '0'), 'product-' || lpad(n::text, 6, '0'),
                        ARRAY[]::varchar[], 'en', {Epoch} + n * interval '1 second'
                 FROM generate_series({start}, {end}) AS n;
 
-                INSERT INTO post_meta_values
+                INSERT INTO cms.post_meta_values
                     (id, post_id, meta_field_id, type, "index", variants_ids, created_at,
                      "decimal", model_id, string_short, "int")
                 SELECT ('a2000003-0000-0000-' || lpad(f."order"::text, 4, '0') || '-' || lpad(n::text, 12, '0'))::uuid,
@@ -68,12 +68,12 @@ internal static class ProductDataset
                        CASE WHEN f.key = 'sku' THEN 'SKU-' || lpad(n::text, 6, '0') END,
                        CASE WHEN f."order" > 3 THEN (n * f."order" + {Seed}) % 10000 END
                 FROM generate_series({start}, {end}) AS n
-                CROSS JOIN meta_fields f
+                CROSS JOIN public.meta_fields f
                 WHERE f.post_type_id = {ProductTypeId} AND (f.key <> 'price' OR n % 10 <> 0);
                 """);
         }
 
-        await db.Database.ExecuteSqlRawAsync("ANALYZE posts; ANALYZE meta_fields; ANALYZE post_meta_values;");
+        await db.Database.ExecuteSqlRawAsync("ANALYZE cms.posts; ANALYZE public.meta_fields; ANALYZE cms.post_meta_values;");
         fixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
     }
 

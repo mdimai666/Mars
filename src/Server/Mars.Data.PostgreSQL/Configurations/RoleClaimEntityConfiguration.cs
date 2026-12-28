@@ -9,7 +9,7 @@ public class RoleClaimEntityConfiguration : IEntityTypeConfiguration<RoleClaimEn
 {
     public void Configure(EntityTypeBuilder<RoleClaimEntity> entity)
     {
-        entity.ToTable("role_claims");
+        entity.ToTable("role_claims", "core");
 
         entity.Property(x => x.ClaimType).HasColumnType($"varchar({DefaultShortValueMaxLength})");
         entity.Property(x => x.ClaimValue).HasColumnType($"varchar({DefaultShortValueMaxLength})");

@@ -8,7 +8,7 @@ public class UserRoleEntityConfiguration : IEntityTypeConfiguration<UserRoleEnti
 {
     public void Configure(EntityTypeBuilder<UserRoleEntity> entity)
     {
-        entity.ToTable("user_roles");
+        entity.ToTable("user_roles", "core");
 
     }
 }

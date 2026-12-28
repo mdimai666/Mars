@@ -11,7 +11,7 @@ public class UserTypeEntityConfiguration : IEntityTypeConfiguration<UserTypeEnti
 {
     public void Configure(EntityTypeBuilder<UserTypeEntity> entity)
     {
-        entity.ToTable("user_types");
+        entity.ToTable("user_types", "core");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

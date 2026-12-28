@@ -9,7 +9,7 @@ public class UserPasskeyEntityConfiguration : IEntityTypeConfiguration<UserPassk
 {
     public void Configure(EntityTypeBuilder<UserPasskeyEntity> entity)
     {
-        entity.ToTable("user_passkeys");
+        entity.ToTable("user_passkeys", "core");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

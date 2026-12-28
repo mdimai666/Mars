@@ -9,7 +9,7 @@ public class PostCategoryMetaValueEntityConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<PostCategoryMetaValueEntity> entity)
     {
-        entity.ToTable("post_category_meta_values");
+        entity.ToTable("post_category_meta_values", "cms");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

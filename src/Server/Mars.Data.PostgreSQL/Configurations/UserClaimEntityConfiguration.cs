@@ -9,7 +9,7 @@ public class UserClaimEntityConfiguration : IEntityTypeConfiguration<UserClaimEn
 {
     public void Configure(EntityTypeBuilder<UserClaimEntity> entity)
     {
-        entity.ToTable("user_claims");
+        entity.ToTable("user_claims", "core");
 
         entity.Property(x => x.ClaimType).HasColumnType($"varchar({DefaultShortValueMaxLength})");
         entity.Property(x => x.ClaimValue).HasColumnType($"varchar({DefaultShortValueMaxLength})");

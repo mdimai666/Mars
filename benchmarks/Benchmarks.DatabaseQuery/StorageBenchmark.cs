@@ -30,11 +30,11 @@ internal static class StorageBenchmark
         var specValues = string.Join(",\n", specs.Select(name => $"max(v.int) FILTER (WHERE f.key = '{name}')"));
         var sql = $"""
             CREATE SCHEMA content;
-            CREATE TABLE content.manufacturer (post_id uuid PRIMARY KEY REFERENCES posts(id));
+            CREATE TABLE content.manufacturer (post_id uuid PRIMARY KEY REFERENCES cms.posts(id));
             INSERT INTO content.manufacturer
-                SELECT id FROM posts WHERE post_type_id = @manufacturer_type;
+                SELECT id FROM cms.posts WHERE post_type_id = @manufacturer_type;
             CREATE TABLE content.product (
-                post_id uuid PRIMARY KEY REFERENCES posts(id),
+                post_id uuid PRIMARY KEY REFERENCES cms.posts(id),
                 price numeric,
                 manufacturer_id uuid REFERENCES content.manufacturer(post_id),
                 sku text,
@@ -46,12 +46,12 @@ internal static class StorageBenchmark
                    (array_agg(v.model_id) FILTER (WHERE f.key = 'manufacturer'))[1],
                    max(v.string_short) FILTER (WHERE f.key = 'sku'),
                    {specValues}
-            FROM post_meta_values v JOIN meta_fields f ON f.id = v.meta_field_id
+            FROM cms.post_meta_values v JOIN public.meta_fields f ON f.id = v.meta_field_id
             WHERE f.post_type_id = @product_type
             GROUP BY v.post_id;
 
             CREATE TABLE content.product_jsonb (
-                post_id uuid PRIMARY KEY REFERENCES posts(id),
+                post_id uuid PRIMARY KEY REFERENCES cms.posts(id),
                 data jsonb NOT NULL
             );
             INSERT INTO content.product_jsonb
@@ -68,7 +68,7 @@ internal static class StorageBenchmark
 
         await using var size = new NpgsqlCommand("""
             SELECT name, pg_table_size(name::regclass), pg_indexes_size(name::regclass)
-            FROM unnest(ARRAY['public.posts', 'public.post_meta_values', 'content.manufacturer',
+            FROM unnest(ARRAY['cms.posts', 'cms.post_meta_values', 'content.manufacturer',
                             'content.product', 'content.product_jsonb']) AS name
             """, connection);
         await using var reader = await size.ExecuteReaderAsync();
@@ -94,8 +94,8 @@ internal static class StorageBenchmark
         var (extension, filter) = !range ? ("", "") : storage switch
         {
             Storage.SqlEav => ("", """
-                AND p.id IN (SELECT post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal >= @min GROUP BY post_id)
-                AND p.id IN (SELECT post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal <= @max GROUP BY post_id)
+                AND p.id IN (SELECT post_id FROM cms.post_meta_values WHERE meta_field_id = @price_id AND decimal >= @min GROUP BY post_id)
+                AND p.id IN (SELECT post_id FROM cms.post_meta_values WHERE meta_field_id = @price_id AND decimal <= @max GROUP BY post_id)
                 """),
             Storage.SqlTables => ("JOIN content.product data ON data.post_id = p.id", "AND data.price BETWEEN @min AND @max"),
             Storage.SqlJsonb => ("JOIN content.product_jsonb data ON data.post_id = p.id", "AND (data.data ->> 'price')::numeric BETWEEN @min AND @max"),
@@ -104,25 +104,25 @@ internal static class StorageBenchmark
         var (metaColumns, metaJoins) = !columns ? ("", "") : storage switch
         {
             Storage.SqlEav => (", price.decimal, sku.string_short, manufacturer.title", """
-                LEFT JOIN post_meta_values price ON price.post_id = page.id AND price.meta_field_id = @price_id
-                LEFT JOIN post_meta_values sku ON sku.post_id = page.id AND sku.meta_field_id = @sku_id
-                LEFT JOIN post_meta_values maker ON maker.post_id = page.id AND maker.meta_field_id = @manufacturer_id
-                LEFT JOIN posts manufacturer ON manufacturer.id = maker.model_id
+                LEFT JOIN cms.post_meta_values price ON price.post_id = page.id AND price.meta_field_id = @price_id
+                LEFT JOIN cms.post_meta_values sku ON sku.post_id = page.id AND sku.meta_field_id = @sku_id
+                LEFT JOIN cms.post_meta_values maker ON maker.post_id = page.id AND maker.meta_field_id = @manufacturer_id
+                LEFT JOIN cms.posts manufacturer ON manufacturer.id = maker.model_id
                 """),
             Storage.SqlTables => (", meta.price, meta.sku, manufacturer.title", """
                 LEFT JOIN content.product meta ON meta.post_id = page.id
-                LEFT JOIN posts manufacturer ON manufacturer.id = meta.manufacturer_id
+                LEFT JOIN cms.posts manufacturer ON manufacturer.id = meta.manufacturer_id
                 """),
             Storage.SqlJsonb => (", (meta.data ->> 'price')::numeric, meta.data ->> 'sku', manufacturer.title", """
                 LEFT JOIN content.product_jsonb meta ON meta.post_id = page.id
-                LEFT JOIN posts manufacturer ON manufacturer.id = (meta.data ->> 'manufacturer_id')::uuid
+                LEFT JOIN cms.posts manufacturer ON manufacturer.id = (meta.data ->> 'manufacturer_id')::uuid
                 """),
             _ => throw new ArgumentOutOfRangeException(nameof(storage)),
         };
         var sql = $"""
             WITH matching AS NOT MATERIALIZED (
                 SELECT p.id, p.created_at, p.title, p.slug, p.tags, p.user_id
-                FROM posts p {extension}
+                FROM cms.posts p {extension}
                 WHERE p.post_type_id = @product_type {filter}
             ), page AS (
                 SELECT * FROM matching ORDER BY title LIMIT @take
@@ -131,7 +131,7 @@ internal static class StorageBenchmark
                    u.id, u.user_name, u.last_name || ' ' || u.first_name {metaColumns}
             FROM (SELECT count(*)::int AS total FROM matching) totals
             LEFT JOIN page ON TRUE
-            LEFT JOIN users u ON u.id = page.user_id
+            LEFT JOIN core.users u ON u.id = page.user_id
             {metaJoins}
             ORDER BY page.title
             """;
@@ -225,7 +225,7 @@ internal static class StorageBenchmark
         await connection.OpenAsync();
         await using var ids = new NpgsqlCommand("""
             SELECT array_agg(id), array_agg(post_id)
-            FROM (SELECT id, post_id FROM post_meta_values WHERE meta_field_id = @price_id AND decimal IS NOT NULL
+            FROM (SELECT id, post_id FROM cms.post_meta_values WHERE meta_field_id = @price_id AND decimal IS NOT NULL
                   ORDER BY id LIMIT @count) AS prices
             """, connection);
         ids.Parameters.AddWithValue("price_id", ProductDataset.FieldId(1));
@@ -239,7 +239,7 @@ internal static class StorageBenchmark
             postIds = reader.GetFieldValue<Guid[]>(1);
         }
 
-        const string updateEav = "UPDATE post_meta_values SET decimal = decimal + 1 WHERE id = ANY (@ids)";
+        const string updateEav = "UPDATE cms.post_meta_values SET decimal = decimal + 1 WHERE id = ANY (@ids)";
         (Storage Name, string Sql, Guid[] Ids)[] variants =
         [
             (Storage.EfEav, updateEav, eavIds),

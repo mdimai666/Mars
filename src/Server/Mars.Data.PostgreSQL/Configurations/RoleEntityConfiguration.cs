@@ -10,7 +10,7 @@ public class RoleEntityConfiguration : IEntityTypeConfiguration<RoleEntity>
 {
     public void Configure(EntityTypeBuilder<RoleEntity> entity)
     {
-        entity.ToTable("roles");
+        entity.ToTable("roles", "core");
 
         entity.Property(e => e.CreatedAt)
             .HasDefaultValueSql("now()")

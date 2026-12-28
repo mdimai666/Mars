@@ -9,7 +9,7 @@ public class UserMetaValueEntityConfiguration : IEntityTypeConfiguration<UserMet
 {
     public void Configure(EntityTypeBuilder<UserMetaValueEntity> entity)
     {
-        entity.ToTable("user_meta_values");
+        entity.ToTable("user_meta_values", "core");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

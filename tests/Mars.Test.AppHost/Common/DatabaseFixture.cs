@@ -29,7 +29,7 @@ public class DatabaseFixture : IDatabaseFixture
             return;
         }
 
-        _container = new PostgreSqlBuilder("postgres:14")
+        _container = new PostgreSqlBuilder("postgres:15-alpine")
             .WithName($"mars-test-{Guid.NewGuid()}")
             .WithUsername("postgres1")
             .WithPassword("postgres1")

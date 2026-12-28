@@ -140,35 +140,19 @@ public abstract class PluginDbContextBase : IdentityDbContext<UserEntity, RoleEn
         factory.OnModelCreating(builder);
 
 #if VARIANT_1
-        var internalTypes = GetMarsDbContextDbSetList();
-
-        foreach (var internalType in internalTypes)
-        {
-            Type entityType = internalType.Value;
-
-            string entityTableName = builder.Model.FindEntityType(entityType).GetTableName()!;
-
-            builder.Entity(entityType).ToTable(entityTableName, "public", a => a.ExcludeFromMigrations());
-
-            //builder.Ignore(entityType);
-        }
-#endif
-
-#if !VARIANT_1
+        var internalTypes = GetMarsDbContextDbSetList().Values;
+#else
         var internalTypes = ListMarsAllEntities();
-
-        foreach (var internalType in internalTypes)
-        {
-            Type entityType = internalType;
-
-            string? entityTableName = builder.Model.FindEntityType(entityType)?.GetTableName();
-            if (entityTableName == null) continue;
-
-            builder.Entity(entityType).ToTable(entityTableName, "public", a => a.ExcludeFromMigrations());
-
-            //builder.Ignore(entityType);
-        }
 #endif
+
+        foreach (var entityType in internalTypes)
+        {
+            var entity = builder.Model.FindEntityType(entityType);
+            if (entity?.GetTableName() is not string tableName) continue;
+
+            var schema = entity.GetSchema();
+            builder.Entity(entityType).ToTable(tableName, schema == SchemaName ? "public" : schema, table => table.ExcludeFromMigrations());
+        }
 
         //OnModelCreatingPartial(builder);
     }

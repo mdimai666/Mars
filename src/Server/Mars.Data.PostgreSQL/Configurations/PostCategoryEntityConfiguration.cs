@@ -10,7 +10,7 @@ public class PostCategoryEntityConfiguration : IEntityTypeConfiguration<PostCate
 {
     public void Configure(EntityTypeBuilder<PostCategoryEntity> entity)
     {
-        entity.ToTable("post_categories");
+        entity.ToTable("post_categories", "cms");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()");
@@ -27,7 +27,10 @@ public class PostCategoryEntityConfiguration : IEntityTypeConfiguration<PostCate
             .UsingEntity<PostPostCategoriesEntity>(
                 l => l.HasOne(x => x.Post).WithMany(x => x.PostPostCategories),
                 r => r.HasOne(x => x.PostCategory).WithMany(x => x.PostPostCategories),
-                k => k.HasKey(x => new { x.PostId, x.PostCategoryId })
+                k => {
+                    k.ToTable("post_post_categories_entity", "cms");
+                    k.HasKey(x => new { x.PostId, x.PostCategoryId });
+                }
             );
     }
 }

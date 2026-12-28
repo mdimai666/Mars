@@ -1,4 +1,7 @@
 using FluentAssertions;
+using Mars.Data.Constants;
+using Mars.Data.Entities;
+using Mars.Data.PostgreSQL;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -8,7 +11,7 @@ namespace Mars.Integration.Tests.PostgreSql;
 
 public sealed class PostgreSqlContainerTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgreSqlContainer = new PostgreSqlBuilder("postgres:14").Build();
+    private readonly PostgreSqlContainer _postgreSqlContainer = new PostgreSqlBuilder("postgres:15-alpine").Build();
 
     public ValueTask InitializeAsync()
     {
@@ -37,6 +40,36 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var actual = reader.GetInt32(0);
 
         actual.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task Migrate_EmptyDatabase_CreatesSchemasAndPreservesDataOnRepeat()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var factory = new MarsDbContextPostgreSQLFactory(new()
+        {
+            ConnectionString = _postgreSqlContainer.GetConnectionString(),
+            ProviderName = DatabaseProviderConstants.PostgreSQL
+        });
+
+        await using var db = factory.CreateInstance();
+        await db.Database.MigrateAsync(cancellationToken);
+        db.Options.Add(new OptionEntity { Key = "schema-check", Type = "string", Value = "preserved" });
+        await db.SaveChangesAsync(cancellationToken);
+
+        await using var reopened = factory.CreateInstance();
+        await reopened.Database.MigrateAsync(cancellationToken);
+        var option = await reopened.Options.SingleAsync(option => option.Key == "schema-check", cancellationToken);
+        option.Value.Should().Be("preserved");
+
+        var schemaReady = await reopened.Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('core.users') IS NOT NULL
+               AND to_regclass('cms.posts') IS NOT NULL
+               AND to_regclass('cms.ix_posts_slug_lower') IS NOT NULL
+               AND to_regclass('public.files') IS NOT NULL
+               AND to_regclass('public.meta_fields') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+        schemaReady.Should().BeTrue();
     }
 
     [Fact]

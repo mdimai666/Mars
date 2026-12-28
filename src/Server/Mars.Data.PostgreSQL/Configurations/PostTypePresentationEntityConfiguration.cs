@@ -9,7 +9,7 @@ public class PostTypePresentationEntityConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<PostTypePresentationEntity> entity)
     {
-        entity.ToTable("post_type_presentations");
+        entity.ToTable("post_type_presentations", "cms");
 
         entity.Property(x => x.ListViewTemplateSourceUri).HasColumnType($"varchar({SourceUriMaxLength})");
         entity.Property(x => x.GridSettings).HasColumnType("jsonb");

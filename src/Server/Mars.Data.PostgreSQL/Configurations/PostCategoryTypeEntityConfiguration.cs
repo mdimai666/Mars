@@ -11,7 +11,7 @@ public class PostCategoryTypeEntityConfiguration : IEntityTypeConfiguration<Post
 {
     public void Configure(EntityTypeBuilder<PostCategoryTypeEntity> entity)
     {
-        entity.ToTable("post_category_types");
+        entity.ToTable("post_category_types", "cms");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

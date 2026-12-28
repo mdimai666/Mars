@@ -49,12 +49,12 @@ internal static class GridComparison
         {
             if (variant == "value-first")
                 await db.Database.ExecuteSqlRawAsync("""
-                    CREATE INDEX a4_price ON post_meta_values (meta_field_id, "decimal", post_id)
+                    CREATE INDEX a4_price ON cms.post_meta_values (meta_field_id, "decimal", post_id)
                     WHERE "decimal" IS NOT NULL
                     """);
             if (variant == "post-first")
                 await db.Database.ExecuteSqlRawAsync("""
-                    CREATE INDEX a4_price ON post_meta_values (meta_field_id, post_id, "decimal")
+                    CREATE INDEX a4_price ON cms.post_meta_values (meta_field_id, post_id, "decimal")
                     WHERE "decimal" IS NOT NULL
                     """);
             if (variant != "none")
@@ -87,7 +87,7 @@ internal static class GridComparison
                     Print($"{variant} {(filtered ? "range" : "base")} {shape}", times);
             }
             await MeasureWriteAsync(db, price, variant);
-            if (variant != "none") await db.Database.ExecuteSqlRawAsync("DROP INDEX a4_price");
+            if (variant != "none") await db.Database.ExecuteSqlRawAsync("DROP INDEX cms.a4_price");
         }
         await transaction.RollbackAsync();
     }
@@ -163,7 +163,7 @@ internal static class GridComparison
             await transaction.CreateSavepointAsync("before_update");
             var start = Stopwatch.GetTimestamp();
             var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE post_meta_values SET "decimal" = "decimal" + 1
+                UPDATE cms.post_meta_values SET "decimal" = "decimal" + 1
                 WHERE id = ANY ({ids})
                 """);
             var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;

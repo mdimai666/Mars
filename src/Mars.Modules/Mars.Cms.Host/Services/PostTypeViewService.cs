@@ -147,8 +147,8 @@ internal class PostTypeViewService : IPostTypeViewService
             CREATE OR REPLACE VIEW {QuoteIdentifier(viewName)} AS
             SELECT
                 {selectList}
-            FROM "posts" AS "p"
-            JOIN "post_types" AS "pt" ON "p"."post_type_id" = "pt"."id"
+            FROM cms."posts" AS "p"
+            JOIN cms."post_types" AS "pt" ON "p"."post_type_id" = "pt"."id"
             WHERE "pt"."type_name" = {QuoteLiteral(postType.TypeName)};
             """;
     }
@@ -184,7 +184,7 @@ internal class PostTypeViewService : IPostTypeViewService
             };
 
             var expression = $"(SELECT \"mv\".\"{valueColumn}\"" +
-                             $" FROM \"post_meta_values\" AS \"mv\"" +
+                             $" FROM cms.\"post_meta_values\" AS \"mv\"" +
                              $" WHERE \"mv\".\"post_id\" = \"p\".\"id\"" +
                              $" AND \"mv\".\"meta_field_id\" = '{field.Id}')";
 

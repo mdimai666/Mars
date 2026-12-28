@@ -10,7 +10,7 @@ public class PostEntityConfiguration : IEntityTypeConfiguration<PostEntity>
 {
     public void Configure(EntityTypeBuilder<PostEntity> entity)
     {
-        entity.ToTable("posts");
+        entity.ToTable("posts", "cms");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()");
@@ -38,7 +38,10 @@ public class PostEntityConfiguration : IEntityTypeConfiguration<PostEntity>
             .UsingEntity<PostFilesEntity>(
                 l => l.HasOne(x => x.FileEntity).WithMany(x => x.PostFiles),
                 r => r.HasOne(x => x.Post).WithMany(x => x.PostFiles),
-                k => k.HasKey(x => new { x.PostId, x.FileEntityId })
+                k => {
+                    k.ToTable("post_files_entity", "cms");
+                    k.HasKey(x => new { x.PostId, x.FileEntityId });
+                }
             );
 
         //entity.HasOne(x => x.PostType)

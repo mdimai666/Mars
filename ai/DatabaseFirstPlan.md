@@ -21,6 +21,23 @@
 
 **Готово**, когда пустая БД поднимается штатным установщиком, демоданные доступны, а повторный запуск сохраняет состояние.
 
+### Переходная установка
+
+- `core` содержит таблицы Identity, типы пользователей, значения пользовательских метаполей, ключи API и опции.
+- `cms` содержит посты, типы и статусы, категории, значения метаполей контента, таблицы связей, меню и обратную связь.
+- В `public` пока находятся таблицы Media (`files`, `media_folders`), общие для CMS и ядра определения и счётчики метаполей (`meta_fields`, `meta_sequences`), история EF и представления `mt_view_*`.
+- Удаление пользователя блокируется, пока у него есть файлы в Media. При удалении пользователя действующий FK каскадно удаляет его посты. При удалении файла FK удаляет строки связи с постами. Удаление типа пользователя удаляет его определения метаполей, а удаление определения удаляет связанные значения. Перенос схем сохраняет эти FK. Ссылки EAV через `model_id` будут проверяться в новой модели CMS.
+- Чистая установка применяет существующую цепочку EF. Миграция `SeparateCoreAndCmsSchemas` переносит таблицы вместе с индексами и ограничениями. DataSource доступен. В SQL-запросах к базе Mars указывайте схему таблицы, например `cms.posts`.
+- Для локального запуска через Docker, развёртывания и интеграционных тестов Mars используется PostgreSQL 15 (`postgres:15-alpine`). Текущей схеме достаточно стандартной поставки PostgreSQL.
+
+Контрольный прогон выполнен на `7af6bd0da26e47939fd8b8826c7715f5553a874e` с изменениями рабочего дерева. На PostgreSQL 15.19 прошло 31 испытание CMS и PostgreSQL и 13 испытаний DataSource. На отдельном PostgreSQL 18.6 проверены применение миграций с нуля, откат `SeparateCoreAndCmsSchemas` и её повторное применение.
+
+~~~powershell
+dotnet build Mars.slnx --no-restore
+dotnet test --no-build --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj --filter-class Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostGridFilterTests --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostMetaColumnsTests --filter-class 'Mars.Integration.Tests.Views.*'
+dotnet test --no-build --project tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj --filter-class Mars.WebApiClient.Integration.Tests.Tests.Datasources.DataSourceTests
+~~~
+
 ## 2. Перенести модель и операции CMS в PostgreSQL
 
 - [ ] Собрать модель контента. Общие поля хранить в `cms.posts`, типизированные поля — в таблицах расширений типов в `cms`. Каталог связывает стабильные ID типа и поля с физическими именами и применённой версией схемы. Для каждого поддерживаемого вида поля определить тип, допустимость NULL, порядок значений, ограничения и фильтры.

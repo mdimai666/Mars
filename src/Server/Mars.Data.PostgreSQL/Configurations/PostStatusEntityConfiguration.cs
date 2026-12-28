@@ -10,7 +10,7 @@ public class PostStatusEntityConfiguration : IEntityTypeConfiguration<PostStatus
 {
     public void Configure(EntityTypeBuilder<PostStatusEntity> entity)
     {
-        entity.ToTable("post_statuses");
+        entity.ToTable("post_statuses", "cms");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

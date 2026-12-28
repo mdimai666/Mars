@@ -10,7 +10,7 @@ public class UserApiKeyEntityConfiguration : IEntityTypeConfiguration<UserApiKey
 {
     public void Configure(EntityTypeBuilder<UserApiKeyEntity> entity)
     {
-        entity.ToTable("user_api_keys");
+        entity.ToTable("user_api_keys", "core");
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")

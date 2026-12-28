@@ -11,9 +11,12 @@ internal static class GridReport
         await db.OpenAsync();
         await using var command = new NpgsqlCommand("""
             SELECT indexdef FROM pg_indexes
-            WHERE schemaname = 'public' AND tablename IN
-              ('posts', 'post_types', 'meta_fields', 'post_meta_values', 'post_post_categories_entity',
-               'post_categories', 'post_statuses', 'users') OR schemaname = 'content'
+            WHERE (schemaname = 'cms' AND tablename IN
+              ('posts', 'post_types', 'post_meta_values', 'post_post_categories_entity',
+               'post_categories', 'post_statuses'))
+              OR (schemaname = 'core' AND tablename = 'users')
+              OR (schemaname = 'public' AND tablename = 'meta_fields')
+              OR schemaname = 'content'
             ORDER BY schemaname, tablename, indexname
             """, db);
         using var writer = new StreamWriter(Path.Combine(output, "indexes.txt"));

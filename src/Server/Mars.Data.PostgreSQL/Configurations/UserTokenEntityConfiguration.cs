@@ -11,7 +11,7 @@ public class UserTokenEntityConfiguration : IEntityTypeConfiguration<UserTokenEn
 {
     public void Configure(EntityTypeBuilder<UserTokenEntity> entity)
     {
-        entity.ToTable("user_tokens");
+        entity.ToTable("user_tokens", "core");
 
         entity.Property(e => e.CreatedAt)
             .IgnorePropertyFromUpdate()

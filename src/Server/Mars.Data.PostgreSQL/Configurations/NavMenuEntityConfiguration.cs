@@ -10,7 +10,7 @@ public class NavMenuEntityConfiguration : IEntityTypeConfiguration<NavMenuEntity
 {
     public void Configure(EntityTypeBuilder<NavMenuEntity> entity)
     {
-        entity.ToTable("nav_menus");
+        entity.ToTable("nav_menus", "cms");
 
         entity.Property(e => e.CreatedAt)
             .IgnorePropertyFromUpdate()

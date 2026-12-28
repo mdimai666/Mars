@@ -455,7 +455,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task PostRelation_ProductManufacturer_ValidatesTargetAndProtectsDeletion()
+    public async Task CreatePost_ProductWithPriceAndManufacturer_SavesBothValuesAndRejectsInvalidTargets()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var client = AppFixture.GetClient();
@@ -467,8 +467,14 @@ public partial class ListPostGridFilterTests : ApplicationTests
             Id = Guid.NewGuid(), PostType = product, Key = "manufacturer", Title = "Manufacturer",
             Type = EMetaFieldType.Relation, IsNullable = true, ModelName = $"Post.{manufacturer.TypeName}",
         };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = product, Key = "price", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        const decimal productPrice = 123.4567890123456789m;
         db.PostTypes.Add(manufacturer);
-        db.MetaFields.Add(relation);
+        db.MetaFields.AddRange(relation, price);
         await db.SaveChangesAsync(cancellationToken);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
@@ -482,20 +488,25 @@ public partial class ListPostGridFilterTests : ApplicationTests
         }).ReceiveJson<PostJsonResponse>();
         var productRequest = new CreatePostJsonRequest
         {
-            Type = product.TypeName, Title = "Linked product", Meta = Link(target.Id),
+            Id = Guid.NewGuid(), Type = product.TypeName, Title = "Linked product", Meta = ProductValues(target.Id),
         };
         var created = await client.Request("/api/PostJson").PostJsonAsync(productRequest).ReceiveJson<PostJsonResponse>();
+        created.Id.Should().Be(productRequest.Id!.Value);
         ((JsonElement)created.Meta[relation.Key]!).GetProperty("id").GetGuid().Should().Be(target.Id);
+        ((JsonElement)created.Meta[price.Key]!).GetDecimal().Should().Be(productPrice);
         (await PostReferenceStorage.Query(db, product.Id, [relation.Id], [created.Id]).SingleAsync(cancellationToken))
             .TargetId.Should().Be(target.Id);
+        (await PostScalarStorage.Query(db, product.Id, [price.Id], [created.Id]).SingleAsync(cancellationToken))
+            .Decimal.Should().Be(productPrice);
 
-        var query = new ListPostQueryRequest { MetaFields = [relation.Key] };
+        var query = new ListPostQueryRequest { MetaFields = [relation.Key, price.Key] };
         var url = client.Request("/api/Post/by-type", product.TypeName, "list/offset").AppendQueryParam(query);
         AppendGridFilters(url, [new() { Key = relation.Key, Op = PostGridFilterOps.In, Values = [target.Id.ToString()] }]);
         var filtered = await url.GetJsonAsync<ListDataResult<PostListItemResponse>>();
         var matched = filtered.Items.Should().ContainSingle().Subject;
         matched.Id.Should().Be(created.Id);
         matched.MetaColumns![relation.Key].Should().Be(target.Title);
+        matched.MetaColumns[price.Key].Should().Be("123.4567890123456789");
 
         await client.Request("/api/PostType").PutJsonAsync(_fixture.Create<UpdatePostTypeRequest>() with
         {
@@ -505,9 +516,15 @@ public partial class ListPostGridFilterTests : ApplicationTests
         var detail = await client.Request("/api/PostJson", created.Id).GetJsonAsync<PostJsonResponse>();
         ((JsonElement)detail.Meta[relation.Key]!).GetProperty("id").GetGuid().Should().Be(target.Id);
 
-        var badTarget = await client.Request("/api/PostJson").AllowAnyHttpStatus()
-            .PostJsonAsync(productRequest with { Title = "Wrong target", Meta = Link(otherProduct.Id) });
-        badTarget.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await badTarget.GetStringAsync());
+        foreach (var invalidTarget in new[] { Guid.NewGuid(), otherProduct.Id })
+        {
+            var rejectedId = Guid.NewGuid();
+            var badTarget = await client.Request("/api/PostJson").AllowAnyHttpStatus()
+                .PostJsonAsync(productRequest with { Id = rejectedId, Title = "Wrong target", Meta = ProductValues(invalidTarget) });
+            badTarget.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await badTarget.GetStringAsync());
+            (await db.Posts.AnyAsync(post => post.Id == rejectedId, cancellationToken)).Should().BeFalse();
+            (await db.PostMetaValues.AnyAsync(value => value.PostId == rejectedId, cancellationToken)).Should().BeFalse();
+        }
         (await db.Posts.CountAsync(post => post.PostTypeId == product.Id, cancellationToken)).Should().Be(2);
 
         var delete = await client.Request("/api/Post", target.Id).AllowAnyHttpStatus().DeleteAsync();
@@ -525,7 +542,11 @@ public partial class ListPostGridFilterTests : ApplicationTests
         await client.Request("/api/Post", target.Id).DeleteAsync();
         (await db.Posts.AnyAsync(post => post.Id == target.Id, cancellationToken)).Should().BeFalse();
 
-        Dictionary<string, JsonNode> Link(Guid id) => new() { [relation.Key] = JsonValue.Create(id)! };
+        Dictionary<string, JsonNode> ProductValues(Guid manufacturerId) => new()
+        {
+            [relation.Key] = JsonValue.Create(manufacturerId)!,
+            [price.Key] = JsonValue.Create(productPrice)!,
+        };
     }
 
     [IntegrationFact]

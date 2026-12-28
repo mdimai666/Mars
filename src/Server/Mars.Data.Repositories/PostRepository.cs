@@ -192,6 +192,9 @@ internal class PostRepository : IPostRepository
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
+        if (_marsDbContext.Database.IsNpgsql())
+            return await PostCreation.CreateAsync(_marsDbContext, query, cancellationToken);
+
         var postType = await _marsDbContext.PostTypes.Include(s => s.Statuses)
                                                      .FirstAsync(s => s.TypeName == query.Type);
 

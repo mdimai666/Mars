@@ -52,13 +52,19 @@ public sealed class PostScalarStorage
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (Exception error)
+        catch (Exception error) when (ValidationError(error) is { } validation)
         {
-            if (PostReferenceStorage.ValidationError(error) is { } referenceError) throw referenceError;
-            var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
-            if (postgres is not { ConstraintName: "cms_required_scalar_value" }) throw;
-            throw MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText);
+            throw validation;
         }
+    }
+
+    internal static MarsValidationException? ValidationError(Exception error)
+    {
+        if (PostReferenceStorage.ValidationError(error) is { } referenceError) return referenceError;
+        var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
+        return postgres is { ConstraintName: "cms_required_scalar_value" }
+            ? MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText)
+            : null;
     }
 
     public static IQueryable<PostScalarStorage> Query(

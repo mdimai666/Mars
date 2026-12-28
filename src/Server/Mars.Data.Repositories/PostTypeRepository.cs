@@ -9,6 +9,7 @@ using Mars.Core.Utils;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Extensions;
+using Mars.Data.Repositories.Helpers;
 using Mars.Data.Repositories.Mappings;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,7 +56,7 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
         var entity = query.ToEntity();
 
         await _marsDbContext.PostTypes.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
 
         return entity.Id;
     }
@@ -80,10 +81,17 @@ internal class PostTypeRepository : IPostTypeRepository, IDisposable
 
         if (oldTypeName != entity.TypeName)
         {
+            await using var transaction = _marsDbContext.Database.IsNpgsql() && _marsDbContext.Database.CurrentTransaction is null
+                ? await _marsDbContext.Database.BeginTransactionAsync(cancellationToken)
+                : null;
             await PropagateTypeNameInRelationTargetsAsync(oldTypeName, entity.TypeName, cancellationToken);
+            await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
+            return;
         }
 
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
     }
 
     /// <summary>

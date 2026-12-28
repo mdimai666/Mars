@@ -2,6 +2,7 @@ using FluentAssertions;
 using Mars.Data.Constants;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
+using Mars.Data.OwnedTypes.MetaFields;
 using Mars.Data.PostgreSQL;
 using Mars.Data.Repositories.Helpers;
 using Microsoft.EntityFrameworkCore;
@@ -224,7 +225,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             CreateField(EMetaFieldType.Relation, "relation"));
         await db.SaveChangesAsync(cancellationToken);
 
-        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await migrator.MigrateAsync("20261228092000_CreateCmsPostTypeScalarFieldStorage", cancellationToken);
         var columns = await ReadColumnsAsync();
         columns.Should().BeEquivalentTo(expected.Select(pair => FormatColumn(fields[pair.Key], pair.Value)));
 
@@ -412,6 +413,68 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
                 value.Get().Should().Be(expected[fieldType]);
             }
         }
+    }
+
+    [Fact]
+    public async Task Migrate_RequiredScalarWithIncompleteLegacyData_LeavesMissingValuesOnEavUntilActivation()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228100000_SyncCmsPostScalarValues";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "product", Title = "Product",
+            User = new UserEntity
+            {
+                Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+                UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+            },
+        };
+        var active = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "available", Title = "Available", Type = EMetaFieldType.Bool,
+        };
+        var pending = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "code", Title = "Code", Type = EMetaFieldType.String,
+        };
+        db.MetaFields.Add(pending);
+        db.PostMetaValues.Add(new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = post, MetaField = active, Type = active.Type, Bool = false,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        var activeIds = await PostScalarStorage.RequiredFieldIdsAsync(db, [active.Id, pending.Id], cancellationToken);
+        activeIds.Should().Equal(active.Id);
+        var initial = await PostScalarStorage.Query(db, type.Id, [active.Id, pending.Id], [post.Id]).SingleAsync(cancellationToken);
+        initial.Bool.Should().BeFalse();
+        (await db.PostMetaValues.AnyAsync(value => value.MetaFieldId == pending.Id, cancellationToken)).Should().BeFalse();
+
+        pending.Default = new MetaFieldDefaultValue { StringShort = "legacy-code" };
+        await db.SaveChangesAsync(cancellationToken);
+        var filled = await PostScalarStorage.Query(db, type.Id, [pending.Id], [post.Id]).SingleAsync(cancellationToken);
+        filled.StringShort.Should().Be("legacy-code");
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var legacyValue = await db.PostMetaValues.Where(value => value.MetaFieldId == pending.Id)
+            .Select(value => value.StringShort).SingleAsync(cancellationToken);
+        legacyValue.Should().Be("legacy-code");
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        (await PostScalarStorage.RequiredFieldIdsAsync(db, [active.Id, pending.Id], cancellationToken))
+            .Should().BeEquivalentTo([active.Id, pending.Id]);
+
+        pending.Disabled = true;
+        await db.SaveChangesAsync(cancellationToken);
+        (await PostScalarStorage.RequiredFieldIdsAsync(db, [active.Id, pending.Id], cancellationToken))
+            .Should().Equal(active.Id);
+        (await db.PostMetaValues.Where(value => value.MetaFieldId == pending.Id)
+            .Select(value => value.StringShort).SingleAsync(cancellationToken)).Should().Be("legacy-code");
     }
 
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()

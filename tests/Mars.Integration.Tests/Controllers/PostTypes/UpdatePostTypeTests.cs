@@ -2,8 +2,11 @@ using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
 using Mars.Cms.Contracts.MetaFields;
+using Mars.Cms.Contracts.PostJsons;
+using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Cms.Host.Controllers;
+using Mars.Contracts.Common;
 using Mars.Data.Entities;
 using Mars.Data.Repositories;
 using Mars.Forms.Contracts;
@@ -14,6 +17,7 @@ using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Npgsql;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Mars.Integration.Tests.Controllers.PostTypes;
@@ -130,6 +134,97 @@ public class UpdatePostTypeTests : ApplicationTests
                 ) AS "Value"
                 """).SingleAsync(cancellationToken);
             storageMatches.Should().BeTrue();
+        }
+    }
+
+    [IntegrationFact]
+    public async Task UpdatePostType_RequiredScalarsWithDefaults_FillsLegacyPostsAndEnforcesNotNull()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var db = AppFixture.MarsDbContext();
+        var postType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var userId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken);
+        var priced = new PostEntity
+        {
+            Id = Guid.NewGuid(), Slug = "priced-product", Title = "Priced product", PostType = postType, UserId = userId,
+        };
+        var unpriced = new PostEntity
+        {
+            Id = Guid.NewGuid(), Slug = "unpriced-product", Title = "Unpriced product", PostType = postType, UserId = userId,
+        };
+        var existingPrice = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = postType, Key = "price", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        db.Posts.AddRange(priced, unpriced);
+        db.PostMetaValues.Add(new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = priced, MetaField = existingPrice, Type = existingPrice.Type, Decimal = 22.75m,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        var price = _fixture.Create<UpdateMetaFieldRequest>() with
+        {
+            Id = existingPrice.Id, Key = "price", Title = "Price", Type = MetaFieldType.Decimal,
+            IsNullable = false, IsMultiple = false, Default = new() { Decimal = 12.5m },
+            ModelName = null, Options = null, Variants = null, MinValue = null, MaxValue = null,
+        };
+        var stock = price with
+        {
+            Id = Guid.NewGuid(), Key = "stock", Title = "Stock", Type = MetaFieldType.Int, Default = new() { Int = 7 },
+        };
+        var request = _fixture.Create<UpdatePostTypeRequest>() with
+        {
+            Id = postType.Id, TypeName = postType.TypeName, MetaFields = [price, stock], PostStatusList = [],
+        };
+        await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
+
+        var constrained = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::integer AS "Value"
+            FROM cms.post_type_field_storage AS field
+            JOIN cms.post_type_storage AS storage USING (post_type_id)
+            JOIN information_schema.columns AS col
+                ON col.table_schema = 'cms' AND col.table_name = storage.table_name AND col.column_name = field.column_name
+            WHERE field.post_type_id = {postType.Id} AND field.is_required AND col.is_nullable = 'NO'
+            """).SingleAsync(cancellationToken);
+        constrained.Should().Be(2);
+        await AssertMetaAsync(priced.Id, 22.75m, 7);
+        await AssertMetaAsync(unpriced.Id, 12.5m, 7);
+
+        var created = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
+        {
+            Type = postType.TypeName, Title = "New product",
+            Meta = new Dictionary<string, JsonNode> { ["price"] = JsonValue.Create(30.25m)!, ["stock"] = JsonValue.Create(5)! },
+        }).CatchUserActionError().ReceiveJson<PostJsonResponse>();
+        await AssertMetaAsync(created.Id, 30.25m, 5);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(async () =>
+            await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == stock.Id)
+                .ExecuteDeleteAsync(cancellationToken));
+        error.ConstraintName.Should().Be("cms_required_scalar_value");
+        await AssertMetaAsync(created.Id, 30.25m, 5);
+
+        // Diverge the typed value to check that the card, filter and grid read the same source.
+        var setStock = $"UPDATE cms.post_type_{postType.Id:N} SET field_{stock.Id:N} = {{0}} WHERE post_id = {{1}}";
+        await db.Database.ExecuteSqlRawAsync(setStock, [11, created.Id], cancellationToken);
+        await AssertMetaAsync(created.Id, 30.25m, 11);
+        var grid = await client.Request("/api/Post/by-type", postType.TypeName, "list/offset")
+            .AppendQueryParam("MetaFields", stock.Key)
+            .AppendQueryParam("Filters[0].Key", stock.Key)
+            .AppendQueryParam("Filters[0].Op", PostGridFilterOps.Gte)
+            .AppendQueryParam("Filters[0].Value", "10")
+            .GetJsonAsync<ListDataResult<PostListItemResponse>>();
+        var item = grid.Items.Should().ContainSingle().Subject;
+        item.Id.Should().Be(created.Id);
+        item.MetaColumns![stock.Key].Should().Be("11");
+
+        async Task AssertMetaAsync(Guid id, decimal expectedPrice, int expectedStock)
+        {
+            var post = await client.Request("/api/PostJson", id).GetJsonAsync<PostJsonResponse>();
+            ((JsonElement)post.Meta["price"]!).GetDecimal().Should().Be(expectedPrice);
+            ((JsonElement)post.Meta["stock"]!).GetInt32().Should().Be(expectedStock);
         }
     }
 

@@ -1,8 +1,10 @@
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostTypes;
+using Mars.Core.Exceptions;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Mars.Data.Repositories.Helpers;
 
@@ -22,6 +24,35 @@ public sealed class PostScalarStorage
     public static bool IsMapped(MetaFieldEntity field)
         => field.PostTypeId is not null && PostTypeGridConstants.UsesScalarStorage(
             (MetaFieldType)field.Type, field.IsNullable, field.IsMultiple);
+
+    public static bool CanMapRequired(MetaFieldType type, bool isNullable, bool isMultiple)
+        => !isNullable && PostTypeGridConstants.UsesScalarStorage(type, true, isMultiple);
+
+    public static async Task<HashSet<Guid>> RequiredFieldIdsAsync(
+        MarsDbContext db, Guid[] fieldIds, CancellationToken cancellationToken)
+    {
+        if (fieldIds.Length == 0) return [];
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT field_id AS "Value"
+            FROM cms.post_type_field_storage
+            WHERE is_required AND field_id = ANY({fieldIds})
+            """).ToListAsync(cancellationToken);
+        return ids.ToHashSet();
+    }
+
+    internal static async Task SaveChangesAsync(MarsDbContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception error)
+        {
+            var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
+            if (postgres is not { ConstraintName: "cms_required_scalar_value" }) throw;
+            throw MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText);
+        }
+    }
 
     public static IQueryable<PostScalarStorage> Query(
         MarsDbContext db, Guid typeId, Guid[] fieldIds, Guid[]? postIds = null)

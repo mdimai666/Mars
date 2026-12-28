@@ -51,6 +51,13 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             ? fields.Where(f => PostTypeGridConstants.UsesScalarStorage(f.Type, f.IsNullable, f.IsMultiple))
                 .Select(f => f.Id).ToHashSet()
             : [];
+        if (_marsDbContext.Database.IsNpgsql())
+        {
+            var required = await PostScalarStorage.RequiredFieldIdsAsync(_marsDbContext,
+                fields.Where(f => PostScalarStorage.CanMapRequired(f.Type, f.IsNullable, f.IsMultiple))
+                    .Select(f => f.Id).ToArray(), cancellationToken);
+            scalarFields.UnionWith(required);
+        }
         var scalarValues = scalarFields.Count == 0
             ? new Dictionary<(Guid, Guid), PostScalarStorage>()
             : await PostScalarStorage.Query(_marsDbContext, postType.Id, scalarFields.ToArray(), postIds.ToArray())

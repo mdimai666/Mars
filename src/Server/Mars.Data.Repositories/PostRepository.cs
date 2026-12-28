@@ -3,6 +3,7 @@ using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
+using Mars.Cms.Contracts.MetaFields;
 using Mars.Contracts.Common;
 using Mars.Contracts.Extensions;
 using Mars.Core.Exceptions;
@@ -76,8 +77,15 @@ internal class PostRepository : IPostRepository
 
         foreach (var group in posts.GroupBy(post => post.PostTypeId))
         {
-            var metaValues = group.SelectMany(post => post.MetaValues!)
-                .Where(value => value.MetaField.PostTypeId == group.Key && PostScalarStorage.IsMapped(value.MetaField))
+            var values = group.SelectMany(post => post.MetaValues!)
+                .Where(value => value.MetaField?.PostTypeId == group.Key)
+                .ToArray();
+            var required = await PostScalarStorage.RequiredFieldIdsAsync(_marsDbContext,
+                values.Where(value => PostScalarStorage.CanMapRequired(
+                        (MetaFieldType)value.MetaField!.Type, value.MetaField.IsNullable, value.MetaField.IsMultiple))
+                    .Select(value => value.MetaFieldId).Distinct().ToArray(), cancellationToken);
+            var metaValues = values
+                .Where(value => PostScalarStorage.IsMapped(value.MetaField!) || required.Contains(value.MetaFieldId))
                 .GroupBy(value => (value.PostId, value.MetaFieldId))
                 .Select(values => values.OrderBy(value => value.Index).ThenBy(value => value.Id).First())
                 .ToArray();
@@ -104,7 +112,7 @@ internal class PostRepository : IPostRepository
         var entity = query.ToEntity(postType);
 
         await _marsDbContext.Posts.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
         _marsDbContext.Entry(entity).State = EntityState.Detached;
 
         return entity.Id;
@@ -140,7 +148,7 @@ internal class PostRepository : IPostRepository
         }
         entity.StatusId = PostMapping.ResolveStatusId(targetType, query.Status);
 
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
         _marsDbContext.Entry(entity).State = EntityState.Detached;
     }
 
@@ -191,7 +199,7 @@ internal class PostRepository : IPostRepository
             row.ModifiedAt = DateTimeOffset.Now;
         }
 
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await PostScalarStorage.SaveChangesAsync(_marsDbContext, cancellationToken);
     }
 
     public async Task Delete(Guid id, CancellationToken cancellationToken)
@@ -301,6 +309,7 @@ internal class PostRepository : IPostRepository
         if (query.Filters is not { Count: > 0 }) return q;
 
         Dictionary<string, MetaFieldEntity>? metaFields = null;
+        HashSet<Guid>? requiredFields = null;
 
         foreach (var filter in query.Filters)
         {
@@ -342,7 +351,17 @@ internal class PostRepository : IPostRepository
 
                     if (!metaFields.TryGetValue(filter.Key, out var field)) break;
 
-                    if (_marsDbContext.Database.IsNpgsql() && PostScalarStorage.IsMapped(field))
+                    if (_marsDbContext.Database.IsNpgsql()
+                        && PostScalarStorage.CanMapRequired((MetaFieldType)field.Type, field.IsNullable, field.IsMultiple))
+                    {
+                        requiredFields ??= await PostScalarStorage.RequiredFieldIdsAsync(_marsDbContext,
+                            metaFields.Values.Where(value => PostScalarStorage.CanMapRequired(
+                                    (MetaFieldType)value.Type, value.IsNullable, value.IsMultiple))
+                                .Select(value => value.Id).ToArray(), cancellationToken);
+                    }
+
+                    if (_marsDbContext.Database.IsNpgsql()
+                        && (PostScalarStorage.IsMapped(field) || requiredFields?.Contains(field.Id) == true))
                     {
                         var values = PostScalarStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
                         var ids = values.Select(value => value.PostId);

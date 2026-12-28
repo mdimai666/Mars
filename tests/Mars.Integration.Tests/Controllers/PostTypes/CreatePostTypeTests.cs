@@ -63,6 +63,9 @@ public sealed class CreatePostTypeTests : ApplicationTests
         {
             MetaFields = [optionalDecimalField, .. postTypeRequest.MetaFields.Skip(1).Select(field => field with { IsNullable = false })],
         };
+        var requiredScalarCount = postTypeRequest.MetaFields.Count(field =>
+            !field.IsNullable && PostTypeGridConstants.UsesScalarStorage(field.Type, true, field.IsMultiple));
+        var expectedVersion = 2L + requiredScalarCount * 2L;
 
         //Act
         var res = await client.Request(_apiUrl).PostJsonAsync(postTypeRequest).CatchUserActionError();
@@ -77,7 +80,7 @@ public sealed class CreatePostTypeTests : ApplicationTests
                 SELECT 1
                 FROM cms.post_type_storage
                 WHERE post_type_id = {postTypeRequest.Id}
-                  AND applied_version = 2
+                  AND applied_version = {expectedVersion}
                   AND to_regclass('cms.' || quote_ident(table_name)) IS NOT NULL
             ) AS "Value"
             """).SingleAsync(TestContext.Current.CancellationToken);

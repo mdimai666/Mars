@@ -1,8 +1,11 @@
 using FluentAssertions;
 using Mars.Data.Constants;
+using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.PostgreSQL;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -92,6 +95,102 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         Task<bool> StorageMatches(bool expected) => db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM cms.post_type_storage WHERE post_type_id = {typeId}) = {expected}
                 AND (to_regclass({tableName}) IS NOT NULL) = {expected} AS "Value"
+            """).SingleAsync(cancellationToken);
+    }
+
+    [Fact]
+    public async Task AddOptionalDecimalField_TransactionFails_RollsBackFieldColumnAndVersion()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var factory = CreateMarsDbContextFactory();
+        await using var db = factory.CreateInstance();
+        await db.Database.MigrateAsync(cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        db.PostTypes.Add(type);
+        await db.SaveChangesAsync(cancellationToken);
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostTypeId = type.Id, Key = "price", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        var tableName = $"post_type_{type.Id:N}";
+        var columnName = $"field_{price.Id:N}";
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            db.MetaFields.Add(price);
+            await db.SaveChangesAsync(cancellationToken);
+            (await StorageMatchesAsync(db, expected: true)).Should().BeTrue();
+
+            var error = await Assert.ThrowsAsync<PostgresException>(async () =>
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE cms.post_type_storage SET applied_version = 0 WHERE post_type_id = {type.Id}
+                    """, cancellationToken));
+            error.SqlState.Should().Be(PostgresErrorCodes.CheckViolation);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        await using var reopened = factory.CreateInstance();
+        (await StorageMatchesAsync(reopened, expected: false)).Should().BeTrue();
+        (await reopened.MetaFields.AnyAsync(field => field.Id == price.Id, cancellationToken)).Should().BeFalse();
+
+        Task<bool> StorageMatchesAsync(MarsDbContext context, bool expected)
+        {
+            var version = expected ? 2L : 1L;
+            return context.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1 FROM cms.post_type_field_storage WHERE field_id = {price.Id}
+                ) = {expected}
+                AND EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'cms' AND table_name = {tableName} AND column_name = {columnName}
+                ) = {expected}
+                AND (SELECT applied_version FROM cms.post_type_storage WHERE post_type_id = {type.Id}) = {version}
+                AS "Value"
+                """).SingleAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Migrate_ExistingOptionalDecimalField_BackfillsStorageAndCascadesOnTypeDeletion()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previousMigration = "20261228081623_CreateCmsPostTypeStorage";
+        await migrator.MigrateAsync(previousMigration, cancellationToken);
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "price", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        db.MetaFields.Add(price);
+        await db.SaveChangesAsync(cancellationToken);
+        var tableName = $"post_type_{type.Id:N}";
+        var columnName = $"field_{price.Id:N}";
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        (await ColumnExistsAsync()).Should().BeTrue();
+
+        await migrator.MigrateAsync(previousMigration, cancellationToken);
+        (await ColumnExistsAsync()).Should().BeFalse();
+        (await db.MetaFields.AnyAsync(field => field.Id == price.Id, cancellationToken)).Should().BeTrue();
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        (await ColumnExistsAsync()).Should().BeTrue();
+        await db.PostTypes.Where(postType => postType.Id == type.Id).ExecuteDeleteAsync(cancellationToken);
+        (await db.Database.SqlQuery<bool>($"""
+            SELECT NOT EXISTS (SELECT 1 FROM cms.post_type_field_storage WHERE field_id = {price.Id})
+                AND to_regclass('cms.' || {tableName}) IS NULL AS "Value"
+            """).SingleAsync(cancellationToken)).Should().BeTrue();
+
+        Task<bool> ColumnExistsAsync() => db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'cms' AND table_name = {tableName} AND column_name = {columnName}
+            ) AS "Value"
             """).SingleAsync(cancellationToken);
     }
 

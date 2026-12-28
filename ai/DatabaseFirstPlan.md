@@ -54,8 +54,6 @@ dotnet test --no-build --project tests/Mars.WebApiClient.Integration.Tests/Mars.
 
 Триггеры PostgreSQL создают и удаляют таблицы в транзакции записи типа. Установщик заполняет каталог и для уже существующих типов. SQL-функции DDL выполняются от имени владельца, право прямого вызова отозвано у `PUBLIC`. Разделение учётных записей установки и приложения остаётся в работе.
 
-На этом шаге таблицы расширений содержат ключи. Маппинг полей, перенос значений EAV и переключение чтения и записи CMS остаются в следующих пунктах.
-
 Контрольный прогон выполнен на `d177ec6a` с SQL-каталогом в рабочем дереве. На PostgreSQL 15.19 штатный мастер настроил пустую БД. После перезапуска сохранились ID администратора, демопоста и демоменю, а также таблица расширения типа `post`.
 
 ~~~powershell
@@ -65,6 +63,22 @@ dotnet test --no-build --project tests/Mars.WebApiClient.Integration.Tests/Mars.
 ~~~
 
 Прошли все 46 тестов. Среди них создание и удаление таблицы типа через API и откат создания типа вместе с записью каталога и таблицей.
+
+### Колонки необязательных полей Decimal
+
+Миграция [CreateCmsPostTypeFieldStorage](../src/Server/Mars.Data.PostgreSQL/CmsMigrations/002_PostTypeFieldStorage.Up.sql) добавляет в таблицы расширений колонки `numeric`, допускающие NULL. Этот маппинг применяется к полям типа `Decimal` с одним значением и включённым `IsNullable`, в том числе к определениям, созданным до миграции.
+
+`cms.post_type_field_storage` связывает ID поля с физическим именем колонки. Имя вычисляется из UUID поля, поэтому при переименовании ключа сохраняется. Добавление и удаление колонки, запись в каталог и увеличение версии схемы выполняются в транзакции изменения определения. Значения постов пока читаются и записываются через EAV.
+
+На PostgreSQL 15.19 прошли 36 тестов на `26ca8a5c` с миграцией полей в рабочем дереве. Проверены обновление и откат миграции, добавление поля через API к типу с существующим постом, переименование и удаление поля, а также откат DDL, записи каталога и версии схемы при ошибке.
+
+~~~powershell
+dotnet test --no-restore --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
+    --filter-class Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests `
+    --filter-class 'Mars.Integration.Tests.Controllers.PostTypes.*' `
+    --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostGridFilterTests `
+    --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostMetaColumnsTests
+~~~
 
 ## 3. Переключить потребителей и удалить заменённый путь
 

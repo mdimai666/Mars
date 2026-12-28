@@ -27,6 +27,94 @@ public class UpdatePostTypeTests : ApplicationTests
     }
 
     [IntegrationFact]
+    public async Task UpdatePostType_AddAndRenameOptionalDecimalField_PreservesProductAndColumn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var db = AppFixture.MarsDbContext();
+        var postType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var product = new PostEntity
+        {
+            Id = Guid.NewGuid(),
+            PostType = postType,
+            Slug = "test-product",
+            Title = "Test product",
+            UserId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken),
+        };
+        db.Posts.Add(product);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var price = _fixture.Create<UpdateMetaFieldRequest>() with
+        {
+            Id = Guid.NewGuid(),
+            Key = "price",
+            Title = "Price",
+            Type = MetaFieldType.Decimal,
+            IsNullable = true,
+            IsMultiple = false,
+            ModelName = null,
+            Options = null,
+            Variants = null,
+            Default = null,
+            MinValue = null,
+            MaxValue = null,
+        };
+        var request = _fixture.Create<UpdatePostTypeRequest>() with
+        {
+            Id = postType.Id,
+            TypeName = postType.TypeName,
+            MetaFields = [price],
+            PostStatusList = [],
+        };
+
+        await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
+
+        var tableName = $"post_type_{postType.Id:N}";
+        var columnName = $"field_{price.Id:N}";
+        await AssertStorageAsync();
+
+        await client.Request(_apiUrl)
+                    .PutJsonAsync(request with { MetaFields = [price with { Key = "sale_price" }] })
+                    .CatchUserActionError();
+
+        (await db.MetaFields.AsNoTracking().SingleAsync(field => field.Id == price.Id, cancellationToken))
+            .Key.Should().Be("sale_price");
+        (await db.Posts.AsNoTracking().SingleAsync(post => post.Id == product.Id, cancellationToken))
+            .Title.Should().Be(product.Title);
+        await AssertStorageAsync();
+
+        await client.Request(_apiUrl).PutJsonAsync(request with { MetaFields = [] }).CatchUserActionError();
+        var columnRemoved = await db.Database.SqlQuery<bool>($"""
+            SELECT NOT EXISTS (SELECT 1 FROM cms.post_type_field_storage WHERE field_id = {price.Id})
+                AND NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'cms' AND table_name = {tableName} AND column_name = {columnName}
+                )
+                AND (SELECT applied_version FROM cms.post_type_storage WHERE post_type_id = {postType.Id}) = 3
+                AS "Value"
+            """).SingleAsync(cancellationToken);
+        columnRemoved.Should().BeTrue();
+
+        async Task AssertStorageAsync()
+        {
+            var storageMatches = await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM cms.post_type_field_storage AS field
+                    JOIN cms.post_type_storage AS storage USING (post_type_id)
+                    JOIN information_schema.columns AS col
+                        ON col.table_schema = 'cms' AND col.table_name = storage.table_name
+                        AND col.column_name = field.column_name
+                    WHERE field.field_id = {price.Id} AND field.post_type_id = {postType.Id}
+                        AND field.column_name = {columnName} AND storage.applied_version = 2
+                        AND col.data_type = 'numeric' AND col.is_nullable = 'YES'
+                ) AS "Value"
+                """).SingleAsync(cancellationToken);
+            storageMatches.Should().BeTrue();
+        }
+    }
+
+    [IntegrationFact]
     public async Task UpdatePostType_ValidRequest_Succeeds()
     {
         //Arrange

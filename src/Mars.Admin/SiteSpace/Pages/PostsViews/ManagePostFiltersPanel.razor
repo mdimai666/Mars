@@ -52,7 +52,7 @@
                                     @bind-SelectedItems:after="RaiseNow"
                                     Style="min-width:150px;" />
             }
-            else if (metaField is { Type: MetaFieldType.Select } && metaField.Variants is not null)
+            else if (metaField is { Type: MetaFieldType.Select or MetaFieldType.SelectMany } && metaField.Variants is not null)
             {
                 <FluentAutocomplete TOption="string" TValue="string" Multiple
                                     Items="metaField.Variants.Select(v => v.Id.ToString()).ToList()"
@@ -199,6 +199,7 @@
                 break;
 
             case MetaFieldType.Select:
+            case MetaFieldType.SelectMany:
                 if (state.Selected.Any())
                     list.Add(new PostGridFilter { Key = column.Key, Op = PostGridFilterOps.In, Values = [.. state.Selected] });
                 break;

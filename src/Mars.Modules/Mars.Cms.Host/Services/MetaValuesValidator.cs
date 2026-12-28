@@ -60,7 +60,7 @@ internal class MetaValuesValidator : IMetaValuesValidator
                 continue;
             }
 
-            if (!field.IsMultiple && node is JsonArray array && array.Count > 1)
+            if (!field.IsMultiple && field.Type != MetaFieldType.SelectMany && node is JsonArray array && array.Count > 1)
             {
                 errors.Add(new MetaValueValidationError(field.Key, "одинарное поле допускает только одно значение"));
                 continue;

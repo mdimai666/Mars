@@ -4,6 +4,7 @@ using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
 using Mars.Cms.Abstractions.Services;
+using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostJsons;
 using Mars.Cms.Contracts.Posts;
 using Mars.Cms.Contracts.PostTypes;
@@ -451,6 +452,123 @@ public partial class ListPostGridFilterTests : ApplicationTests
             [codeKey] = JsonValue.Create(code)!,
             [stockField.Key] = JsonValue.Create(stock)!,
         };
+    }
+
+    [IntegrationFact]
+    public async Task PostChoices_RenameAndReplace_KeepsVariantIdsOrderAndGridFilters()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        await using var db = DbContext;
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = $"choices_{_run}", Title = "Choices" };
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var state = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "state", Title = "State",
+            Type = EMetaFieldType.Select, IsNullable = true,
+            Variants = [new() { Id = first, Key = "draft", Title = "Draft" }],
+        };
+        var labels = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "labels", Title = "Labels",
+            Type = EMetaFieldType.SelectMany, IsNullable = true,
+            Variants = [new() { Id = first, Key = "alpha", Title = "Alpha" }, new() { Id = second, Key = "beta", Title = "Beta" }],
+        };
+        db.MetaFields.AddRange(state, labels);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var created = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
+        {
+            Type = type.TypeName, Title = "Chosen variants",
+            Meta = new Dictionary<string, JsonNode>
+            {
+                [state.Key] = JsonValue.Create(first)!,
+                [labels.Key] = Choices(second, first, second),
+            },
+        }).ReceiveJson<PostJsonResponse>();
+        var blank = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
+        {
+            Type = type.TypeName, Title = "Empty choices",
+        }).ReceiveJson<PostJsonResponse>();
+        ChoiceIds(created).Should().Equal(second, first, second);
+        (await StoredLabelsAsync()).Should().Equal(second, first, second);
+        ((JsonElement)created.Meta[state.Key]!).GetProperty("id").GetGuid().Should().Be(first);
+
+        // Some older EAV rows carry a copy of the original key.
+        await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == state.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.StringShort, "draft"), cancellationToken);
+        await client.Request("/api/PostType").PutJsonAsync(_fixture.Create<UpdatePostTypeRequest>() with
+        {
+            Id = type.Id, TypeName = type.TypeName, PostStatusList = [], EnabledFeatures = [], Disabled = false,
+            MetaFields =
+            [
+                Definition(state, [Variant(first, "ready", "Ready")]),
+                Definition(labels,
+                [
+                    Variant(first, "alpha", "Alpha"),
+                    Variant(second, "renamed", "Renamed beta"),
+                ]),
+            ],
+        });
+
+        (await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == state.Id)
+            .Select(value => value.StringShort).SingleAsync(cancellationToken)).Should().Be("draft");
+        var match = (await GridAsync(
+            new() { Key = state.Key, Op = PostGridFilterOps.Eq, Value = "ready" },
+            new() { Key = labels.Key, Op = PostGridFilterOps.In, Values = [second.ToString()] }))
+            .Items.Should().ContainSingle().Subject;
+        match.Id.Should().Be(created.Id);
+        match.MetaColumns![state.Key].Should().Be("Ready");
+        match.MetaColumns![labels.Key].Should().Be("Renamed beta, Alpha, Renamed beta");
+        (await GridAsync(new PostGridFilter { Key = state.Key, Op = PostGridFilterOps.Eq, Value = "draft" })).Items.Should().BeEmpty();
+        (await GridAsync(new PostGridFilter { Key = labels.Key, Op = PostGridFilterOps.Empty }))
+            .Items.Select(item => item.Id).Should().Equal(blank.Id);
+
+        var update = new UpdatePostJsonRequest
+        {
+            Id = created.Id, Type = type.TypeName, Title = created.Title, Slug = created.Slug, Tags = [],
+            Content = null, Excerpt = null, LangCode = null, Status = null,
+            Meta = new Dictionary<string, JsonNode> { [labels.Key] = Choices(first, second) },
+        };
+        var updateResponse = await client.Request("/api/PostJson").AllowAnyHttpStatus().PutJsonAsync(update);
+        updateResponse.StatusCode.Should().Be(StatusCodes.Status200OK, await updateResponse.GetStringAsync());
+        var updated = await updateResponse.GetJsonAsync<PostJsonResponse>();
+        ChoiceIds(updated).Should().Equal(first, second);
+        (await StoredLabelsAsync()).Should().Equal(first, second);
+        await client.Request("/api/PostJson").PutJsonAsync(update with
+        {
+            Meta = new Dictionary<string, JsonNode> { [labels.Key] = Choices() },
+        });
+        (await StoredLabelsAsync()).Should().BeEmpty();
+        (await GridAsync(new PostGridFilter { Key = labels.Key, Op = PostGridFilterOps.NotEmpty })).Items.Should().BeEmpty();
+
+        UpdateMetaFieldRequest Definition(MetaFieldEntity field, UpdateMetaFieldVariantRequest[] variants)
+            => _fixture.Create<UpdateMetaFieldRequest>() with
+            {
+                Id = field.Id, Key = field.Key, Title = field.Title, Type = (MetaFieldType)field.Type,
+                IsNullable = true, IsMultiple = false, Variants = variants, Default = null, Options = null, ModelName = null,
+            };
+
+        Task<Guid[]> StoredLabelsAsync() => PostChoiceStorage.Query(db, type.Id, [labels.Id], [created.Id])
+            .Select(item => item.VariantsIds).SingleAsync(cancellationToken);
+
+        Task<ListDataResult<PostListItemResponse>> GridAsync(params PostGridFilter[] filters)
+        {
+            var url = client.Request("/api/Post/by-type", type.TypeName, "list/offset")
+                .AppendQueryParam("MetaFields", new[] { state.Key, labels.Key });
+            AppendGridFilters(url, filters);
+            return url.GetJsonAsync<ListDataResult<PostListItemResponse>>();
+        }
+
+        Guid[] ChoiceIds(PostJsonResponse post) => ((JsonElement)post.Meta[labels.Key]!).EnumerateArray()
+            .Select(value => value.GetProperty("id").GetGuid()).ToArray();
+
+        static UpdateMetaFieldVariantRequest Variant(Guid id, string key, string title)
+            => new() { Id = id, Key = key, Title = title, Tags = [], Value = 0, Disable = false };
+
+        static JsonArray Choices(params Guid[] ids) => new(ids.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
     }
 
     [IntegrationFact]

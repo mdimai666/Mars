@@ -565,6 +565,90 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
                 .OrderBy(value => value.Index).ThenBy(value => value.ValueId).ToListAsync(cancellationToken);
     }
 
+    [Fact]
+    public async Task Migrate_ExistingPostChoices_CopiesIdsAndPreservesEavOnDowngrade()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228104000_SyncCmsPostScalarListValues";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var other = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "article", Title = "Article" };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "product", Title = "Product",
+            User = new UserEntity
+            {
+                Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+                UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+            },
+        };
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var removed = Guid.NewGuid();
+        var single = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "state", Title = "State", IsNullable = true,
+            Type = EMetaFieldType.Select, Variants = [new() { Id = first, Key = "draft", Title = "Draft" }],
+        };
+        var many = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "labels", Title = "Labels", IsNullable = true,
+            Type = EMetaFieldType.SelectMany,
+            Variants = [new() { Id = first, Key = "one", Title = "One" }, new() { Id = second, Key = "two", Title = "Two" }],
+        };
+        var chosen = new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = post, MetaField = single, Type = single.Type, VariantId = first,
+        };
+        var sequence = new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = post, MetaField = many, Type = many.Type, VariantsIds = [second, removed, first, second],
+        };
+        db.PostTypes.Add(other);
+        db.PostMetaValues.AddRange(chosen, sequence);
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertChoicesAsync();
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.PostMetaValues.Where(value => value.Id == sequence.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+            (await ReadChoicesAsync()).Should().ContainSingle();
+            await transaction.RollbackAsync(cancellationToken);
+        }
+        await AssertChoicesAsync();
+
+        await db.Posts.Where(value => value.Id == post.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.PostTypeId, other.Id), cancellationToken);
+        (await ReadChoicesAsync()).Should().BeEmpty();
+        await db.Posts.Where(value => value.Id == post.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.PostTypeId, type.Id), cancellationToken);
+        await AssertChoicesAsync();
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var retained = await db.PostMetaValues.AsNoTracking().Where(value => value.Id == sequence.Id)
+            .Select(value => value.VariantsIds).SingleAsync(cancellationToken);
+        retained.Should().Equal(sequence.VariantsIds);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        await AssertChoicesAsync();
+
+        Task<List<PostChoiceStorage>> ReadChoicesAsync() => PostChoiceStorage.Query(db, type.Id, [single.Id, many.Id], [post.Id])
+            .ToListAsync(cancellationToken);
+
+        async Task AssertChoicesAsync()
+        {
+            var values = await ReadChoicesAsync();
+            values.Should().HaveCount(2);
+            values.Single(value => value.ValueId == chosen.Id).VariantId.Should().Be(first);
+            values.Single(value => value.ValueId == sequence.Id).VariantsIds.Should().Equal(sequence.VariantsIds);
+        }
+    }
+
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()
     {
         ConnectionString = _postgreSqlContainer.GetConnectionString(),

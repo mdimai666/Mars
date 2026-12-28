@@ -29,6 +29,12 @@ internal static class MetaValueMapping
         }
         else if (metaValue.MetaField.Type == EMetaFieldType.SelectMany)
         {
+            if (metaValue is PostMetaValueEntity)
+            {
+                var variants = metaValue.MetaField.Variants.ToLookup(variant => variant.Id);
+                return metaValue.VariantsIds.Select(id => variants[id].FirstOrDefault())
+                    .OfType<MetaFieldVariant>().Select(variant => variant.ToDto()).ToArray();
+            }
             return metaValue.MetaField.Variants.Where(s => metaValue.VariantsIds.Contains(s.Id)).Select(s => s.ToDto()).ToArray();
         }
         else

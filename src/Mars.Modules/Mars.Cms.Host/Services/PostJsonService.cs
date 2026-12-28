@@ -231,6 +231,15 @@ internal class PostJsonService : IPostJsonService
     /// </summary>
     static IEnumerable<ModifyMetaValueDetailQuery> MultiValuesFromJsonArray(MetaFieldDto metaField, JsonArray array)
     {
+        if (metaField.Type == MetaFieldType.SelectMany)
+        {
+            var ids = array.Select(node => node is JsonValue value && value.TryGetValue<Guid>(out var id)
+                ? id
+                : throw MarsValidationException.FromSingleError(metaField.Key, "Ожидался список ID вариантов")).ToArray();
+            yield return ModifyMetaValueDetailQuery.GetBlank(metaField) with { VariantsIds = ids };
+            yield break;
+        }
+
         var index = 0;
         foreach (var element in array)
         {

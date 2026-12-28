@@ -104,6 +104,12 @@ internal class PostRepository : IPostRepository
                 .DistinctBy(field => field.Id).ToDictionary(field => field.Id);
             if (listFields.Count != 0)
                 await ReplaceScalarListsAsync(group, listFields, cancellationToken);
+
+            var choiceFields = values.Select(value => value.MetaField!)
+                .Where(field => PostChoiceStorage.IsMapped((MetaFieldType)field.Type))
+                .DistinctBy(field => field.Id).ToDictionary(field => field.Id);
+            if (choiceFields.Count != 0)
+                await ReplaceChoicesAsync(group, choiceFields, cancellationToken);
         }
     }
 
@@ -113,23 +119,51 @@ internal class PostRepository : IPostRepository
         var items = await PostScalarStorage.QueryList(_marsDbContext, posts.Key, fields.Keys.ToArray(),
                 posts.Select(post => post.Id).ToArray())
             .OrderBy(item => item.Index).ThenBy(item => item.ValueId).ToListAsync(cancellationToken);
-        var byPost = items.ToLookup(item => item.PostId);
+        var replacements = items.Select(item =>
+        {
+            var field = fields[item.FieldId];
+            var value = new PostMetaValueEntity
+            {
+                Id = item.ValueId!.Value, PostId = item.PostId, MetaFieldId = field.Id,
+                MetaField = field, Index = item.Index, Type = field.Type,
+            };
+            PostScalarStorage.Apply(value, item);
+            return value;
+        });
+        ReplaceMetaValues(posts, fields, replacements);
+    }
+
+    private async Task ReplaceChoicesAsync(
+        IGrouping<Guid, PostEntity> posts, Dictionary<Guid, MetaFieldEntity> fields, CancellationToken cancellationToken)
+    {
+        var items = await PostChoiceStorage.Query(_marsDbContext, posts.Key, fields.Keys.ToArray(),
+                posts.Select(post => post.Id).ToArray())
+            .OrderBy(item => item.Index).ThenBy(item => item.ValueId).ToListAsync(cancellationToken);
+        var replacements = items.Select(item =>
+        {
+            var field = fields[item.FieldId];
+            return new PostMetaValueEntity
+            {
+                Id = item.ValueId, PostId = item.PostId, MetaFieldId = field.Id,
+                MetaField = field, Index = item.Index, Type = field.Type,
+                VariantId = item.VariantId, VariantsIds = item.VariantsIds,
+                StringShort = field.Variants.FirstOrDefault(variant => variant.Id == item.VariantId)?.Key,
+            };
+        });
+        ReplaceMetaValues(posts, fields, replacements);
+    }
+
+    private static void ReplaceMetaValues(
+        IEnumerable<PostEntity> posts, Dictionary<Guid, MetaFieldEntity> fields, IEnumerable<PostMetaValueEntity> replacements)
+    {
+        var byPost = replacements.ToLookup(item => item.PostId);
         foreach (var post in posts)
         {
             var values = post.MetaValues!;
             foreach (var legacy in values.Where(value => fields.ContainsKey(value.MetaFieldId)).ToArray())
                 values.Remove(legacy);
             foreach (var item in byPost[post.Id])
-            {
-                var field = fields[item.FieldId];
-                var value = new PostMetaValueEntity
-                {
-                    Id = item.ValueId!.Value, PostId = post.Id, MetaFieldId = field.Id,
-                    MetaField = field, Index = item.Index, Type = field.Type,
-                };
-                PostScalarStorage.Apply(value, item);
-                values.Add(value);
-            }
+                values.Add(item);
         }
     }
 
@@ -384,6 +418,12 @@ internal class PostRepository : IPostRepository
 
                     if (!metaFields.TryGetValue(filter.Key, out var field)) break;
 
+                    if (_marsDbContext.Database.IsNpgsql() && PostChoiceStorage.IsMapped((MetaFieldType)field.Type))
+                    {
+                        q = ApplyChoiceFilter(q, field, filter);
+                        break;
+                    }
+
                     if (_marsDbContext.Database.IsNpgsql()
                         && PostScalarStorage.CanMapRequired((MetaFieldType)field.Type, field.IsNullable, field.IsMultiple))
                     {
@@ -427,6 +467,38 @@ internal class PostRepository : IPostRepository
         }
 
         return q;
+    }
+
+    private IQueryable<PostEntity> ApplyChoiceFilter(IQueryable<PostEntity> posts, MetaFieldEntity field, PostGridFilter filter)
+    {
+        var typeId = field.PostTypeId!.Value;
+        if (filter.Op is PostGridFilterOps.Empty or PostGridFilterOps.NotEmpty)
+        {
+            var populated = PostChoiceStorage.Query(_marsDbContext, typeId, [field.Id])
+                .Where(choice => choice.VariantId.HasValue || choice.VariantsIds.Length > 0)
+                .Select(choice => choice.PostId);
+            return filter.Op == PostGridFilterOps.Empty
+                ? posts.Where(post => !populated.Contains(post.Id))
+                : posts.Where(post => populated.Contains(post.Id));
+        }
+
+        if (filter.Op == PostGridFilterOps.In && filter.Values is { Length: > 0 })
+        {
+            var ids = filter.Values.Select(value => Guid.TryParse(value, out var id) ? id : (Guid?)null)
+                .Where(id => id.HasValue).Select(id => id!.Value).ToArray();
+            var selected = PostChoiceStorage.FindSelectedPosts(_marsDbContext, typeId, field.Id, ids);
+            return posts.Where(post => selected.Contains(post.Id));
+        }
+
+        if (field.Type == EMetaFieldType.Select && filter.Op is PostGridFilterOps.Eq or PostGridFilterOps.Contains
+            && !string.IsNullOrWhiteSpace(filter.Value))
+        {
+            var selected = PostChoiceStorage.FindPostsByKey(
+                _marsDbContext, typeId, field.Id, filter.Value.Trim(), filter.Op == PostGridFilterOps.Contains);
+            return posts.Where(post => selected.Contains(post.Id));
+        }
+
+        return posts.Where(_ => false);
     }
 
     private async Task<IQueryable<PostEntity>> ApplySortingAsync(

@@ -78,7 +78,19 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             }
         }
 
-        var fieldIds = fields.Select(f => f.Id).Where(id => !scalarFields.Contains(id)).ToList();
+        var choiceFields = _marsDbContext.Database.IsNpgsql()
+            ? fields.Where(f => PostChoiceStorage.IsMapped(f.Type)).Select(f => f.Id).ToHashSet()
+            : [];
+        var choices = new Dictionary<(Guid, Guid), PostChoiceStorage>();
+        if (choiceFields.Count != 0)
+        {
+            var items = await PostChoiceStorage.Query(_marsDbContext, postType.Id, choiceFields.ToArray(), postIds.ToArray())
+                .OrderBy(value => value.Index).ThenBy(value => value.ValueId).ToListAsync(cancellationToken);
+            foreach (var item in items)
+                choices.TryAdd((item.PostId, item.FieldId), item);
+        }
+
+        var fieldIds = fields.Select(f => f.Id).Where(id => !scalarFields.Contains(id) && !choiceFields.Contains(id)).ToList();
         var values = fieldIds.Count == 0 ? [] : await _marsDbContext.PostMetaValues
                                          .Where(v => postIds.Contains(v.PostId) && fieldIds.Contains(v.MetaFieldId))
                                          .OrderBy(v => v.Index)
@@ -97,6 +109,12 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
                 if (scalarFields.Contains(field.Id))
                 {
                     row[field.Key] = FormatScalar(scalarValues.GetValueOrDefault((postId, field.Id)));
+                    continue;
+                }
+                if (choiceFields.Contains(field.Id))
+                {
+                    var choice = choices.GetValueOrDefault((postId, field.Id));
+                    row[field.Key] = choice is null ? null : FormatChoice(field, choice.VariantId, choice.VariantsIds);
                     continue;
                 }
                 var fieldValues = byPostAndField[(postId, field.Id)].ToList();
@@ -190,19 +208,8 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             case MetaFieldType.DateTime: return first.DateTime?.ToString("g", CultureInfo.InvariantCulture);
 
             case MetaFieldType.Select:
-                {
-                    var variant = field.Variants?.FirstOrDefault(v => v.Id == first.VariantId);
-                    return variant is null ? null : VariantDisplay(variant);
-                }
-
             case MetaFieldType.SelectMany:
-                {
-                    var variantTitles = (first.VariantsIds ?? [])
-                        .Select(id => field.Variants?.FirstOrDefault(v => v.Id == id))
-                        .Where(v => v is not null)
-                        .Select(v => VariantDisplay(v!));
-                    return string.Join(", ", variantTitles);
-                }
+                return FormatChoice(field, first.VariantId, first.VariantsIds ?? []);
 
             case MetaFieldType.Relation:
                 return string.Join(", ", fieldValues
@@ -220,6 +227,18 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             default:
                 return null;
         }
+    }
+
+    static string? FormatChoice(MetaFieldDto field, Guid? variantId, Guid[] variantsIds)
+    {
+        if (field.Type == MetaFieldType.Select)
+        {
+            var variant = field.Variants?.FirstOrDefault(v => v.Id == variantId);
+            return variant is null ? null : VariantDisplay(variant);
+        }
+
+        return string.Join(", ", variantsIds.Select(id => field.Variants?.FirstOrDefault(v => v.Id == id))
+            .OfType<MetaFieldVariantDto>().Select(VariantDisplay));
     }
 
     static string VariantDisplay(MetaFieldVariantDto variant)

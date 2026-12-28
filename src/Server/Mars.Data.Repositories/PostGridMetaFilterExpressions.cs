@@ -23,8 +23,8 @@ internal static class PostGridMetaFilterExpressions
 
         Expression body = filter.Op switch
         {
-            PostGridFilterOps.Empty => Expression.Not(AnyValue(post, metaFieldId, HasValueCondition())),
-            PostGridFilterOps.NotEmpty => AnyValue(post, metaFieldId, HasValueCondition()),
+            PostGridFilterOps.Empty => Expression.Not(AnyValue(post, metaFieldId, HasValueCondition(fieldType))),
+            PostGridFilterOps.NotEmpty => AnyValue(post, metaFieldId, HasValueCondition(fieldType)),
             _ => AnyValue(post, metaFieldId, ValueCondition(fieldType, filter)),
         };
 
@@ -48,8 +48,11 @@ internal static class PostGridMetaFilterExpressions
     }
 
     /// <summary>Значение строки значения заполнено хотя бы в одной колонке</summary>
-    static Expression<Func<PostMetaValueEntity, bool>> HasValueCondition()
+    static Expression<Func<PostMetaValueEntity, bool>> HasValueCondition(EMetaFieldType fieldType)
     {
+        if (fieldType == EMetaFieldType.SelectMany)
+            return value => value.VariantsIds.Length > 0;
+
         var v = Expression.Parameter(typeof(PostMetaValueEntity), "v");
 
         Expression body = Expression.Constant(false);
@@ -125,6 +128,15 @@ internal static class PostGridMetaFilterExpressions
         // Select — по варианту; связь/файл/изображение — по модели; остальное — по строке
         if (fieldType == EMetaFieldType.Select)
             return Contains(v, nameof(PostMetaValueEntity.VariantId), ParseGuids(values));
+
+        if (fieldType == EMetaFieldType.SelectMany)
+        {
+            var ids = Expression.Constant(ParseGuids(values));
+            var id = Expression.Parameter(typeof(Guid), "id");
+            var includes = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(Guid)], ids, id);
+            return Expression.Call(typeof(Enumerable), nameof(Enumerable.Any), [typeof(Guid)],
+                Expression.Property(v, nameof(PostMetaValueEntity.VariantsIds)), Expression.Lambda<Func<Guid, bool>>(includes, id));
+        }
 
         if (MetaValueBase.ERelations.Contains(fieldType))
             return Contains(v, nameof(PostMetaValueEntity.ModelId), ParseGuids(values));

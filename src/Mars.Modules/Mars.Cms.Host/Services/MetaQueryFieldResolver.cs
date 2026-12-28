@@ -53,11 +53,12 @@ internal class MetaQueryFieldResolver : IMetaQueryFieldResolver
             if (backField is null) continue;
 
             // целевые посты, чьё Relation-поле ссылается на текущие посты
-            var linksQuery = _marsDbContext.Database.IsNpgsql() && PostReferenceStorage.IsMapped(backField.Type, backField.ModelName)
+            var isPostgreSql = _marsDbContext.Database.IsNpgsql();
+            var linksQuery = isPostgreSql && PostReferenceStorage.IsMapped(backField.Type, backField.ModelName)
                 ? PostReferenceStorage.Query(_marsDbContext, targetType.Id, [backField.Id])
                     .Where(value => postIds.Contains(value.TargetId))
                     .Select(value => new { FromPostId = value.PostId, ToPostId = value.TargetId })
-                : _marsDbContext.PostMetaValues.AsNoTracking()
+                : (isPostgreSql ? PostMetaValueReader.QueryField(_marsDbContext, backField.Id) : _marsDbContext.PostMetaValues.AsNoTracking())
                     .Where(value => value.MetaFieldId == backField.Id && value.ModelId != null && postIds.Contains(value.ModelId.Value))
                     .Select(value => new { FromPostId = value.PostId, ToPostId = value.ModelId!.Value });
             var links = await linksQuery.ToListAsync(cancellationToken);

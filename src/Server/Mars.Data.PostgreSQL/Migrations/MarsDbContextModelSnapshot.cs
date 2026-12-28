@@ -976,10 +976,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("PostId")
                         .HasDatabaseName("ix_post_meta_values_post_id");
 
-                    b.HasIndex("MetaFieldId", "StringShort")
-                        .HasDatabaseName("ix_post_meta_values_meta_field_id_string_short");
-
-                    b.ToTable("post_meta_values", "cms");
+                    b.ToTable("post_meta_values", "cms", table =>
+                        {
+                            table.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostPostCategoriesEntity", b =>

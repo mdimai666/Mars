@@ -72,6 +72,80 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Migrate_ExistingPostFieldValues_SeparatesIdentityFromPayloadAndCanRollBack()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228162000_RouteCmsFieldValueWrites";
+        await migrator.MigrateAsync(previous, cancellationToken);
+
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "price", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "product", Title = "Product",
+            User = new UserEntity
+            {
+                Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+                UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+            },
+        };
+        var valueId = Guid.NewGuid();
+        db.PostMetaValues.Add(new PostMetaValueEntity
+        {
+            Id = valueId, Post = post, MetaField = price, Type = price.Type, Decimal = 12.5m,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+
+        // The type and field identifiers are GUIDs formatted as hexadecimal.
+        var setPrice = $"UPDATE cms.post_type_{type.Id:N} SET field_{price.Id:N} = {{0}} WHERE post_id = {{1}}";
+        await db.Database.ExecuteSqlRawAsync(setPrice, [17.75m, post.Id], cancellationToken);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+
+        (await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (
+                SELECT FROM pg_catalog.pg_class WHERE oid = 'cms.post_meta_values'::regclass AND relkind = 'v'
+            ) AND NOT EXISTS (
+                SELECT FROM information_schema.columns
+                WHERE table_schema = 'cms' AND table_name = 'post_field_entries'
+                    AND column_name IN ('decimal', 'string_short', 'variant_id')
+            ) AS "Value"
+            """).SingleAsync(cancellationToken)).Should().BeTrue();
+        var stored = await db.ReadCmsPostMetaValues([post.Id], [price.Id], false).AsNoTracking()
+            .SingleAsync(cancellationToken);
+        stored.Id.Should().Be(valueId);
+        stored.Decimal.Should().Be(17.75m);
+
+        await db.PostMetaValues.Where(item => item.Id == valueId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Decimal, 20.25m), cancellationToken);
+        (await db.ReadCmsPostMetaValues([post.Id], [price.Id], false).AsNoTracking()
+            .SingleAsync(cancellationToken)).Decimal.Should().Be(20.25m);
+
+        await db.MetaFields.Where(field => field.Id == price.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(field => field.IsNullable, false), cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(setPrice, [21.5m, post.Id], cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER VIEW cms.post_meta_values RENAME TO post_meta_values_probe", cancellationToken);
+            (await db.ReadCmsPostMetaValues([post.Id], [price.Id], false).AsNoTracking()
+                .SingleAsync(cancellationToken)).Decimal.Should().Be(21.5m);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var restored = await db.PostMetaValues.AsNoTracking().SingleAsync(item => item.Id == valueId, cancellationToken);
+        restored.Decimal.Should().Be(21.5m);
+        restored.CreatedAt.Should().Be(stored.CreatedAt);
+    }
+
+    [Fact]
     public async Task Migrate_EmptyDatabase_CreatesSchemasAndPreservesDataOnRepeat()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

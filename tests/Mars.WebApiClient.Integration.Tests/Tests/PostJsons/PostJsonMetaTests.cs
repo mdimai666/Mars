@@ -31,7 +31,10 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
         var client = GetWebApiClient();
         var entity = await CreateEntity<PostEntity>();
         SetupMetaFields([new MetaFieldEntity { Type = EMetaFieldType.Image, Key = "img", Title = "Image" }]);
-        var fileId = Guid.NewGuid();
+        var file = _fixture.CreateImagePng();
+        var ef = AppFixture.MarsDbContext();
+        ef.Files.Add(file);
+        await ef.SaveChangesAsync();
 
         var request = _fixture.Create<UpdatePostJsonRequest>() with
         {
@@ -39,20 +42,19 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
             Type = "post",
             Meta = new Dictionary<string, JsonNode>
             {
-                ["img"] = JsonValue.Create(fileId.ToString())!,
+                ["img"] = JsonValue.Create(file.Id.ToString())!,
             },
         };
 
         await client.PostJson.Update(request);
 
-        var ef = AppFixture.MarsDbContext();
         var dbEntity = await ef.Posts.AsNoTracking()
                                     .Include(s => s.MetaValues!)
                                     .ThenInclude(s => s.MetaField)
                                     .FirstAsync(s => s.Id == entity.Id);
         var row = dbEntity.MetaValues.Should().ContainSingle().Subject;
         row.MetaField.Key.Should().Be("img");
-        row.ModelId.Should().Be(fileId);
+        row.ModelId.Should().Be(file.Id);
     }
 
     [IntegrationFact]

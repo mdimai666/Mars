@@ -9,13 +9,13 @@ public class PostMetaValueEntityConfiguration : IEntityTypeConfiguration<PostMet
 {
     public void Configure(EntityTypeBuilder<PostMetaValueEntity> entity)
     {
-        entity.ToTable("post_meta_values", "cms");
+        // This writable view preserves the entity shape used by plugins and CLR selectors.
+        entity.ToTable("post_meta_values", "cms", table => table.ExcludeFromMigrations());
 
         entity.Property(e => e.CreatedAt)
            .HasDefaultValueSql("now()")
            .IgnorePropertyFromUpdate();
 
-        entity.HasIndex(e => new { e.MetaFieldId, e.StringShort });
 
         entity.HasOne(x => x.Post)
             .WithMany(x => x.MetaValues)

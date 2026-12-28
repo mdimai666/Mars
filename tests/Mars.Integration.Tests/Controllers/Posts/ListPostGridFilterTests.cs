@@ -765,9 +765,6 @@ public partial class ListPostGridFilterTests : ApplicationTests
         (await StoredLabelsAsync()).Should().Equal(second, first, second);
         ((JsonElement)created.Meta[state.Key]!).GetProperty("id").GetGuid().Should().Be(first);
 
-        // Some older EAV rows carry a copy of the original key.
-        await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == state.Id)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.StringShort, "draft"), cancellationToken);
         await client.Request("/api/PostType").PutJsonAsync(_fixture.Create<UpdatePostTypeRequest>() with
         {
             Id = type.Id, TypeName = type.TypeName, PostStatusList = [], EnabledFeatures = [], Disabled = false,
@@ -783,7 +780,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         });
 
         (await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == state.Id)
-            .Select(value => value.StringShort).SingleAsync(cancellationToken)).Should().Be("draft");
+            .Select(value => value.StringShort).SingleAsync(cancellationToken)).Should().Be("ready");
         var match = (await GridAsync(
             new() { Key = state.Key, Op = PostGridFilterOps.Eq, Value = "ready" },
             new() { Key = labels.Key, Op = PostGridFilterOps.In, Values = [second.ToString()] }))

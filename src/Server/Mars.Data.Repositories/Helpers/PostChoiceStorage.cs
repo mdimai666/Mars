@@ -21,6 +21,7 @@ public sealed class PostChoiceStorage
             SELECT choice.value_id, choice.post_id, choice.field_id, choice."index", choice.variant_id, choice.variants_ids
             FROM cms.post_choice_values AS choice
             JOIN cms.posts AS post ON post.id = choice.post_id
+            JOIN public.meta_fields AS field ON field.id = choice.field_id AND field.post_type_id = post.post_type_id
             WHERE post.post_type_id = {typeId} AND choice.field_id = ANY({fieldIds})
               AND ({postIds}::uuid[] IS NULL OR choice.post_id = ANY({postIds}::uuid[]))
             """);
@@ -30,6 +31,7 @@ public sealed class PostChoiceStorage
             SELECT choice.post_id AS "Value"
             FROM cms.post_choice_values AS choice
             JOIN cms.posts AS post ON post.id = choice.post_id
+            JOIN public.meta_fields AS field ON field.id = choice.field_id AND field.post_type_id = post.post_type_id
             WHERE post.post_type_id = {typeId} AND choice.field_id = {fieldId}
               AND (choice.variant_id = ANY({ids}) OR choice.variants_ids && {ids}::uuid[])
             """);
@@ -41,7 +43,7 @@ public sealed class PostChoiceStorage
             SELECT choice.post_id AS "Value"
             FROM cms.post_choice_values AS choice
             JOIN cms.posts AS post ON post.id = choice.post_id
-            JOIN public.meta_fields AS field ON field.id = choice.field_id
+            JOIN public.meta_fields AS field ON field.id = choice.field_id AND field.post_type_id = post.post_type_id
             CROSS JOIN LATERAL jsonb_array_elements(
                 CASE WHEN jsonb_typeof(field.variants) = 'array' THEN field.variants ELSE '[]'::jsonb END
             ) AS variant(data)

@@ -32,7 +32,10 @@ public class MetaValuesTotalKpiHandler : IKpiHandler
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
                 using var context = _factory.CreateInstance();
-                var totalCount = await context.PostMetaValues.CountAsync(cancellationToken);
+                var totalCount = context.Database.IsNpgsql()
+                    ? await context.Database.SqlQueryRaw<int>("SELECT count(*)::integer AS \"Value\" FROM cms.post_field_entries")
+                        .SingleAsync(cancellationToken)
+                    : await context.PostMetaValues.CountAsync(cancellationToken);
                 return new KpiResult(Key, totalCount, Key);
             })!;
     }

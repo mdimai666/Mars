@@ -296,6 +296,13 @@ QueryLang. На базе `8d3fbfd1` с новым тестом отдельно 
 прошёл на PostgreSQL 15.19. Выполнено 16 тестов, один тест снимков экрана
 пропущен своим атрибутом.
 
+Общий прогон с `-IncludeE2E -MaxParallel 4` на базе `c8fced57` с
+изменениями браузерного сценария обнаружил 3 138 тестов. В проекте Docker
+прошли все 8 тестов, в `Mars.Integration.Tests` прошёл 491 тест и 4
+пропущены. Первоначальные сбои двух проверок админки закрыты повторным
+прогоном E2E. Тест окна троттлинга Nodes упал в параллельном прогоне,
+в повторном запуске прошли все 669 тестов Nodes.
+
 ~~~powershell
 $env:MARS_E2E_TESTS = "1"
 dotnet test --no-build --project tests/Mars.E2E.Tests/Mars.E2E.Tests.csproj `
@@ -317,6 +324,8 @@ dotnet test --no-build --project tests/Mars.Integration.Tests/Mars.Integration.T
     --filter-method '*UpdatePostType_ConcurrentEditsFromSameVersion_RejectsOneEdit'
 dotnet test --no-build --project tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj `
     --filter-class Mars.WebApiClient.Integration.Tests.Tests.Datasources.DataSourceTests
+./test-all.ps1 -IncludeE2E -MaxParallel 4
+dotnet test --no-build --project tests/Mars.Nodes.Tests/Mars.Nodes.Tests.csproj
 ~~~
 
 ## Как проверять результат

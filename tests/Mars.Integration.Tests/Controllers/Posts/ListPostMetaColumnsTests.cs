@@ -9,6 +9,7 @@ using Mars.Data.OwnedTypes.MetaFields;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Test.Common.FixtureCustomizes;
+using Mars.Integration.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -57,6 +58,7 @@ public class ListPostMetaColumnsTests : ApplicationTests
             Title = "State",
             Key = selectKey,
             Type = EMetaFieldType.Select,
+            IsNullable = true,
             CreatedAt = DateTimeOffset.Now,
             Variants = [new MetaFieldVariant { Id = variantId, Key = "published", Title = "Опубликовано" }],
         };
@@ -66,6 +68,7 @@ public class ListPostMetaColumnsTests : ApplicationTests
             Title = "Related",
             Key = relationKey,
             Type = EMetaFieldType.Relation,
+            IsNullable = true,
             ModelName = "Post.post",
             CreatedAt = DateTimeOffset.Now,
         };
@@ -93,7 +96,7 @@ public class ListPostMetaColumnsTests : ApplicationTests
         };
 
         await ef.Posts.AddRangeAsync(targetPost, sourcePost);
-        await ef.PostMetaValues.AddRangeAsync(
+        await ef.SavePostsWithMetaAsync([
             new PostMetaValueEntity
             {
                 Id = Guid.NewGuid(),
@@ -120,8 +123,8 @@ public class ListPostMetaColumnsTests : ApplicationTests
                 Type = EMetaFieldType.Relation,
                 ModelId = targetPost.Id,
                 CreatedAt = DateTimeOffset.Now,
-            });
-        await ef.SaveChangesAsync();
+            },
+        ]);
         ef.ChangeTracker.Clear();
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 

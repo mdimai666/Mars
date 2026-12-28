@@ -59,15 +59,16 @@ public class UpdatePostJsonTests : ApplicationTests
         foreach (var field in metaFields) field.IsNullable = true;
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         postType.MetaFields = metaFields;
+        ef.MetaFields.AddRange(metaFields);
         var metaValues = metaFields.ConvertAll(mf =>
         {
             var mv = _fixture.MetaValueEntity<PostMetaValueEntity>(mf.Id, mf.Type);
             mv.MetaField = mf;
+            mv.Post = createdPost;
             return mv;
         });
-        createdPost.MetaValues = metaValues;
         ef.Posts.Add(createdPost);
-        ef.SaveChanges();
+        await ef.SavePostsWithMetaAsync(metaValues);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
         var metaValuesQuery = metaValues.Select(s => ModifyMetaValueDetailQuery.GetBlank(s.MetaField!.ToDto(), s.Id).SetMetaValue(_fixture)).ToList();

@@ -59,7 +59,8 @@ public sealed class PostScalarStorage
     {
         if (PostReferenceStorage.ValidationError(error) is { } referenceError) return referenceError;
         var postgres = error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
-        return postgres is { ConstraintName: "cms_required_scalar_value" or "cms_post_field_conversion" }
+        return postgres is { ConstraintName: "cms_required_scalar_value" or "cms_post_field_conversion"
+            or "cms_required_post_collection" or "cms_post_collection_cardinality" or "cms_post_choice_variant" }
             ? MarsValidationException.FromSingleError(postgres.ColumnName ?? "MetaValues", postgres.MessageText)
             : null;
     }

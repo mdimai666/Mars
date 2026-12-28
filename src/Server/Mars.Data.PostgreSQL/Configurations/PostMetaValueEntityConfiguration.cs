@@ -1,5 +1,4 @@
 using Mars.Data.Entities;
-using Mars.Data.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -9,13 +8,7 @@ public class PostMetaValueEntityConfiguration : IEntityTypeConfiguration<PostMet
 {
     public void Configure(EntityTypeBuilder<PostMetaValueEntity> entity)
     {
-        // This writable view preserves the entity shape used by plugins and CLR selectors.
-        entity.ToTable("post_meta_values", "cms", table => table.ExcludeFromMigrations());
-
-        entity.Property(e => e.CreatedAt)
-           .HasDefaultValueSql("now()")
-           .IgnorePropertyFromUpdate();
-
+        entity.ToSqlQuery("SELECT * FROM cms.read_post_meta_values(NULL, NULL, false)");
 
         entity.HasOne(x => x.Post)
             .WithMany(x => x.MetaValues)

@@ -13,6 +13,7 @@ using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.AspNetCore.Http;
+using Mars.Integration.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -72,11 +73,10 @@ public class GetPostJsonTests : ApplicationTests
         var current = Post(parentType, "current");
         var child = Post(childType, "child");
         db.Posts.AddRange(original, current, child);
-        db.PostMetaValues.Add(new PostMetaValueEntity
-        {
-            Post = child, MetaField = manufacturer, Type = EMetaFieldType.Relation, ModelId = original.Id,
-        });
-        await db.SaveChangesAsync(cancellationToken);
+        db.MetaFields.Add(manufacturer);
+        await db.SavePostsWithMetaAsync([
+            new() { Post = child, MetaField = manufacturer, Type = EMetaFieldType.Relation, ModelId = original.Id },
+        ], cancellationToken);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""

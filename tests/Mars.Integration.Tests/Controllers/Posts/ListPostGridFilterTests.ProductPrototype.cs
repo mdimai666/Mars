@@ -6,6 +6,7 @@ using Mars.Contracts.Common;
 using Mars.Data.Entities;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.PostgreSql;
+using Mars.Integration.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -37,7 +38,7 @@ public partial class ListPostGridFilterTests
             zeroPrice, minPrice, aboveRange, missingMaker];
         (Guid Id, string Title)[] manufacturers = [manufacturer, otherManufacturer];
 
-        var (priceKey, manufacturerKey) = await SeedProductEavAsync(products, manufacturers, cancellationToken);
+        var (priceKey, manufacturerKey) = await SeedProductsAsync(products, manufacturers, cancellationToken);
 
         await using var prototype = new PostgreSqlBuilder("postgres:15-alpine").Build();
         await prototype.StartAsync(cancellationToken);
@@ -140,7 +141,7 @@ public partial class ListPostGridFilterTests
         }
     }
 
-    private async Task<(string PriceKey, string ManufacturerKey)> SeedProductEavAsync(
+    private async Task<(string PriceKey, string ManufacturerKey)> SeedProductsAsync(
         ProductSeed[] products, (Guid Id, string Title)[] manufacturers, CancellationToken cancellationToken)
     {
         await using var db = DbContext;
@@ -155,16 +156,17 @@ public partial class ListPostGridFilterTests
         postType.MetaFields = [.. postType.MetaFields, price, manufacturer];
         db.MetaFields.AddRange(price, manufacturer);
         db.Posts.AddRange(manufacturers.Select(maker => Post(maker.Id, maker.Title)));
+        var values = new List<PostMetaValueEntity>();
         foreach (var product in products)
         {
             db.Posts.Add(Post(product.Id, product.Title));
             if (product.Price is { } productPrice)
-                db.PostMetaValues.Add(new() { Id = Guid.NewGuid(), PostId = product.Id, MetaFieldId = price.Id, Type = price.Type, Decimal = productPrice });
+                values.Add(new() { Id = Guid.NewGuid(), PostId = product.Id, MetaFieldId = price.Id, Type = price.Type, Decimal = productPrice });
             if (product.ManufacturerId is { } manufacturerId)
-                db.PostMetaValues.Add(new() { Id = Guid.NewGuid(), PostId = product.Id, MetaFieldId = manufacturer.Id, Type = manufacturer.Type, ModelId = manufacturerId });
+                values.Add(new() { Id = Guid.NewGuid(), PostId = product.Id, MetaFieldId = manufacturer.Id, Type = manufacturer.Type, ModelId = manufacturerId });
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SavePostsWithMetaAsync(values, cancellationToken);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
         return (price.Key, manufacturer.Key);
 

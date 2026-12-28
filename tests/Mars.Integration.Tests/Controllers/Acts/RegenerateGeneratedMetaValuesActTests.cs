@@ -43,6 +43,7 @@ public class RegenerateGeneratedMetaValuesActTests : ApplicationTests
             Title = "Number",
             Key = $"num_{Guid.NewGuid():N}"[..12],
             Type = EMetaFieldType.String,
+            IsNullable = true,
             CreatedAt = DateTimeOffset.Now,
             Options = new JsonObject
             {

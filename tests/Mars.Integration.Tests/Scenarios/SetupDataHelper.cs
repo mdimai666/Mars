@@ -4,6 +4,7 @@ using Mars.Cms.Abstractions.Repositories;
 using Mars.Data.Entities;
 using Mars.Integration.Tests.Common;
 using Mars.Test.Common.FixtureCustomizes;
+using Mars.Integration.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -51,9 +52,9 @@ internal class SetupDataHelper
     {
         var ef = _appFixture.DbFixture.DbContext;
 
-        var mfdict = postType.MetaFields!.ToDictionary(s => s.Key);
-
-        var posts = _fixture.CreateMany<PostEntity>(postCount);
+        var fields = postType.MetaFields!.ToList();
+        var values = new List<PostMetaValueEntity>();
+        var posts = _fixture.CreateMany<PostEntity>(postCount).ToList();
         var i = 0;
         foreach (var post in posts)
         {
@@ -61,20 +62,23 @@ internal class SetupDataHelper
             post.PostTypeId = postType.Id;
             postModifyFunc?.Invoke(post, i);
             post.PostType = postType;
-            post.MetaValues = metaValuesCreateFunc(post, i) ?? [];
+            var postValues = metaValuesCreateFunc(post, i) ?? [];
 
-            if (post.MetaValues.Count != postType.MetaFields.Count)
-                throw new Exception("post.MetaValues.Count and postType.MetaFields.Count must same count");
-            for (int mi = 0; mi < postType.MetaFields.Count; mi++)
+            if (postValues.Count != fields.Count)
+                throw new InvalidOperationException("Each fixture post needs one value per field.");
+            for (var fieldIndex = 0; fieldIndex < fields.Count; fieldIndex++)
             {
-                post.MetaValues.ElementAt(mi).MetaFieldId = postType.MetaFields.ElementAt(mi).Id;
+                var value = postValues[fieldIndex];
+                value.Post = post;
+                value.MetaFieldId = fields[fieldIndex].Id;
+                values.Add(value);
             }
             post.PostType = null;
             i++;
         }
 
         ef.Posts.AddRange(posts);
-        await ef.SaveChangesAsync();
+        await ef.SavePostsWithMetaAsync(values);
 
         var ps = _appFixture.ServiceProvider.GetRequiredService<IPostRepository>();
         var postList = await ps.ListAllDetail(new() { Type = postType.TypeName }, default);

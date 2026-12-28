@@ -192,8 +192,14 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         {
             Id = Guid.NewGuid(), PostType = type, Key = "price", Title = "Price", Type = EMetaFieldType.Decimal, IsNullable = true,
         };
-        db.PostMetaValues.Add(new PostMetaValueEntity { Post = post, MetaField = price, Type = price.Type, Decimal = 4.125m });
+        db.Posts.Add(post);
+        db.MetaFields.Add(price);
         await db.SaveChangesAsync(cancellationToken);
+        await db.Database.ExecuteSqlAsync($"""
+            SELECT cms.upsert_generated_post_meta_values(jsonb_build_array(jsonb_build_object(
+                'post_id', {post.Id}, 'meta_field_id', {price.Id}, 'decimal', 4.125
+            )))
+            """, cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync("""
             CREATE ROLE cms_content_reader;
@@ -996,6 +1002,9 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             _factory.OnModelCreating(builder);
             builder.Entity<NonPostMetaFieldEntity>().ToTable("non_post_fields", "public");
             builder.Entity<MetaFieldEntity>().ToTable("meta_fields", "public");
+            builder.Entity<PostMetaValueEntity>().Metadata.SetSqlQuery(null);
+            builder.Entity<PostMetaValueEntity>().ToTable("post_meta_values", "cms")
+                .Property(value => value.CreatedAt).HasDefaultValueSql("now()");
         }
     }
 

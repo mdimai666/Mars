@@ -224,8 +224,10 @@ public class UpdatePostTypeTests : ApplicationTests
             Id = Guid.NewGuid(), PostType = type, Slug = "stock-test", Title = "Product",
             UserId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken),
         };
-        db.PostMetaValues.Add(new PostMetaValueEntity { Post = post, MetaField = field, Type = field.Type, Int = int.MaxValue });
-        await db.SaveChangesAsync(cancellationToken);
+        db.Posts.Add(post);
+        db.MetaFields.Add(field);
+        await db.SavePostsWithMetaAsync([new() { Post = post, MetaField = field, Type = field.Type, Int = int.MaxValue }],
+            cancellationToken);
         var stock = _fixture.Create<UpdateMetaFieldRequest>() with
         {
             Id = field.Id, Key = field.Key, Title = field.Title, Type = MetaFieldType.Long,
@@ -240,9 +242,9 @@ public class UpdatePostTypeTests : ApplicationTests
         await client.Request(_apiUrl).PutJsonAsync(request).CatchUserActionError();
         var values = PostScalarStorage.Query(db, type.Id, [field.Id], [post.Id]);
         (await values.SingleAsync(cancellationToken)).Long.Should().Be(int.MaxValue);
-        var legacy = await db.PostMetaValues.AsNoTracking().SingleAsync(value => value.PostId == post.Id, cancellationToken);
-        legacy.Int.Should().BeNull();
-        legacy.Long.Should().Be(int.MaxValue);
+        var projected = await db.PostMetaValues.AsNoTracking().SingleAsync(value => value.PostId == post.Id, cancellationToken);
+        projected.Int.Should().BeNull();
+        projected.Long.Should().Be(int.MaxValue);
 
         var rejected = await client.Request(_apiUrl).AllowAnyHttpStatus()
             .PutJsonAsync(request with { MetaFields = [stock with { Type = MetaFieldType.Int }],
@@ -270,10 +272,12 @@ public class UpdatePostTypeTests : ApplicationTests
             Id = Guid.NewGuid(), PostType = type, Slug = "edit-product", Title = "Product",
             UserId = await db.Users.Select(user => user.Id).FirstAsync(cancellationToken),
         };
-        db.PostMetaValues.AddRange(
-            new PostMetaValueEntity { Post = post, MetaField = sizes, Type = sizes.Type, Index = 0, Int = 10 },
-            new PostMetaValueEntity { Post = post, MetaField = sizes, Type = sizes.Type, Index = 1, Int = 20 });
-        await db.SaveChangesAsync(cancellationToken);
+        db.Posts.Add(post);
+        db.MetaFields.Add(sizes);
+        await db.SavePostsWithMetaAsync([
+            new() { Post = post, MetaField = sizes, Type = sizes.Type, Index = 0, Int = 10 },
+            new() { Post = post, MetaField = sizes, Type = sizes.Type, Index = 1, Int = 20 },
+        ], cancellationToken);
 
         var sizesRequest = _fixture.Create<UpdateMetaFieldRequest>() with
         {
@@ -324,11 +328,10 @@ public class UpdatePostTypeTests : ApplicationTests
             Type = EMetaFieldType.Decimal, IsNullable = true,
         };
         db.Posts.AddRange(priced, unpriced);
-        db.PostMetaValues.Add(new PostMetaValueEntity
-        {
-            Id = Guid.NewGuid(), Post = priced, MetaField = existingPrice, Type = existingPrice.Type, Decimal = 22.75m,
-        });
-        await db.SaveChangesAsync(cancellationToken);
+        db.MetaFields.Add(existingPrice);
+        await db.SavePostsWithMetaAsync([
+            new() { Post = priced, MetaField = existingPrice, Type = existingPrice.Type, Decimal = 22.75m },
+        ], cancellationToken);
 
         var price = _fixture.Create<UpdateMetaFieldRequest>() with
         {
@@ -366,8 +369,10 @@ public class UpdatePostTypeTests : ApplicationTests
         await AssertMetaAsync(created.Id, 30.25m, 5);
 
         var error = await Assert.ThrowsAsync<PostgresException>(async () =>
-            await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == stock.Id)
-                .ExecuteDeleteAsync(cancellationToken));
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT cms.write_post_scalar_columns({created.Id},
+                    jsonb_build_array(jsonb_build_object('meta_field_id', {stock.Id})), false)
+                """, cancellationToken));
         error.ConstraintName.Should().Be("cms_required_scalar_value");
         await AssertMetaAsync(created.Id, 30.25m, 5);
 

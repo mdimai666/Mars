@@ -80,8 +80,7 @@ public sealed class CmsSingleScalarTests(CmsSqlFixture fixture) : IClassFixture<
         {
             (await ExecuteAsync($"SELECT {column} FROM {table} WHERE post_id = @post")).Should().Be((object?)expected ?? DBNull.Value);
             (await ExecuteAsync("""
-                SELECT NOT EXISTS (SELECT FROM cms.post_field_entries WHERE post_id = @post AND meta_field_id = @field)
-                   AND NOT EXISTS (SELECT FROM cms.post_scalar_list_values WHERE post_id = @post AND field_id = @field)
+                SELECT NOT EXISTS (SELECT FROM cms.post_scalar_list_values WHERE post_id = @post AND field_id = @field)
                 """)).Should().Be(true);
             (await ExecuteAsync("""
                 SELECT "decimal" FROM cms.read_post_meta_values(ARRAY[@post], ARRAY[@field], false)
@@ -133,7 +132,6 @@ public sealed class CmsSingleScalarTests(CmsSqlFixture fixture) : IClassFixture<
                 AND bool_or("float" = 1.25) AND bool_or("decimal" = 123456789.0123456789)
                 AND bool_or(date_time = timestamp '2026-12-28 12:30:15')
                 AND bool_or(string_short = '') AND bool_or(string_text = 'Long description')
-                AND NOT EXISTS (SELECT FROM cms.post_field_entries WHERE post_id = @post)
                 AND NOT EXISTS (SELECT FROM cms.post_scalar_list_values WHERE post_id = @post)
             FROM cms.read_post_meta_values(ARRAY[@post], NULL, false);
             """, connection);

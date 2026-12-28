@@ -41,19 +41,20 @@ public sealed class UpdatePostTests : ApplicationTests
         foreach (var field in metaFields) field.IsNullable = true;
         var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
         postType.MetaFields = metaFields;
+        ef.MetaFields.AddRange(metaFields);
         var metaValues = metaFields.Select(mf =>
         {
             var mv = _fixture.MetaValueEntity<PostMetaValueEntity>(mf.Id, mf.Type);
             mv.MetaField = mf;
+            mv.Post = createdPost;
             return mv;
         }).ToList();
-        createdPost.MetaValues = metaValues;
         ef.Posts.Add(createdPost);
         var categories = _fixture.CreateMany<PostCategoryEntity>(3).ToList();
         ef.PostCategories.AddRange(categories);
         if (!postType.EnabledFeatures.Contains(PostTypeConstants.Features.Category))
             postType.EnabledFeatures.Add(PostTypeConstants.Features.Category);
-        ef.SaveChanges();
+        await ef.SavePostsWithMetaAsync(metaValues);
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
         var metaValueUpdates = metaValues.Select((mv, i) => _fixture.UpdateSimpleCreateMetaValueRequest(i != 0 ? mv.Id : Guid.NewGuid(), mv.MetaField.Id, mv.MetaField.Type)).ToArray();

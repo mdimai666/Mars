@@ -15,6 +15,7 @@ using Mars.Data.Repositories.Helpers;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Microsoft.AspNetCore.Http;
+using Mars.Integration.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -392,8 +393,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
             var detail = await client.Request("/api/PostJson", postId).GetJsonAsync<PostJsonResponse>();
             ((JsonElement)detail.Meta[field.Key]!).GetDecimal().Should().Be(expected);
             var noCopies = await db.Database.SqlQuery<bool>($"""
-                SELECT NOT EXISTS (SELECT FROM cms.post_field_entries WHERE post_id = {postId} AND meta_field_id = {field.Id})
-                   AND NOT EXISTS (SELECT FROM cms.post_scalar_list_values WHERE post_id = {postId} AND field_id = {field.Id}) AS "Value"
+                SELECT NOT EXISTS (SELECT FROM cms.post_scalar_list_values WHERE post_id = {postId} AND field_id = {field.Id}) AS "Value"
                 """).SingleAsync(cancellationToken);
             noCopies.Should().BeTrue();
             var typedPrice = await db.Database.SqlQuery<decimal>($"""
@@ -540,8 +540,10 @@ public partial class ListPostGridFilterTests : ApplicationTests
         var deleteType = await client.Request("/api/PostType", manufacturer.Id).AllowAnyHttpStatus().DeleteAsync();
         deleteType.StatusCode.Should().Be(StatusCodes.Status400BadRequest, await deleteType.GetStringAsync());
 
-        await db.PostMetaValues.Where(value => value.PostId == created.Id && value.MetaFieldId == relation.Id)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(value => value.ModelId, (Guid?)null), cancellationToken);
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE cms.post_reference_values SET target_post_id = NULL
+            WHERE post_id = {created.Id} AND field_id = {relation.Id}
+            """, cancellationToken);
         var cleared = await client.Request("/api/PostJson", created.Id).GetJsonAsync<PostJsonResponse>();
         cleared.Meta[relation.Key].Should().BeNull();
         await client.Request("/api/Post", target.Id).DeleteAsync();
@@ -923,12 +925,11 @@ public partial class ListPostGridFilterTests : ApplicationTests
             PostTypeId = await db.Posts.Where(p => p.Id == id).Select(p => p.PostTypeId).SingleAsync(),
         };
         db.MetaFields.Add(field);
-        db.PostMetaValues.AddRange(new[] { 100m, 600m }.Select((price, index) => new PostMetaValueEntity
+        await db.SavePostsWithMetaAsync(new[] { 100m, 600m }.Select((price, index) => new PostMetaValueEntity
         {
             Id = Guid.NewGuid(), MetaFieldId = field.Id, PostId = id,
             Type = field.Type, Index = index, Decimal = price,
         }));
-        await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 

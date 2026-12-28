@@ -11,25 +11,25 @@ internal static class PostReads
 {
     private static readonly JsonSerializerOptions _json = CmsMetaJson.Options;
 
-    internal static async Task<ReadRow?> ReadAsync(NpgsqlDataSource source, Guid? id, string? type, string? slug,
+    internal static async Task<ReadRow?> ReadAsync(NpgsqlDataSource source, string actor, Guid? id, string? type, string? slug,
         bool detail, CancellationToken cancellationToken)
     {
         var json = await source.ScalarAsync<string?>("""
-            SELECT cms.read_post($1::uuid, $2::text, $3::text, $4)::text
-            """, cancellationToken, id, type, slug, detail);
+            SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text
+            """, cancellationToken, actor, id, type, slug, detail);
         return json is null ? null : JsonSerializer.Deserialize<ReadRow>(json, _json);
     }
 
-    internal static async Task<ReadRow?> ReadFormAsync(NpgsqlDataSource source, Guid id, CancellationToken cancellationToken)
+    internal static async Task<ReadRow?> ReadFormAsync(NpgsqlDataSource source, string actor, Guid id, CancellationToken cancellationToken)
     {
         var json = await source.ScalarAsync<string?>("""
-            SELECT cms.read_post_form($1)::text
-            """, cancellationToken, id);
+            SELECT cms.read_post_form($1::jsonb, $2)::text
+            """, cancellationToken, actor, id);
         return json is null ? null : JsonSerializer.Deserialize<ReadRow>(json, _json);
     }
 
-    internal static Task<Page> ListAsync(NpgsqlDataSource source, ListPostQuery query, bool detail, CancellationToken cancellationToken)
-        => ReadPageAsync(source, new
+    internal static Task<Page> ListAsync(NpgsqlDataSource source, string actor, ListPostQuery query, bool detail, CancellationToken cancellationToken)
+        => ReadPageAsync(source, actor, new
         {
             query.Type,
             Ids = query.Ids is { Count: > 0 } ? query.Ids : null,
@@ -46,8 +46,8 @@ internal static class PostReads
             IncludeDetail = detail,
         }, query.MetaFields is { Count: > 0 }, cancellationToken);
 
-    internal static Task<Page> ListAllAsync(NpgsqlDataSource source, ListAllPostQuery query, bool detail, CancellationToken cancellationToken)
-        => ReadPageAsync(source, new
+    internal static Task<Page> ListAllAsync(NpgsqlDataSource source, string actor, ListAllPostQuery query, bool detail, CancellationToken cancellationToken)
+        => ReadPageAsync(source, actor, new
         {
             query.Type,
             query.Ids,
@@ -56,13 +56,13 @@ internal static class PostReads
             IncludeTotalCount = false,
         }, query.MetaFields is { Count: > 0 }, cancellationToken);
 
-    private static async Task<Page> ReadPageAsync(NpgsqlDataSource source, object query, bool grid, CancellationToken cancellationToken)
+    private static async Task<Page> ReadPageAsync(NpgsqlDataSource source, string actor, object query, bool grid, CancellationToken cancellationToken)
     {
         var argument = JsonSerializer.Serialize(query, _json);
         var sql = grid
-            ? "SELECT cms.read_post_grid($1::jsonb)::text"
-            : "SELECT cms.list_posts($1::jsonb)::text";
-        var json = await source.ScalarAsync<string>(sql, cancellationToken, argument);
+            ? "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text"
+            : "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text";
+        var json = await source.ScalarAsync<string>(sql, cancellationToken, actor, argument);
         return JsonSerializer.Deserialize<Page>(json, _json)!;
     }
 

@@ -4,12 +4,11 @@ using Mars.Contracts.Common;
 using Mars.Core.Exceptions;
 using Mars.Core.Extensions;
 using Mars.Data.Repositories.Helpers;
-using Mars.Identity.Abstractions.Interfaces;
 using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContext request) : IFeedbackRepository
+internal sealed class FeedbackRepository(NpgsqlDataSource source, CmsUserContext context) : IFeedbackRepository
 {
     private const string Columns = """
         id, created_at, title, feedback_type, content, coalesce(email, author_email), coalesce(phone, author_phone),
@@ -31,7 +30,7 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContex
         await using var command = source.CreateCommand("""
             SELECT id, created_at, title, feedback_type, content, email, phone, filled_username, is_authorized_user, is_read
             FROM cms.create_feedback($1::jsonb, $2, $3, $4, $5, $6::text, $7::text, $8::text)
-            """, CmsUserContext.Serialize(request), Guid.CreateVersion7(), query.Title, kind, query.Content, query.Email,
+            """, context.Serialize(), Guid.CreateVersion7(), query.Title, kind, query.Content, query.Email,
             query.Phone, query.FilledUsername);
         return (await CmsSql.ReadAsync(command, MapDetail, cancellationToken)).Single();
     }
@@ -42,7 +41,7 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContex
         ArgumentNullException.ThrowIfNull(query);
         var kind = (int)Enum.Parse<FeedbackType>(query.Type);
         if (!await source.ScalarAsync<bool>("SELECT cms.update_feedback_type($1::jsonb, $2, $3)", cancellationToken,
-            CmsUserContext.Serialize(request), query.Id, kind))
+            context.Serialize(), query.Id, kind))
             throw new NotFoundException();
     }
 
@@ -50,7 +49,7 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContex
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return await source.ScalarAsync<bool?>("SELECT cms.mark_feedback_read($1::jsonb, $2)", cancellationToken,
-            CmsUserContext.Serialize(request), id)
+            context.Serialize(), id)
             ?? throw new NotFoundException();
     }
 
@@ -70,14 +69,14 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContex
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return source.ScalarAsync<int>("SELECT cms.delete_feedbacks($1::jsonb, $2)", cancellationToken,
-            CmsUserContext.Serialize(request), ids);
+            context.Serialize(), ids);
     }
 
     public Task<int> Count(bool? isRead, DateTimeOffset? createdSince, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return source.ScalarAsync<int>("SELECT cms.count_feedbacks($1::jsonb, $2::boolean, $3::timestamptz)", cancellationToken,
-            CmsUserContext.Serialize(request), isRead, createdSince?.ToUniversalTime());
+            context.Serialize(), isRead, createdSince?.ToUniversalTime());
     }
 
     public void Dispose() => _disposed = true;
@@ -95,7 +94,7 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContex
         await using var command = source.CreateCommand($"""
             SELECT {Columns} FROM cms.read_feedbacks($1::jsonb, $2::uuid[], NULL, NULL, $3)
             ORDER BY created_at DESC, id
-            """, CmsUserContext.Serialize(request), ids, includeAuthor);
+            """, context.Serialize(), ids, includeAuthor);
         return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
 
@@ -124,7 +123,7 @@ internal sealed class FeedbackRepository(NpgsqlDataSource source, IRequestContex
             FROM cms.read_feedbacks($1::jsonb, NULL, $2::boolean, $3::text, false) AS feedback
             ORDER BY {order}
             OFFSET $4 LIMIT $5
-            """, CmsUserContext.Serialize(request), query.IsRead, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+            """, context.Serialize(), query.IsRead, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
         return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
     }
 

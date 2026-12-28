@@ -37,7 +37,7 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
 
         (await SaveAsync(writer, null, create: true)).Should().Be(typeId);
         await using (var create = new NpgsqlCommand("""
-            SELECT cms.create_post(@id, 'stage_two_product', @author,
+            SELECT cms.create_post(jsonb_build_object('user_id', @author::uuid, 'roles', '[]'::jsonb), @id, 'stage_two_product',
                 'Product', 'stage-two-product', '{}'::text[], 'draft', '', '', '', '{}'::uuid[],
                 jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'meta_field_id', @field,
                     'type', 9, 'index', 0, 'int', 2147483647)))
@@ -109,10 +109,11 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
         }
 
         await using var saveOpenedForm = new NpgsqlCommand("""
-            SELECT cms.update_post(@post, @version, 'stage_two_renamed_product',
+            SELECT cms.update_post(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @post, @version, 'stage_two_renamed_product',
                 'Product', 'stage-two-product', '{}'::text[], 'draft', '', '', '', '{}'::uuid[],
                 jsonb_build_array(jsonb_build_object('meta_field_id', @field, 'type', 9, 'int', -123)))
             """, writer);
+        saveOpenedForm.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         saveOpenedForm.Parameters.AddWithValue("post", postId);
         saveOpenedForm.Parameters.AddWithValue("field", fieldId);
         saveOpenedForm.Parameters.AddWithValue("version", openedPostVersion);
@@ -124,8 +125,9 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
         }
 
         await using var drop = new NpgsqlCommand("""
-            SELECT cms.delete_post_type_definitions(ARRAY[@type], ARRAY[@version::xid])
+            SELECT cms.delete_post_type_definitions(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Admin')), ARRAY[@type], ARRAY[@version::xid])
             """, observer);
+        drop.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         drop.Parameters.AddWithValue("type", typeId);
         drop.Parameters.AddWithValue("version", changedVersion);
 
@@ -161,8 +163,9 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
         async Task<object?> SaveAsync(NpgsqlConnection connection, string? expectedVersion, bool create)
         {
             await using var save = new NpgsqlCommand("""
-                SELECT cms.save_post_type_definition(@id, @version::xid, @definition::jsonb, @create)
+                SELECT cms.save_post_type_definition(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Admin')), @id, @version::xid, @definition::jsonb, @create)
                 """, connection);
+            save.Parameters.AddWithValue("actor_id", fixture.AuthorId);
             save.Parameters.AddWithValue("id", typeId);
             save.Parameters.AddWithValue("version", NpgsqlTypes.NpgsqlDbType.Text, (object?)expectedVersion ?? DBNull.Value);
             save.Parameters.AddWithValue("definition", definition.ToJsonString());
@@ -173,7 +176,7 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
         async Task<JsonNode> ReadAsync()
         {
             await using var read = new NpgsqlCommand("""
-                SELECT definition::text FROM cms.read_post_type_definitions(@id, NULL) AS definition
+                SELECT definition::text FROM cms.read_post_type_definitions(NULL::jsonb, @id, NULL) AS definition
                 """, observer);
             read.Parameters.AddWithValue("id", typeId);
             return JsonNode.Parse((string)(await read.ExecuteScalarAsync(cancellationToken))!)!;
@@ -209,8 +212,9 @@ public sealed class CmsPostTypeDefinitionTests(CmsSqlFixture fixture) : IClassFi
             await seed.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await using (var next = new NpgsqlCommand("SELECT cms.write_meta_sequence(@field, 'test', NULL)", connection))
+        await using (var next = new NpgsqlCommand("SELECT cms.write_meta_sequence(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @field, 'test', NULL)", connection))
         {
+            next.Parameters.AddWithValue("actor_id", fixture.AuthorId);
             var field = next.Parameters.AddWithValue("field", fixture.PriceFieldId);
             (await next.ExecuteScalarAsync(cancellationToken)).Should().Be(1L);
             (await next.ExecuteScalarAsync(cancellationToken)).Should().Be(2L);

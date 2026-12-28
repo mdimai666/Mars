@@ -28,15 +28,15 @@ internal static class PostTypeDefinitions
     };
 
     internal static async Task<IReadOnlyCollection<PostTypeDetail>> ReadAsync(
-        NpgsqlDataSource source, Guid? id, string? name, CancellationToken cancellationToken)
+        NpgsqlDataSource source, string actor, Guid? id, string? name, CancellationToken cancellationToken)
     {
         await using var command = source.CreateCommand("""
-            SELECT definition::text FROM cms.read_post_type_definitions($1::uuid, $2::text) AS definition
-            """, id, name);
+            SELECT definition::text FROM cms.read_post_type_definitions($1::jsonb, $2::uuid, $3::text) AS definition
+            """, actor, id, name);
         return await CmsSql.ReadAsync(command, row => ReadDetail(row.GetString(0)), cancellationToken);
     }
 
-    internal static async Task<Guid> SaveAsync(NpgsqlDataSource source, Guid id, string typeName, string title,
+    internal static async Task<Guid> SaveAsync(NpgsqlDataSource source, string actor, Guid id, string typeName, string title,
         IReadOnlyCollection<string> tags, IReadOnlyCollection<string> enabledFeatures, bool disabled, PostTypeVisibility visibility,
         string? imageFieldKey, IReadOnlyCollection<MetaFieldDto> fields, IReadOnlyCollection<PostStatusDto> statuses,
         IReadOnlyCollection<FormFieldSettings>? systemFields, uint? expectedVersion, bool create, CancellationToken cancellationToken)
@@ -66,8 +66,8 @@ internal static class PostTypeDefinitions
 
         try
         {
-            return await source.ScalarAsync<Guid>("SELECT cms.save_post_type_definition($1, $2::xid, $3::jsonb, $4)",
-                cancellationToken, id, version, json, create);
+            return await source.ScalarAsync<Guid>("SELECT cms.save_post_type_definition($1::jsonb, $2, $3::xid, $4::jsonb, $5)",
+                cancellationToken, actor, id, version, json, create);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
         {
@@ -91,15 +91,15 @@ internal static class PostTypeDefinitions
         }
     }
 
-    internal static async Task<int> DeleteAsync(NpgsqlDataSource source, IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken)
+    internal static async Task<int> DeleteAsync(NpgsqlDataSource source, string actor, IReadOnlyDictionary<Guid, uint> versions, CancellationToken cancellationToken)
     {
         var entries = versions.ToArray();
         var ids = entries.Select(entry => entry.Key).ToArray();
         var expectedVersions = entries.Select(entry => entry.Value.ToString(CultureInfo.InvariantCulture)).ToArray();
         try
         {
-            return await source.ScalarAsync<int>("SELECT cms.delete_post_type_definitions($1, $2::xid[])",
-                cancellationToken, ids, expectedVersions);
+            return await source.ScalarAsync<int>("SELECT cms.delete_post_type_definitions($1::jsonb, $2, $3::xid[])",
+                cancellationToken, actor, ids, expectedVersions);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_post_type_edit_version")
         {

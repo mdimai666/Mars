@@ -6,7 +6,6 @@ using Mars.Contracts.Common;
 using Mars.Core.Exceptions;
 using Mars.Server.Abstractions.Managers;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
 namespace Mars.Server.Tests.Services;
@@ -23,23 +22,10 @@ public class NavMenuServiceTests
         _postTypeRepository = Substitute.For<IPostTypeRepository>();
         _postTypeRepository.ListAllActive(Arg.Any<CancellationToken>()).Returns([]);
 
-        var serviceCollection = new ServiceCollection();
-        serviceCollection.AddScoped<INavMenuRepository>(_ => _navMenuRepository);
-        serviceCollection.AddScoped<IPostTypeRepository>(_ => _postTypeRepository);
-        var serviceProvider = serviceCollection.BuildServiceProvider();
-
-        var scopeFactory = Substitute.For<IServiceScopeFactory>();
-        scopeFactory.CreateScope().ReturnsForAnyArgs(_ =>
-        {
-            var scope = Substitute.For<IServiceScope>();
-            scope.ServiceProvider.Returns(serviceProvider);
-            return scope;
-        });
-
         var eventManager = Substitute.For<IEventManager>();
         eventManager.Defaults.Returns(new EventManagerDefaults());
 
-        _service = new NavMenuService(scopeFactory, new MemoryCache(new MemoryCacheOptions()), eventManager);
+        _service = new NavMenuService(_navMenuRepository, _postTypeRepository, new MemoryCache(new MemoryCacheOptions()), eventManager);
     }
 
     [Fact]

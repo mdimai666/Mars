@@ -25,14 +25,14 @@ internal class RequestContext : IRequestContext
     {
         if (_init) return (_user, _roles);
         _init = true;
-        if (_httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated != true) return (_user, _roles);
+        var identity = _httpContextAccessor.HttpContext?.User.Identity as ClaimsIdentity;
+        if (identity?.IsAuthenticated != true
+            || !Guid.TryParse(identity.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId)
+            || userId == Guid.Empty)
+            return (_user, _roles);
 
-        // Резолв по Id из claim, а не по username: после переименования в старом JWT/cookie
-        // остаётся прежнее имя, и поиск по нему потерял бы авторизацию до истечения токена.
-        var idClaim = _httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var user = Guid.TryParse(idClaim, out var userId)
-            ? _userRepository.GetAuthorizedUserInformation(userId, CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult()
-            : _userRepository.GetAuthorizedUserInformation(UserName, CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult();
+        var user = _userRepository.GetAuthorizedUserInformation(userId, CancellationToken.None)
+            .ConfigureAwait(false).GetAwaiter().GetResult();
 
         if (user is not null)
         {

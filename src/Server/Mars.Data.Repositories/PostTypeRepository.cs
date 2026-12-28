@@ -11,11 +11,11 @@ using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRepository
+internal sealed class PostTypeRepository(NpgsqlDataSource source, CmsUserContext context) : IPostTypeRepository
 {
     private const string Summary = "(to_jsonb(t) - 'xmin' || jsonb_build_object('version', t.xmin::text::bigint))::text";
     private const string Filter = """
-        ($1 OR t.visibility = 0) AND ($2::text IS NULL OR t.type_name ILIKE $2 OR t.title ILIKE $2)
+        ($2 OR t.visibility = 0) AND ($3::text IS NULL OR t.type_name ILIKE $3 OR t.title ILIKE $3)
         """;
     private bool _disposed;
 
@@ -26,21 +26,21 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
         => (await ReadSummariesAsync(null, name, false, cancellationToken)).SingleOrDefault();
 
     public async Task<PostTypeDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-        => (await PostTypeDefinitions.ReadAsync(source, id, null, cancellationToken)).SingleOrDefault();
+        => (await PostTypeDefinitions.ReadAsync(source, context.Serialize(), id, null, cancellationToken)).SingleOrDefault();
 
     public async Task<PostTypeDetail?> GetDetailByName(string name, CancellationToken cancellationToken)
-        => (await PostTypeDefinitions.ReadAsync(source, null, name, cancellationToken)).SingleOrDefault();
+        => (await PostTypeDefinitions.ReadAsync(source, context.Serialize(), null, name, cancellationToken)).SingleOrDefault();
 
     public Task<bool> TypeNameExist(string name, CancellationToken cancellationToken)
-        => source.ScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM cms.read_post_types() WHERE type_name = $1)",
-            cancellationToken, name);
+        => source.ScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM cms.read_post_types($1::jsonb) WHERE type_name = $2)",
+            cancellationToken, context.Serialize(), name);
 
     public Task<Guid> Create(CreatePostTypeQuery query, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(query);
         var id = query.Id.GetValueOrDefault();
-        return PostTypeDefinitions.SaveAsync(source, id == Guid.Empty ? Guid.CreateVersion7() : id, query.TypeName,
+        return PostTypeDefinitions.SaveAsync(source, context.Serialize(), id == Guid.Empty ? Guid.CreateVersion7() : id, query.TypeName,
             query.Title, query.Tags, query.EnabledFeatures, query.Disabled, query.Visibility, query.ImageFieldKey,
             query.MetaFields, query.PostStatusList, query.SystemFields, null, true, cancellationToken);
     }
@@ -49,7 +49,7 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(query);
-        await PostTypeDefinitions.SaveAsync(source, query.Id, query.TypeName, query.Title, query.Tags,
+        await PostTypeDefinitions.SaveAsync(source, context.Serialize(), query.Id, query.TypeName, query.Title, query.Tags,
             query.EnabledFeatures, query.Disabled, query.Visibility, query.ImageFieldKey, query.MetaFields,
             query.PostStatusList, query.SystemFields, query.ExpectedVersion, false, cancellationToken);
     }
@@ -58,7 +58,7 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(versions);
-        return PostTypeDefinitions.DeleteAsync(source, versions, cancellationToken);
+        return PostTypeDefinitions.DeleteAsync(source, context.Serialize(), versions, cancellationToken);
     }
 
     public void Dispose() => _disposed = true;
@@ -75,7 +75,7 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
     public Task<IReadOnlyCollection<PostTypeDetail>> ListAllDetail(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return PostTypeDefinitions.ReadAsync(source, null, null, cancellationToken);
+        return PostTypeDefinitions.ReadAsync(source, context.Serialize(), null, null, cancellationToken);
     }
 
     private async Task<PostTypeSummary[]> ReadSummariesAsync(Guid[]? ids, string? name, bool active, CancellationToken cancellationToken)
@@ -83,11 +83,11 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
         ObjectDisposedException.ThrowIf(_disposed, this);
         await using var command = source.CreateCommand($"""
             SELECT {Summary}
-            FROM cms.read_post_types() AS t
-            WHERE ($1::uuid[] IS NULL OR t.id = ANY($1)) AND ($2::text IS NULL OR t.type_name = $2)
-              AND (NOT $3 OR NOT t.disabled)
+            FROM cms.read_post_types($1::jsonb) AS t
+            WHERE ($2::uuid[] IS NULL OR t.id = ANY($2)) AND ($3::text IS NULL OR t.type_name = $3)
+              AND (NOT $4 OR NOT t.disabled)
             ORDER BY t.created_at DESC, t.id
-            """, ids, name, active);
+            """, context.Serialize(), ids, name, active);
         return await CmsSql.ReadAsync(command, ReadSummary, cancellationToken);
     }
 
@@ -112,11 +112,11 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
         var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
         await using var command = source.CreateCommand($"""
             SELECT {Summary}{total}
-            FROM cms.read_post_types() AS t
+            FROM cms.read_post_types($1::jsonb) AS t
             WHERE {Filter}
             ORDER BY {order}
-            OFFSET $3 LIMIT $4
-            """, query.IncludeComponent, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), (long)query.Take + 1);
+            OFFSET $4 LIMIT $5
+            """, context.Serialize(), query.IncludeComponent, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), (long)query.Take + 1);
         return await CmsSql.ReadPageAsync(command, query, ReadSummary, cancellationToken);
     }
 
@@ -133,8 +133,8 @@ internal sealed class PostTypeRepository(NpgsqlDataSource source) : IPostTypeRep
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(query);
         var saved = await source.ScalarAsync<bool>(
-            "SELECT cms.update_post_type_presentation($1, $2::text, $3::jsonb, $4::jsonb)",
-            cancellationToken, query.Id, query.ListViewTemplate.AsNullIfEmpty(), query.Grid.ToJsonNode()?.ToJsonString(),
+            "SELECT cms.update_post_type_presentation($1::jsonb, $2, $3::text, $4::jsonb, $5::jsonb)",
+            cancellationToken, context.Serialize(), query.Id, query.ListViewTemplate.AsNullIfEmpty(), query.Grid.ToJsonNode()?.ToJsonString(),
             query.Form.ToJsonNode()?.ToJsonString());
         if (!saved)
             throw new NotFoundException();

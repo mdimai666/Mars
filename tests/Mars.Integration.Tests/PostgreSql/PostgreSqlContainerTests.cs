@@ -202,7 +202,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         db.MetaFields.Add(price);
         await db.SaveChangesAsync(cancellationToken);
         await db.Database.ExecuteSqlAsync($"""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_array(jsonb_build_object(
+            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', {author.Id}::uuid, 'roles', '[]'::jsonb), jsonb_build_array(jsonb_build_object(
                 'post_id', {post.Id}, 'meta_field_id', {price.Id}, 'decimal', 4.125
             )))
             """, cancellationToken);
@@ -217,7 +217,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
             await db.Database.ExecuteSqlRawAsync("SET LOCAL ROLE cms_content_reader", cancellationToken);
-            var activeMenus = await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM cms.read_active_nav_menus(NULL)")
+            var activeMenus = await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM cms.read_active_nav_menus(NULL::jsonb, NULL)")
                 .SingleAsync(cancellationToken);
             activeMenus.Should().Be(0);
             var storedPrice = await db.Database.SqlQuery<decimal>($"""

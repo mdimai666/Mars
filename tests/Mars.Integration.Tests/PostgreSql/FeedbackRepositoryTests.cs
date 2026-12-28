@@ -21,7 +21,7 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
     {
         using var connection = fixture.CreateApplicationConnection();
         _source = NpgsqlDataSource.Create(connection.ConnectionString);
-        _repository = new FeedbackRepository(_source, _request);
+        _repository = new FeedbackRepository(_source, new CmsUserContext(_request));
         _request.User.Returns(new RequestContextUser
         {
             Id = fixture.AuthorId, FirstName = "Test", LastName = "Author", MiddleName = null,
@@ -95,7 +95,7 @@ public class FeedbackRepositoryTests : IClassFixture<CmsSqlFixture>, IAsyncLifet
         var entity = await _repository.GetDetail(id, CancellationToken.None);
         entity!.IsRead.Should().BeTrue();
         await using var command = _source.CreateCommand("SELECT modified_at FROM cms.read_feedbacks($1::jsonb, $2, NULL, NULL, false)");
-        command.Parameters.AddWithValue(CmsUserContext.Serialize(_request));
+        command.Parameters.AddWithValue(new CmsUserContext(_request).Serialize());
         command.Parameters.AddWithValue(new[] { id });
         (await command.ExecuteScalarAsync()).Should().BeOfType<DateTime>();
     }

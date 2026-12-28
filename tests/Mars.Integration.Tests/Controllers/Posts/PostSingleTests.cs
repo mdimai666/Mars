@@ -38,7 +38,8 @@ public sealed class PostSingleTests : ApplicationTests
             ImageFieldKey = null,
         };
 
-        return await AppFixture.ServiceProvider.GetRequiredService<IPostTypeService>()
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        return await cmsAdmin.ServiceProvider.GetRequiredService<IPostTypeService>()
                                .Create(typeRequest.ToQuery(), default);
     }
 

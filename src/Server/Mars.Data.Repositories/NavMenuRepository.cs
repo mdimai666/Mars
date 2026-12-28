@@ -8,7 +8,7 @@ using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepository
+internal sealed class NavMenuRepository(NpgsqlDataSource source, CmsUserContext context) : INavMenuRepository
 {
     private const string SummaryColumns = "id, created_at, title, slug, disabled, tags";
     private const string DetailColumns = SummaryColumns + ", modified_at, menu_items, class, style, roles, roles_inverse";
@@ -46,8 +46,8 @@ internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepos
             item.Class, item.Style, item.OpenInNewTab, item.Disabled, item.IsHeader, item.IsDivider,
         }));
         return await source.ScalarAsync<Guid?>("""
-            SELECT cms.save_nav_menu($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
-            """, cancellationToken, id, creating, title, slug, disabled, tags.ToArray(), items, cssClass, style,
+            SELECT cms.save_nav_menu($1::jsonb, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
+            """, cancellationToken, context.Serialize(), id, creating, title, slug, disabled, tags.ToArray(), items, cssClass, style,
             roles.ToArray(), rolesInverse) ?? throw new NotFoundException();
     }
 
@@ -66,7 +66,7 @@ internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepos
     private Task<int> DeleteMenusAsync(Guid[] ids, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return source.ScalarAsync<int>("SELECT cms.delete_nav_menus($1)", cancellationToken, ids);
+        return source.ScalarAsync<int>("SELECT cms.delete_nav_menus($1::jsonb, $2)", cancellationToken, context.Serialize(), ids);
     }
 
     public void Dispose() => _disposed = true;
@@ -85,8 +85,8 @@ internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepos
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var columns = detail ? DetailColumns : SummaryColumns;
-        var operation = active ? "cms.read_active_nav_menus($1::uuid[])" : "cms.read_nav_menus($1::uuid[], NULL)";
-        await using var command = source.CreateCommand($"SELECT {columns} FROM {operation} ORDER BY created_at DESC, id", ids);
+        var operation = active ? "cms.read_active_nav_menus($1::jsonb, $2::uuid[])" : "cms.read_nav_menus($1::jsonb, $2::uuid[], NULL)";
+        await using var command = source.CreateCommand($"SELECT {columns} FROM {operation} ORDER BY created_at DESC, id", context.Serialize(), ids);
         return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
 
@@ -113,10 +113,10 @@ internal sealed class NavMenuRepository(NpgsqlDataSource source) : INavMenuRepos
         var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
         await using var command = source.CreateCommand($"""
             SELECT {SummaryColumns}{total}
-            FROM cms.read_nav_menus(NULL, $1::text)
+            FROM cms.read_nav_menus($1::jsonb, NULL, $2::text)
             ORDER BY {order}
-            OFFSET $2 LIMIT $3
-            """, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+            OFFSET $3 LIMIT $4
+            """, context.Serialize(), CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
         return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
     }
 

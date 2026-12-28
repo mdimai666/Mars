@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class MetaSequenceRepository(NpgsqlDataSource source) : IMetaSequenceRepository
+internal sealed class MetaSequenceRepository(NpgsqlDataSource source, CmsUserContext context) : IMetaSequenceRepository
 {
     private bool _disposed;
 
@@ -17,8 +17,8 @@ internal sealed class MetaSequenceRepository(NpgsqlDataSource source) : IMetaSeq
     private Task<long> WriteAsync(Guid fieldId, string scopeKey, long? value, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return source.ScalarAsync<long>("SELECT cms.write_meta_sequence($1, $2, $3::bigint)",
-            cancellationToken, fieldId, scopeKey, value);
+        return source.ScalarAsync<long>("SELECT cms.write_meta_sequence($1::jsonb, $2, $3, $4::bigint)",
+            cancellationToken, context.Serialize(), fieldId, scopeKey, value);
     }
 
     public void Dispose() => _disposed = true;

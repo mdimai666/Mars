@@ -1,7 +1,10 @@
 using FluentAssertions;
 using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Data.Repositories;
+using Mars.Data.Repositories.Helpers;
+using Mars.Identity.Abstractions.Interfaces;
 using Npgsql;
+using NSubstitute;
 
 namespace Mars.Integration.Tests.PostgreSql;
 
@@ -13,7 +16,9 @@ public class NavMenuRepositoryTests(CmsSqlFixture fixture) : IClassFixture<CmsSq
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var connection = fixture.CreateApplicationConnection();
         await using var source = NpgsqlDataSource.Create(connection.ConnectionString);
-        using var repository = new NavMenuRepository(source);
+        var context = new CmsUserContext(Substitute.For<IRequestContext>());
+        context.SetTrustedActor(fixture.AuthorId, ["Admin"]);
+        using var repository = new NavMenuRepository(source, context);
         var parent = Item("Parent", Guid.Empty);
         var disabled = Item("Hidden", parent.Id) with { Disabled = true };
         var child = Item("Child", parent.Id);

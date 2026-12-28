@@ -69,8 +69,9 @@ public class RuntimeMetaTypeCompilerTests : MetaModelGeneratorTests
         var postType = _fixture.Create<CreatePostTypeRequest>().ToQuery() with { TypeName = typeName };
         var metaField = _fixture.Create<MetaFieldDto>() with { Key = "str1", Type = MetaFieldType.String };
         postType = postType with { MetaFields = [metaField] };
-        var pts = AppFixture.ServiceProvider.GetRequiredService<IPostTypeRepository>();
-        var ps = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        var pts = cmsAdmin.ServiceProvider.GetRequiredService<IPostTypeRepository>();
+        var ps = cmsAdmin.ServiceProvider.GetRequiredService<IPostRepository>();
         var postTypeId = await pts.Create(postType, default);
 
         var posts = _fixture.CreateMany<CreatePostRequest>(createPostCount).Select((post, i) => post.ToQuery(UserConstants.TestUserId, postType.MetaFields.ToDictionary(s => s.Id)) with

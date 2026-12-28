@@ -50,7 +50,7 @@ public class ModelEfRequestRuntimeCompiledTests(ApplicationFixture appFixture) :
             _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
 
-        using var scope = AppFixture.ServiceProvider.CreateScope();
+        using var scope = AppFixture.CreateCmsAdminScope();
         var types = scope.ServiceProvider.GetRequiredService<IPostTypeRepository>();
         var posts = scope.ServiceProvider.GetRequiredService<IPostRepository>();
         var queryRepository = scope.ServiceProvider.GetRequiredService<IPostQueryRepository>();

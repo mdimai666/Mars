@@ -430,7 +430,8 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var result = await client.Request("/api/PostJson", second).GetJsonAsync<PostJsonResponse>();
         ((JsonElement)result.Meta[stockField.Key]!).GetInt32().Should().Be(10);
-        var repository = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        var repository = cmsAdmin.ServiceProvider.GetRequiredService<IPostRepository>();
         var detail = await repository.GetDetail(second, cancellationToken);
         detail!.MetaValues[codeKey].MetaField.Default!.StringShort.Should().Be("default code");
 
@@ -618,7 +619,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var stale = await Assert.ThrowsAsync<PostgresException>(async () =>
             await db.Database.SqlQuery<long>($"""
-                SELECT cms.update_post({product.Id}, {version},
+                SELECT cms.update_post(jsonb_build_object('user_id', {Mars.Test.Common.Constants.UserConstants.TestUserId}::uuid, 'roles', '[]'::jsonb), {product.Id}, {version},
                     {oldType.TypeName}, 'Stale edit', {product.Slug}, ARRAY[]::text[], 'draft',
                     NULL, NULL, '', ARRAY[]::uuid[], NULL) AS "Value"
                 """).SingleAsync(cancellationToken));

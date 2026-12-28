@@ -4,6 +4,7 @@ using Mars.Data.Repositories;
 using Mars.Server.Abstractions.Managers;
 using Mars.Server.Abstractions.Managers.Extensions;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Cms.Host.Kpi;
 
@@ -12,12 +13,12 @@ public class PostsTotalKpiHandler : IParameterizedKpiHandler
     public string Key => PostKpiKeys.Total;
     public string CacheKey => $"kpi:{PostKpiKeys.Total}";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
-    private readonly CmsStatisticsRepository _statistics;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IMemoryCache _cache;
 
-    public PostsTotalKpiHandler(CmsStatisticsRepository statistics, IMemoryCache cache, IEventManager eventManager)
+    public PostsTotalKpiHandler(IServiceScopeFactory scopeFactory, IMemoryCache cache, IEventManager eventManager)
     {
-        _statistics = statistics;
+        _scopeFactory = scopeFactory;
         _cache = cache;
 
         // события записей пер-тип (entity.post/{typeName}/add|delete) — сбрасываем глобальный ключ
@@ -39,7 +40,9 @@ public class PostsTotalKpiHandler : IParameterizedKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                var totalCount = await _statistics.CountPosts(null, cancellationToken);
+                using var scope = _scopeFactory.CreateScope();
+                var statistics = scope.ServiceProvider.GetRequiredService<CmsStatisticsRepository>();
+                var totalCount = await statistics.CountPosts(null, cancellationToken);
                 return new KpiResult(Key, totalCount, Key);
             })!;
     }
@@ -51,7 +54,9 @@ public class PostsTotalKpiHandler : IParameterizedKpiHandler
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                var totalCount = await _statistics.CountPosts(parameter, cancellationToken);
+                using var scope = _scopeFactory.CreateScope();
+                var statistics = scope.ServiceProvider.GetRequiredService<CmsStatisticsRepository>();
+                var totalCount = await statistics.CountPosts(parameter, cancellationToken);
                 return new KpiResult(PostKpiKeys.TotalFor(parameter), totalCount, Key);
             })!;
     }

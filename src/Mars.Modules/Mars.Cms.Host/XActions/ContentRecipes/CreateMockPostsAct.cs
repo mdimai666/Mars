@@ -1,7 +1,7 @@
 using Bogus;
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Services;
-using Mars.Identity.Abstractions.Interfaces;
+using Mars.Data.Repositories.Helpers;
 using Mars.XActions.Contracts;
 
 namespace Mars.Cms.Host.XActions.ContentRecipes;
@@ -9,7 +9,7 @@ namespace Mars.Cms.Host.XActions.ContentRecipes;
 public class CreateMockPostsAct(
     IPostService postService,
     IMetaModelTypesLocator metaModelTypesLocator,
-    IRequestContext requestContext) : IAct
+    CmsUserContext actor) : IAct
 {
     public const string CommandId = "mars.content.createMockPosts";
     public const string PostTypeArg = "postType";
@@ -47,7 +47,7 @@ public class CreateMockPostsAct(
                 Status = statusSlug,
                 Tags = ["mock"],
                 Type = postTypeName,
-                UserId = requestContext.User.Id,
+                UserId = actor.UserId.GetValueOrDefault(),
                 CategoryIds = [],
             };
             await postService.Create(post, cancellationToken);

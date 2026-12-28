@@ -58,7 +58,8 @@ public class AppEntityCreateNodeTests : ApplicationTests, IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        var pts = AppFixture.ServiceProvider.GetRequiredService<IPostTypeService>();
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        var pts = cmsAdmin.ServiceProvider.GetRequiredService<IPostTypeService>();
         await pts.Create(_postType, default);
     }
 

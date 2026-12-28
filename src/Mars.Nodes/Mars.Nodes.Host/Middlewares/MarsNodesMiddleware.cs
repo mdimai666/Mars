@@ -48,13 +48,12 @@ internal class MarsNodesMiddleware
                 try
                 {
                     using var ctx = new HttpInNodeHttpRequestContext(httpContext, foundRoute, routeValues);
-                    var requestUserInfo = httpContext.RequestServices.GetRequiredService<IRequestContext>().ToRequestUserInfo();
+                    using var scope = _runtime.ServiceProvider.CreateScope();
+                    var requestUserInfo = scope.ServiceProvider.GetRequiredService<IRequestContext>().ToRequestUserInfo();
 
                     var msg = new NodeMsg();
                     msg.Add(ctx);
                     msg.Add(requestUserInfo);
-
-                    using var scope = _runtime.ServiceProvider.CreateScope();
 
                     // Тут надо подумать. RNS context у нод свой и он по недодоуманности удерживается.
                     //var taskId = await _nodeTaskManager.CreateJob(httpContext.RequestServices, foundRoute.NodeId, msg);

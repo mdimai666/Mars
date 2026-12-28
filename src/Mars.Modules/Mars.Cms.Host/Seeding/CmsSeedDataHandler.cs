@@ -2,6 +2,7 @@ using Mars.Cms.Abstractions.Repositories;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Seeding;
+using Mars.Data.Repositories.Helpers;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,12 @@ public class CmsSeedDataHandler : ISeedDataHandler
         var userManager = services.GetRequiredService<UserManager<UserEntity>>();
         SeedUsers.SeedFirstData(userManager, dbContext, configuration);
 
-        await SeedPostData.SeedFirstData(dbContext, services);
-        await SeedPostCategories.SeedFirstData(services.GetRequiredService<IPostCategoryTypeRepository>());
+        var admin = (await userManager.GetUsersInRoleAsync("Admin")).MinBy(user => user.Id);
+        await using var cmsScope = services.CreateAsyncScope();
+        var cmsServices = cmsScope.ServiceProvider;
+        if (admin is not null)
+            cmsServices.GetRequiredService<CmsUserContext>().SetTrustedActor(admin.Id, ["Admin"]);
+        await SeedPostData.SeedFirstData(cmsServices);
+        await SeedPostCategories.SeedFirstData(cmsServices.GetRequiredService<IPostCategoryTypeRepository>());
     }
 }

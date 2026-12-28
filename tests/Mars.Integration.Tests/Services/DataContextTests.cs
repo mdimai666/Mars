@@ -4,10 +4,13 @@ using FluentAssertions;
 using Flurl.Http;
 using Mars.Identity.Abstractions.Dto.Users;
 using Mars.Identity.Abstractions.Interfaces;
+using Mars.Identity.Abstractions.Services;
+using Mars.Identity.Host.Authentication;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.TestControllers;
 using Mars.Test.Common.Constants;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Integration.Tests.Services;
 
@@ -59,6 +62,48 @@ public sealed class DataContextTests : ApplicationTests
         result.UserName.Should().BeNullOrEmpty();
         result.IsAuthenticated.Should().BeFalse();
         result.User.Should().BeNull();
+    }
+
+    [IntegrationFact]
+    public async Task DataContext_TokenWithoutValidAccountId_DoesNotResolveAdminByName()
+    {
+        var client = AppFixture.GetClient(true);
+        foreach (var invalidId in new[] { null, "invalid", Guid.Empty.ToString() })
+        {
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.Name, UserConstants.TestUser.UserName!),
+                new(ClaimTypes.Role, "Admin"),
+            };
+            if (invalidId is not null)
+                claims.Add(new Claim(ClaimTypes.NameIdentifier, invalidId));
+
+            var token = AppFixture.CreateTestToken(claims);
+            var result = await client.Request(_apiUrl, "CheckRequestContext")
+                .WithOAuthBearerToken(token).GetJsonAsync<RequestContextImpl>();
+            result.UserName.Should().Be(UserConstants.TestUser.UserName);
+            result.IsAuthenticated.Should().BeFalse();
+            result.User.Should().BeNull();
+            result.Roles.Should().BeNull();
+        }
+    }
+
+    [IntegrationFact]
+    public async Task DataContext_ApiKey_ResolvesLocalAccountId()
+    {
+        using var scope = AppFixture.ServiceProvider.CreateScope();
+        var keys = scope.ServiceProvider.GetRequiredService<IApiKeyService>();
+        var created = await keys.Create(new() { UserId = UserConstants.TestUserId, Name = "Context regression" },
+            TestContext.Current.CancellationToken);
+        created.Ok.Should().BeTrue();
+
+        var result = await AppFixture.GetClient(true).Request(_apiUrl, "CheckRequestContext")
+            .WithHeader(ApiKeyAuthenticationHandler.HeaderName, created.Data.Key)
+            .GetJsonAsync<RequestContextImpl>();
+
+        result.IsAuthenticated.Should().BeTrue();
+        result.User!.Id.Should().Be(UserConstants.TestUserId);
+        result.Roles.Should().Contain("Admin");
     }
 
     private class RequestContextImpl : IRequestContext

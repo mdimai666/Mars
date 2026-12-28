@@ -9,9 +9,9 @@ using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCategoryRepository
+internal sealed class PostCategoryRepository(NpgsqlDataSource source, CmsUserContext context) : IPostCategoryRepository
 {
-    private const string ReadFunction = "cms.read_post_categories($1::uuid[], $2::text, $3::text, $4::text, $5::text)";
+    private const string ReadFunction = "cms.read_post_categories($1::jsonb, $2::uuid[], $3::text, $4::text, $5::text, $6::text)";
     private bool _disposed;
 
     public async Task<PostCategorySummary?> Get(Guid id, CancellationToken cancellationToken)
@@ -51,8 +51,8 @@ internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCat
         try
         {
             return await source.ScalarAsync<Guid?>(
-                "SELECT cms.save_post_category($1, $2, $3, $4, $5, $6, $7, $8::uuid, $9, $10::jsonb)",
-                cancellationToken, id, creating, title, slug, tags.ToArray(), categoryTypeId, postTypeId, parentId, disabled, meta)
+                "SELECT cms.save_post_category($1::jsonb, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, $11::jsonb)",
+                cancellationToken, context.Serialize(), id, creating, title, slug, tags.ToArray(), categoryTypeId, postTypeId, parentId, disabled, meta)
                 ?? throw new NotFoundException();
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_post_category_parent")
@@ -66,7 +66,7 @@ internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCat
     }
 
     public Task RecalculateAllCategoryPathsHierarchy(CancellationToken cancellationToken)
-        => source.ScalarAsync<int>("SELECT cms.rebuild_post_category_paths(NULL, NULL)", cancellationToken);
+        => source.ScalarAsync<int>("SELECT cms.rebuild_post_category_paths($1::jsonb, NULL, NULL)", cancellationToken, context.Serialize());
 
     public async Task Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -82,7 +82,7 @@ internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCat
     private Task<int> DeleteAsync(Guid[] ids, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return source.ScalarAsync<int>("SELECT cms.delete_post_categories($1)", cancellationToken, ids);
+        return source.ScalarAsync<int>("SELECT cms.delete_post_categories($1::jsonb, $2)", cancellationToken, context.Serialize(), ids);
     }
 
     public void Dispose() => _disposed = true;
@@ -97,10 +97,10 @@ internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCat
         Func<NpgsqlDataReader, T> map, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var projection = detail ? ", cms.read_post_category_detail(c.id)::text" : "";
+        var projection = detail ? ", cms.read_post_category_detail($1::jsonb, c.id)::text" : "";
         await using var command = source.CreateCommand($"""
             SELECT to_jsonb(c)::text{projection} FROM {ReadFunction} AS c ORDER BY c.slug_path, c.id
-            """, ids, type, postType, slug, null);
+            """, context.Serialize(), ids, type, postType, slug, null);
         return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
 
@@ -143,12 +143,12 @@ internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCat
             "LevelsCount" => "levels_count",
             _ => "id",
         });
-        var projection = detail ? ", cms.read_post_category_detail(c.id)::text" : "";
+        var projection = detail ? ", cms.read_post_category_detail($1::jsonb, c.id)::text" : "";
         var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
         await using var command = source.CreateCommand($"""
             SELECT to_jsonb(c)::text{projection}{total} FROM {ReadFunction} AS c
-            ORDER BY {order} OFFSET $6 LIMIT $7
-            """, null, query.Type, query.PostTypeName, null, query.Search, Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+            ORDER BY {order} OFFSET $7 LIMIT $8
+            """, context.Serialize(), null, query.Type, query.PostTypeName, null, query.Search, Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
         return await CmsSql.ReadPageAsync(command, query, map, cancellationToken);
     }
 
@@ -157,7 +157,7 @@ internal sealed class PostCategoryRepository(NpgsqlDataSource source) : IPostCat
 
     public async Task<bool> ExistAllAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
         => ids.Count == 0 || ids.Count == await source.ScalarAsync<int>(
-            "SELECT count(*)::integer FROM cms.read_post_categories($1, NULL, NULL, NULL, NULL)", cancellationToken, ids.ToArray());
+            "SELECT count(*)::integer FROM cms.read_post_categories($1::jsonb, $2, NULL, NULL, NULL, NULL)", cancellationToken, context.Serialize(), ids.ToArray());
 
     private static PostCategorySummary MapSummary(NpgsqlDataReader row)
         => JsonSerializer.Deserialize<PostCategorySummary>(row.GetString(0), CmsMetaJson.Options)!;

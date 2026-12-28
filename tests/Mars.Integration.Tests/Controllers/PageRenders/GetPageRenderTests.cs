@@ -55,7 +55,8 @@ public class GetPageRenderTests : ApplicationTests
 
     private async Task<PostSummary> GetPostFirstByType(string type)
     {
-        var ps = AppFixture.ServiceProvider.GetRequiredService<IPostService>();
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        var ps = cmsAdmin.ServiceProvider.GetRequiredService<IPostService>();
         var items = await ps.List(new() { Type = type, Take = 1 }, default);
         return items.Items.First();
     }

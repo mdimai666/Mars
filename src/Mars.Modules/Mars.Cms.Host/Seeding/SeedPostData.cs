@@ -2,9 +2,8 @@ using Mars.Cms.Abstractions.Dto.NavMenus;
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Contracts.PostTypes;
-using Mars.Data.Contexts;
 using Mars.Data.Entities;
-using Microsoft.EntityFrameworkCore;
+using Mars.Data.Repositories.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Feature = Mars.Cms.Contracts.PostTypes.PostTypeConstants.Features;
 
@@ -12,7 +11,7 @@ namespace Mars.Cms.Host.Seeding;
 
 public static class SeedPostData
 {
-    public static async Task SeedFirstData(MarsDbContext ef, IServiceProvider services)
+    public static async Task SeedFirstData(IServiceProvider services)
     {
         var postTypes = services.GetRequiredService<IPostTypeRepository>();
         if ((await postTypes.List(new() { Take = 1, IncludeTotalCount = false, IncludeComponent = true }, CancellationToken.None)).Items.Count > 0)
@@ -40,15 +39,14 @@ public static class SeedPostData
         }, CancellationToken.None);
 
         await SeedNavMenu(services.GetRequiredService<INavMenuRepository>());
-        var userId = await ef.Users.Select(user => user.Id).FirstAsync();
         var posts = services.GetRequiredService<IPostRepository>();
         await posts.Create(new()
         {
+            UserId = services.GetRequiredService<CmsUserContext>().UserId.GetValueOrDefault(),
             Title = "Hello world!",
             Slug = "helloworld",
             Type = "post",
             Content = "<p> hello on Mars!</p>",
-            UserId = userId,
             Status = statuses[0].Slug,
             Tags = [],
             Excerpt = null,

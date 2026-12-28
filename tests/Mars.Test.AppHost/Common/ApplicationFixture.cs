@@ -1,8 +1,10 @@
 using System.Net.Http.Headers;
+using System.Security.Claims;
 using Flurl.Http;
 using Mars.Cms.Abstractions.Services;
 using Mars.Data.Contexts;
 using Mars.Data.Repositories.Mappings;
+using Mars.Data.Repositories.Helpers;
 using Mars.Identity.Abstractions.Dto.Users;
 using Mars.Identity.Abstractions.Repositories;
 using Mars.Identity.Abstractions.Services;
@@ -77,6 +79,15 @@ public class ApplicationFixture : IAsyncLifetime
 
         await DbFixture.DisposeAsync();
     }
+
+    public IServiceScope CreateCmsAdminScope()
+    {
+        var scope = ServiceProvider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<CmsUserContext>().SetTrustedActor(UserConstants.TestUserId, ["Admin"]);
+        return scope;
+    }
+
+    public string CreateTestToken(IEnumerable<Claim> claims) => _tokenGenerator.GenerateJwtToken(claims);
 
     public HttpClient GetClientEx(bool isAnonymous = false) => isAnonymous ? _nonAuthClient : _authClient;
     public IFlurlClient GetClient(bool isAnonymous = false) => new FlurlClient(GetClientEx(isAnonymous));

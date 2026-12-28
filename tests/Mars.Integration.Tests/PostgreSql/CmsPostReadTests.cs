@@ -37,8 +37,8 @@ public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsS
         await CreateAsync(component, "component", []);
         await CreateAsync(news, "news", []);
 
-        var card = await ReadAsync("SELECT cms.read_post(type_name => 'product', slug => upper(@slug))", ("slug", product.ToString("N")));
-        var form = await ReadAsync("SELECT cms.read_post_form(@id)", ("id", product));
+        var card = await ReadAsync("SELECT cms.read_post(NULL::jsonb, type_name => 'product', slug => upper(@slug))", ("slug", product.ToString("N")));
+        var form = await ReadAsync("SELECT cms.read_post_form(NULL::jsonb, @id)", ("id", product));
         card.GetProperty("id").GetGuid().Should().Be(product);
         card.GetProperty("user").GetProperty("id").GetGuid().Should().Be(fixture.AuthorId);
         card.GetProperty("meta_values").EnumerateArray().Single(value => value.GetProperty("type").GetInt32() == 15)
@@ -48,7 +48,7 @@ public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsS
         form.GetProperty("type_definition").GetProperty("fields").GetArrayLength().Should().Be(2);
 
         var grid = await ReadAsync("""
-            SELECT cms.read_post_grid('{
+            SELECT cms.read_post_grid(NULL::jsonb, '{
                 "type":"product", "take":1, "meta_fields":["notes","price"],
                 "filters":[{"key":"notes","op":"contains","value":"match me"},
                            {"key":"created_at","op":"gte","value":"2000-01-01T00:00:00Z"}]
@@ -61,22 +61,22 @@ public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsS
         row.GetProperty("grid_columns")[0].GetProperty("values").EnumerateArray()
             .Select(value => value.GetProperty("string_short").GetString()).Should().Equal("first", "match me");
 
-        var mixed = await ReadAsync("""SELECT cms.list_posts('{"public_only":true,"sort":"Id","take":1}')""");
+        var mixed = await ReadAsync("""SELECT cms.list_posts(NULL::jsonb, '{"public_only":true,"sort":"Id","take":1}')""");
         mixed.GetProperty("total").GetInt32().Should().Be(2);
         mixed.GetProperty("has_more").GetBoolean().Should().BeTrue();
-        var empty = await ReadAsync("""SELECT cms.list_posts('{"public_only":true,"sort":"Id","skip":2,"take":1}')""");
+        var empty = await ReadAsync("""SELECT cms.list_posts(NULL::jsonb, '{"public_only":true,"sort":"Id","skip":2,"take":1}')""");
         empty.GetProperty("items").GetArrayLength().Should().Be(0);
         empty.GetProperty("total").GetInt32().Should().Be(2);
-        var withoutCount = await ReadAsync("""SELECT cms.list_posts('{"public_only":true,"take":1,"include_total_count":false}')""");
+        var withoutCount = await ReadAsync("""SELECT cms.list_posts(NULL::jsonb, '{"public_only":true,"take":1,"include_total_count":false}')""");
         withoutCount.GetProperty("total").ValueKind.Should().Be(JsonValueKind.Null);
         withoutCount.GetProperty("has_more").GetBoolean().Should().BeTrue();
-        (await ExecuteAsync(app, "SELECT cms.read_post(@id, public_only => true) IS NULL", ("id", component)))
+        (await ExecuteAsync(app, "SELECT cms.read_post(NULL::jsonb, @id, public_only => true) IS NULL", ("id", component)))
             .Should().Be(true);
-        (await ReadAsync("SELECT cms.read_post(@id)", ("id", component))).GetProperty("id").GetGuid().Should().Be(component);
+        (await ReadAsync("SELECT cms.read_post(NULL::jsonb, @id)", ("id", component))).GetProperty("id").GetGuid().Should().Be(component);
 
         Task<object?> CreateAsync(Guid id, string type, object[] values)
             => ExecuteAsync(app, """
-                SELECT cms.create_post(@id, @type, @author, 'Test', @slug, '{}'::text[],
+                SELECT cms.create_post(jsonb_build_object('user_id', @author::uuid, 'roles', '[]'::jsonb), @id, @type, 'Test', @slug, '{}'::text[],
                     '', 'content', '', '', '{}'::uuid[], @values::jsonb)
                 """, ("id", id), ("type", type), ("author", fixture.AuthorId), ("slug", id.ToString("N")),
                 ("values", JsonSerializer.Serialize(values)));

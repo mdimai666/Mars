@@ -7,7 +7,7 @@ namespace Mars.Data.Repositories.Helpers;
 
 internal static class PostCommands
 {
-    internal static async Task<Guid> CreateAsync(NpgsqlDataSource source, CreatePostQuery query, CancellationToken cancellationToken)
+    internal static async Task<Guid> CreateAsync(NpgsqlDataSource source, string actor, CreatePostQuery query, CancellationToken cancellationToken)
     {
         var id = query.Id.GetValueOrDefault() == Guid.Empty ? Guid.CreateVersion7() : query.Id!.Value;
         var metaJson = CmsMetaJson.WriteValues(query.MetaValues.Select(CmsMetaJson.WriteValue.FromQuery));
@@ -16,10 +16,10 @@ internal static class PostCommands
         {
             return await source.ScalarAsync<Guid>("""
                 SELECT cms.create_post(
-                    $1, $2, $3, $4, $5, $6,
+                    $1::jsonb, $2, $3, $4, $5, $6,
                     $7, $8, $9, $10, $11, $12::jsonb
                 )
-                """, cancellationToken, id, query.Type, query.UserId, query.Title, query.Slug, query.Tags.ToArray(), query.Status, query.Content, query.Excerpt, query.LangCode, query.CategoryIds.ToArray(), metaJson);
+                """, cancellationToken, actor, id, query.Type, query.Title, query.Slug, query.Tags.ToArray(), query.Status, query.Content, query.Excerpt, query.LangCode, query.CategoryIds.ToArray(), metaJson);
         }
         catch (PostgresException error) when (ValidationError(error) is { } validation)
         {
@@ -27,7 +27,7 @@ internal static class PostCommands
         }
     }
 
-    internal static async Task<long> UpdateAsync(NpgsqlDataSource source, UpdatePostQuery query, CancellationToken cancellationToken)
+    internal static async Task<long> UpdateAsync(NpgsqlDataSource source, string actor, UpdatePostQuery query, CancellationToken cancellationToken)
     {
         var metaJson = query.MetaValues is null ? null
             : CmsMetaJson.WriteValues(query.MetaValues.Select(CmsMetaJson.WriteValue.FromQuery));
@@ -36,11 +36,11 @@ internal static class PostCommands
         {
             return await source.ScalarAsync<long>("""
                 SELECT cms.update_post(
-                    $1, $2::bigint, $3,
-                    $4, $5, $6, $7, $8,
-                    $9, $10, $11, $12::jsonb
+                    $1::jsonb, $2, $3::bigint, $4,
+                    $5, $6, $7, $8, $9,
+                    $10, $11, $12, $13::jsonb
                 )
-                """, cancellationToken, query.Id, query.ExpectedVersion, query.Type, query.Title, query.Slug, query.Tags.ToArray(), query.Status, query.Content, query.Excerpt, query.LangCode, query.CategoryIds.ToArray(), metaJson);
+                """, cancellationToken, actor, query.Id, query.ExpectedVersion, query.Type, query.Title, query.Slug, query.Tags.ToArray(), query.Status, query.Content, query.Excerpt, query.LangCode, query.CategoryIds.ToArray(), metaJson);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_update_post_version")
         {
@@ -53,7 +53,7 @@ internal static class PostCommands
     }
 
     internal static async Task UpsertGeneratedValuesAsync(
-        NpgsqlDataSource source, IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
+        NpgsqlDataSource source, string actor, IReadOnlyCollection<PostMetaValueUpsert> items, CancellationToken cancellationToken)
     {
         var values = new Dictionary<(Guid, Guid), CmsMetaJson.WriteValue>();
         foreach (var item in items)
@@ -63,8 +63,8 @@ internal static class PostCommands
         try
         {
             await source.ScalarAsync<int>("""
-                SELECT cms.upsert_generated_post_meta_values($1::jsonb)
-                """, cancellationToken, metaJson);
+                SELECT cms.upsert_generated_post_meta_values($1::jsonb, $2::jsonb)
+                """, cancellationToken, actor, metaJson);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_generated_post_meta_owner")
         {
@@ -77,7 +77,7 @@ internal static class PostCommands
     }
 
     internal static async Task<int> DeleteAsync(
-        NpgsqlDataSource source, IReadOnlyDictionary<Guid, long> versions, CancellationToken cancellationToken)
+        NpgsqlDataSource source, string actor, IReadOnlyDictionary<Guid, long> versions, CancellationToken cancellationToken)
     {
         var entries = versions.ToArray();
         var ids = entries.Select(entry => entry.Key).ToArray();
@@ -85,8 +85,8 @@ internal static class PostCommands
         try
         {
             return await source.ScalarAsync<int>("""
-                SELECT cms.delete_posts($1, $2)
-                """, cancellationToken, ids, expectedVersions);
+                SELECT cms.delete_posts($1::jsonb, $2, $3)
+                """, cancellationToken, actor, ids, expectedVersions);
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_delete_post_version")
         {

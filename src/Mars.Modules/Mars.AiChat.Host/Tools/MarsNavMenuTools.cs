@@ -7,7 +7,7 @@ namespace Mars.AiChat.Host.Tools;
 
 /// <summary>
 /// Инструменты агента: меню навигации CMS (в т.ч. сайдбар админки — системное меню со slug "dev").
-/// Работают через singleton <see cref="INavMenuService"/> (кеш и уведомление админки уже внутри):
+/// Работают через <see cref="INavMenuService"/> (кеш и уведомление админки уже внутри):
 /// правка = read-modify-write полного меню, как при сохранении из редактора меню.
 /// </summary>
 public class MarsNavMenuTools

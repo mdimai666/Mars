@@ -16,6 +16,7 @@ public sealed class CmsSqlFixture : IAsyncLifetime
         .Build();
 
     public Guid AuthorId { get; } = Guid.NewGuid();
+    public Guid EditorId { get; } = Guid.NewGuid();
     public Guid TypeId { get; } = Guid.NewGuid();
     public Guid PriceFieldId { get; } = Guid.NewGuid();
 
@@ -56,7 +57,8 @@ public sealed class CmsSqlFixture : IAsyncLifetime
             VALUES (@user_type_id, 'author', 'Author', '{}');
             INSERT INTO core.users (id, user_type_id, first_name, last_name, access_failed_count,
                 email_confirmed, gender, lockout_enabled, phone_number_confirmed, status, two_factor_enabled)
-            VALUES (@author_id, @user_type_id, 'Test', 'Author', 0, false, 0, false, false, 0, false);
+            VALUES (@author_id, @user_type_id, 'Test', 'Author', 0, false, 0, false, false, 0, false),
+                   (@editor_id, @user_type_id, 'Test', 'Editor', 0, false, 0, false, false, 0, false);
             INSERT INTO cms.post_types (id, type_name, title, tags, disabled, visibility, enabled_features)
             VALUES (@type_id, 'product', 'Product', '{}', false, 0, '[]');
             INSERT INTO cms.meta_fields (id, post_type_id, key, title, description, disabled,
@@ -72,6 +74,7 @@ public sealed class CmsSqlFixture : IAsyncLifetime
             """, owner);
         seed.Parameters.AddWithValue("user_type_id", Guid.NewGuid());
         seed.Parameters.AddWithValue("author_id", AuthorId);
+        seed.Parameters.AddWithValue("editor_id", EditorId);
         seed.Parameters.AddWithValue("type_id", TypeId);
         seed.Parameters.AddWithValue("price_field_id", PriceFieldId);
         await seed.ExecuteNonQueryAsync(cancellationToken);

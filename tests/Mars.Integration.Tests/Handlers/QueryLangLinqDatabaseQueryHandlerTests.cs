@@ -103,7 +103,8 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var definition = catalog.GetPostTypeById(type.Id)!;
         var request = new CmsQueryRepository.Query([new("price", ">=", 0)], "price", true, 10, 10, CmsQueryRepository.Result.List);
         await using var command = repository.BuildCommand(typeof(PostQueryModel), definition, request);
-        command.Parameters.Select(parameter => parameter.Value).Should()
+        command.Parameters[0].Value.Should().Be("""{"user_id":null,"roles":[]}""");
+        command.Parameters.Skip(1).Select(parameter => parameter.Value).Should()
             .Equal(definition.Id, definition.Id, definition.MetaFields.Single().Id, 0, 10, 10, true);
         var rawPage = await repository.ExecuteAsync(typeof(PostQueryModel), definition, request, cancellationToken);
         rawPage.Should().BeOfType<PostQueryModel[]>().Which.Select(row => row.Id).Should().Equal(expected[10..20]);
@@ -183,7 +184,8 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     public async Task Handle_FirstTypedModel_AnonymousUserCannotReadFeedbackRelation()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var services = AppFixture.ServiceProvider;
+        using var adminScope = AppFixture.CreateCmsAdminScope();
+        var services = adminScope.ServiceProvider;
         var postTypes = services.GetRequiredService<IPostTypeRepository>();
         var posts = services.GetRequiredService<IPostRepository>();
         var menus = services.GetRequiredService<INavMenuRepository>();
@@ -226,6 +228,10 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         (await _handler.Handle("Feedbacks.Any()", new(), cancellationToken)).Should().Be(false);
         (await _handler.Handle("Feedbacks.FirstOrDefault()", new(), cancellationToken)).Should().BeNull();
 
+        var adminHandler = services.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
+        var result = await adminHandler.Handle("Feedbacks.FirstOrDefault()", new(), cancellationToken);
+        result.Should().BeOfType<FeedbackDetail>().Which.Id.Should().Be(createdFeedback.Id);
+
         static CreatePostTypeQuery Type(string name, MetaFieldDto[] fields) => new()
         {
             TypeName = name, Title = name, Tags = [], PostStatusList = [], EnabledFeatures = [], Disabled = false,
@@ -244,8 +250,9 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var postType = _fixture.Create<CreatePostTypeRequest>().ToQuery() with { TypeName = typeName };
         var metaField = _fixture.Create<MetaFieldDto>() with { Key = "str1", Type = MetaFieldType.String };
         postType = postType with { MetaFields = [metaField], EnabledFeatures = [], PostStatusList = [] };
-        var pts = AppFixture.ServiceProvider.GetRequiredService<IPostTypeRepository>();
-        var ps = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
+        using var adminScope = AppFixture.CreateCmsAdminScope();
+        var pts = adminScope.ServiceProvider.GetRequiredService<IPostTypeRepository>();
+        var ps = adminScope.ServiceProvider.GetRequiredService<IPostRepository>();
         var postTypeId = await pts.Create(postType, default);
 
         var posts = _fixture.CreateMany<CreatePostRequest>(createPostCount).Select((post, i) => post.ToQuery(UserConstants.TestUserId, postType.MetaFields.ToDictionary(s => s.Id)) with

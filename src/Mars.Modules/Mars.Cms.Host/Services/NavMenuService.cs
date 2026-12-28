@@ -7,7 +7,6 @@ using Mars.Core.Exceptions;
 using Mars.Server.Abstractions.Managers;
 using Mars.Server.Abstractions.Managers.Extensions;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Cms.Host.Services;
 
@@ -18,21 +17,17 @@ public class NavMenuService : INavMenuService
     private readonly IMemoryCache _memoryCache;
     private readonly IEventManager _eventManager;
 
-    private const string DevMenuKey = "NavMenuService::NavMenu.dev";
+    internal const string DevMenuKey = "NavMenuService::NavMenu.dev";
     private const string ActiveMenusMenuKey = "NavMenuService::NavMenu.activeMenus";
     private readonly TimeSpan _cacheTtl = TimeSpan.FromHours(24);
 
-    public NavMenuService(IServiceScopeFactory scopeFactory, IMemoryCache memoryCache, IEventManager eventManager)
+    public NavMenuService(INavMenuRepository navMenuRepository, IPostTypeRepository postTypeRepository,
+        IMemoryCache memoryCache, IEventManager eventManager)
     {
-        var scope = scopeFactory.CreateScope();
-        _navMenuRepository = scope.ServiceProvider.GetRequiredService<INavMenuRepository>();
-        _postTypeRepository = scope.ServiceProvider.GetRequiredService<IPostTypeRepository>();
+        _navMenuRepository = navMenuRepository;
+        _postTypeRepository = postTypeRepository;
         _memoryCache = memoryCache;
         _eventManager = eventManager;
-        _eventManager.AddEventListener(_eventManager.Defaults.PostTypeAnyOperation(), payload =>
-        {
-            _memoryCache.Remove(DevMenuKey);
-        });
     }
 
     public async Task<NavMenuSummary?> Get(Guid id, CancellationToken cancellationToken)

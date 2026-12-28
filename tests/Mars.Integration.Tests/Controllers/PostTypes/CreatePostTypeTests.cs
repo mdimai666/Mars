@@ -91,7 +91,7 @@ public sealed class CreatePostTypeTests : ApplicationTests
                 AND jsonb_array_length(definition->'fields') = {postTypeRequest.MetaFields.Count}
                 AND jsonb_array_length(definition->'statuses') = {postTypeRequest.PostStatusList.Count}
                 AS "Value"
-            FROM cms.read_post_type_definitions({result.Id}, NULL) AS definition
+            FROM cms.read_post_type_definitions(NULL::jsonb, {result.Id}, NULL) AS definition
             """).SingleAsync(TestContext.Current.CancellationToken);
         sqlMatches.Should().BeTrue();
 

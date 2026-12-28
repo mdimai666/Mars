@@ -16,18 +16,19 @@ public sealed class CmsCategoryOperationTests(CmsSqlFixture fixture) : IClassFix
         await using var connection = fixture.CreateApplicationConnection();
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
-            SELECT cms.save_post_category_type(@type, true, 'Catalog', 'catalog', '{}',
+            SELECT cms.save_post_category_type(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Admin')), @type, true, 'Catalog', 'catalog', '{}',
                 jsonb_build_array(jsonb_build_object('id', @field, 'key', 'rank', 'title', 'Rank',
                     'description', '', 'type', 18, 'tags', '[]'::jsonb, 'order', 0, 'hidden', false,
                     'disabled', false, 'is_nullable', true, 'is_multiple', false, 'variants', '[]'::jsonb)));
-            SELECT cms.save_post_category(@category, true, 'Parent', 'parent', '{}', @type, @post_type, NULL, false,
+            SELECT cms.save_post_category(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @category, true, 'Parent', 'parent', '{}', @type, @post_type, NULL, false,
                 jsonb_build_array(jsonb_build_object('id', @value, 'meta_field_id', @field, 'type', 18,
                     'index', 0, 'string_short', '27', 'variants_ids', '[]'::jsonb)));
-            SELECT cms.save_post_category_type(@type, false, 'Catalog', 'catalog', '{}',
+            SELECT cms.save_post_category_type(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Admin')), @type, false, 'Catalog', 'catalog', '{}',
                 jsonb_build_array(jsonb_build_object('id', @field, 'key', 'rank', 'title', 'Rank',
                     'description', '', 'type', 9, 'tags', '[]'::jsonb, 'order', 0, 'hidden', false,
                     'disabled', false, 'is_nullable', true, 'is_multiple', false, 'variants', '[]'::jsonb)));
             """, connection);
+        command.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         command.Parameters.AddWithValue("type", categoryTypeId);
         command.Parameters.AddWithValue("category", categoryId);
         command.Parameters.AddWithValue("field", fieldId);
@@ -37,7 +38,7 @@ public sealed class CmsCategoryOperationTests(CmsSqlFixture fixture) : IClassFix
 
         await using var read = new NpgsqlCommand("""
             SELECT (entry->>'id')::uuid, (entry->>'int')::integer, entry->>'string_short'
-            FROM jsonb_array_elements(cms.read_post_category_detail(@category)->'meta_values') AS entry
+            FROM jsonb_array_elements(cms.read_post_category_detail(NULL::jsonb, @category)->'meta_values') AS entry
             """, connection);
         read.Parameters.AddWithValue("category", categoryId);
         await using var reader = await read.ExecuteReaderAsync(cancellationToken);

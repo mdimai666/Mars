@@ -1,4 +1,5 @@
 using Mars.Cms.Abstractions.Repositories;
+using Mars.Data.Repositories.Helpers;
 using Mars.Identity.Abstractions.Repositories;
 using Mars.Identity.Abstractions.Services;
 using Mars.Media.Abstractions.Repositories;
@@ -23,7 +24,8 @@ public static class MainDataRepositories
             .AddScoped<IPostQueryRepository, PostQueryRepository>()
             .AddScoped<PostMetadataRepository>()
             .AddScoped<CmsQueryRepository>()
-            .AddSingleton<CmsStatisticsRepository>()
+            .AddScoped<CmsStatisticsRepository>()
+            .AddScoped<CmsUserContext>()
             .AddScoped<IFileRepository, FileRepository>()
             .AddScoped<IMediaFolderRepository, MediaFolderRepository>()
             .AddScoped<IFeedbackRepository, FeedbackRepository>()

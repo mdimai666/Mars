@@ -56,10 +56,11 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var oldVersion = await ReadProductAsync(connection, postId, 12.50m, cancellationToken);
 
         await using var update = new NpgsqlCommand("""
-            SELECT cms.update_post(@post, @version, 'product',
+            SELECT cms.update_post(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @post, @version, 'product',
                 'Product', @slug, '{}'::text[], '', '', '', '', '{}'::uuid[],
                 jsonb_build_array(jsonb_build_object('meta_field_id', @field, 'type', 15, 'decimal', @price)))
             """, connection);
+        update.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         update.Parameters.AddWithValue("post", postId);
         update.Parameters.AddWithValue("slug", postId.ToString("N"));
         update.Parameters.AddWithValue("version", oldVersion);
@@ -88,9 +89,10 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var openedVersion = await ReadProductAsync(connection, postId, 12.50m, ct, transaction);
 
         await using var generate = new NpgsqlCommand("""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_array(jsonb_build_object(
+            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_array(jsonb_build_object(
                 'post_id', @post, 'meta_field_id', @field, 'type', 15, 'decimal', @price)))
             """, connection, transaction);
+        generate.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         generate.Parameters.AddWithValue("post", postId);
         generate.Parameters.AddWithValue("field", fixture.PriceFieldId);
         generate.Parameters.AddWithValue("price", 22m);
@@ -100,9 +102,10 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         await transaction.CommitAsync(ct);
 
         await using var save = new NpgsqlCommand("""
-            SELECT cms.update_post(@post, @version, 'product', 'Product', @slug,
+            SELECT cms.update_post(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @post, @version, 'product', 'Product', @slug,
                 '{}'::text[], '', '', '', '', '{}'::uuid[], '[]'::jsonb)
             """, connection);
+        save.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         save.Parameters.AddWithValue("post", postId);
         save.Parameters.AddWithValue("version", openedVersion);
         save.Parameters.AddWithValue("slug", postId.ToString("N"));
@@ -125,10 +128,11 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         var secondVersion = await ReadProductAsync(connection, second, 20m, ct);
 
         await using var command = new NpgsqlCommand("""
-            SELECT cms.upsert_generated_post_meta_values(jsonb_build_array(
+            SELECT cms.upsert_generated_post_meta_values(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), jsonb_build_array(
                 jsonb_build_object('post_id', @first, 'meta_field_id', @field, 'type', 15, 'decimal', 100),
                 jsonb_build_object('post_id', @second, 'meta_field_id', @field, 'type', 18, 'string_short', 'invalid')))
             """, connection);
+        command.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         command.Parameters.AddWithValue("first", first);
         command.Parameters.AddWithValue("second", second);
         command.Parameters.AddWithValue("field", fixture.PriceFieldId);
@@ -151,7 +155,8 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         await CreatePostAsync(connection, null, second, 20m, ct);
         var firstVersion = await ReadProductAsync(connection, first, 10m, ct);
         var secondVersion = await ReadProductAsync(connection, second, 20m, ct);
-        await using var delete = new NpgsqlCommand("SELECT cms.delete_posts(@ids, @versions)", connection);
+        await using var delete = new NpgsqlCommand("SELECT cms.delete_posts(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @ids, @versions)", connection);
+        delete.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         delete.Parameters.AddWithValue("ids", new[] { first, second });
         delete.Parameters.AddWithValue("versions", new[] { firstVersion, secondVersion - 1 });
         (await Assert.ThrowsAsync<PostgresException>(() => delete.ExecuteScalarAsync(ct)))
@@ -183,7 +188,7 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         definition.Parameters.AddWithValue("type", type);
         await definition.ExecuteNonQueryAsync(ct);
         await using var seed = new NpgsqlCommand("""
-            SELECT cms.create_post(@post, @type, @author, 'Status test', 'status-test', '{}'::text[],
+            SELECT cms.create_post(jsonb_build_object('user_id', @author::uuid, 'roles', '[]'::jsonb), @post, @type, 'Status test', 'status-test', '{}'::text[],
                 @status, '', '', '', '{}'::uuid[], '[]'::jsonb)
             """, connection);
         seed.Parameters.AddWithValue("post", post);
@@ -196,9 +201,10 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
         (await seed.ExecuteScalarAsync(ct)).Should().Be(post);
 
         await using var update = new NpgsqlCommand("""
-            SELECT cms.update_post(@post, (SELECT version FROM cms.posts WHERE id = @post), @type,
+            SELECT cms.update_post(jsonb_build_object('user_id', @actor_id::uuid, 'roles', jsonb_build_array('Manager')), @post, (SELECT version FROM cms.posts WHERE id = @post), @type,
                 'Changed title', 'status-test', '{}'::text[], @status, '', '', '', '{}'::uuid[], NULL)
             """, connection);
+        update.Parameters.AddWithValue("actor_id", fixture.AuthorId);
         update.Parameters.AddWithValue("post", post);
         update.Parameters.AddWithValue("type", type);
         update.Parameters.AddWithValue("status", "missing");
@@ -252,12 +258,10 @@ public sealed class CmsSqlBoundaryTests(CmsSqlFixture fixture) : IClassFixture<C
     private async Task<Guid> CreatePostAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
         Guid postId, decimal price, CancellationToken cancellationToken, bool duplicateField = false)
     {
-        // Stage 1 uses the actor ID with the existing author argument. Stage 8 consumes
-        // the full trusted context in the operation and applies authorization.
         var actor = JsonSerializer.Serialize(new { user_id = fixture.AuthorId, roles = new[] { "Manager" } });
         await using var command = new NpgsqlCommand("""
             SELECT cms.create_post(
-                @post, 'product', (@actor::jsonb->>'user_id')::uuid,
+                @actor::jsonb, @post, 'product',
                 'Product', @slug, '{}'::text[], '', '', '', '', '{}'::uuid[],
                 (SELECT jsonb_agg(jsonb_build_object(
                     'id', gen_random_uuid(), 'meta_field_id', @field, 'type', 15, 'index', 0, 'decimal', @price))

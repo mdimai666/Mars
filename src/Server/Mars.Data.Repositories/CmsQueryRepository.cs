@@ -9,12 +9,11 @@ using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Data.Repositories.Helpers;
-using Mars.Identity.Abstractions.Interfaces;
 using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-public sealed class CmsQueryRepository(NpgsqlDataSource source, IRequestContext request)
+public sealed class CmsQueryRepository(NpgsqlDataSource source, CmsUserContext context)
 {
     public enum Result { List, First, Count, Any }
 
@@ -71,9 +70,7 @@ public sealed class CmsQueryRepository(NpgsqlDataSource source, IRequestContext 
     internal NpgsqlCommand BuildCommand(Type type, PostTypeDetail? postType, Query query)
     {
         var definition = _sources[type];
-        var arguments = new List<object?>();
-        if (type == typeof(FeedbackDetail))
-            arguments.Add(CmsUserContext.Serialize(request));
+        var arguments = new List<object?> { context.Serialize() };
         var conditions = new List<string>();
         var joins = new Dictionary<string, (string Sql, string Column, Type Type)>();
         if (postType is not null)
@@ -152,7 +149,8 @@ public sealed class CmsQueryRepository(NpgsqlDataSource source, IRequestContext 
         if (conditions.Count > 0)
             from += " WHERE " + string.Join(" AND ", conditions);
 
-        NpgsqlCommand Command(string sql) => source.CreateCommand(sql, arguments.ToArray());
+        NpgsqlCommand Command(string sql) => source.CreateCommand(
+            "WITH request_context AS (SELECT $1::jsonb AS actor) " + sql, arguments.ToArray());
 
         if (query.Result == Result.Count)
             return Command($"SELECT count(*)::integer {from}");
@@ -162,15 +160,15 @@ public sealed class CmsQueryRepository(NpgsqlDataSource source, IRequestContext 
         var page = $"ORDER BY {order} OFFSET {Parameter(query.Skip)} LIMIT {Parameter(query.Take)}";
         if (type == typeof(PostQueryModel))
             return Command($"""
-                WITH page AS MATERIALIZED (SELECT ARRAY(SELECT {key} {from} {page}) AS ids)
+                , page AS MATERIALIZED (SELECT ARRAY(SELECT {key} {from} {page}) AS ids)
                 SELECT value::text FROM page
-                CROSS JOIN LATERAL cms.read_posts_for_query(NULL, page.ids, {Parameter(postType is not null)}) AS value
+                CROSS JOIN LATERAL cms.read_posts_for_query($1::jsonb, NULL, page.ids, {Parameter(postType is not null)}) AS value
                 ORDER BY array_position(page.ids, (value->>'id')::uuid)
                 """);
         if (type == typeof(PostTypeDetail))
             return Command($"""
                 SELECT value::text FROM unnest(ARRAY(SELECT {key} {from} {page})) WITH ORDINALITY AS selected(id, ordinal)
-                CROSS JOIN LATERAL cms.read_post_type_definitions(selected.id, NULL) AS value
+                CROSS JOIN LATERAL cms.read_post_type_definitions($1::jsonb, selected.id, NULL) AS value
                 ORDER BY selected.ordinal
                 """);
         if (type == typeof(PostValueQueryModel) || type == typeof(PostCategoryValueQueryModel))

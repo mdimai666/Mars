@@ -20,7 +20,7 @@ public class ModelEfRequestManualTests(ApplicationFixture appFixture) : MetaMode
     public async Task Handle_PostTypeWithMetaFields_MapsStringAndVariants()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        using var scope = AppFixture.ServiceProvider.CreateScope();
+        using var scope = AppFixture.CreateCmsAdminScope();
         var services = scope.ServiceProvider;
         var types = services.GetRequiredService<IPostTypeRepository>();
         var posts = services.GetRequiredService<IPostRepository>();

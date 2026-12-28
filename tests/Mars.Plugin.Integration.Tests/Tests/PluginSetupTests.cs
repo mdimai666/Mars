@@ -37,7 +37,8 @@ public class PluginSetupTests : BasePluginTests
         ef.Database.GetMigrations().Should().HaveCount(1);
         ef.Database.GetPendingMigrations().Should().HaveCount(0);
         ef.Database.GetAppliedMigrations().Should().HaveCount(1);
-        var posts = AppFixture.ServiceProvider.GetRequiredService<IPostRepository>();
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        var posts = cmsAdmin.ServiceProvider.GetRequiredService<IPostRepository>();
         (await posts.ListAll(new() { Type = null }, TestContext.Current.CancellationToken)).Should().NotBeEmpty();
         ef.Users.Should().HaveCountGreaterThan(0);
 

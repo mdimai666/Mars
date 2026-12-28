@@ -41,7 +41,8 @@ public sealed class PostMultiplicityValidatorTests : ApplicationTests
         };
 
         var typeRequest = _fixture.Create<CreatePostTypeRequest>() with { MetaFields = [field] };
-        var postType = await AppFixture.ServiceProvider.GetRequiredService<IPostTypeService>()
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        var postType = await cmsAdmin.ServiceProvider.GetRequiredService<IPostTypeService>()
                                        .Create(typeRequest.ToQuery(), default);
 
         return (postType.TypeName, field.Id);

@@ -11,8 +11,7 @@ using Mars.Contracts.Models.Interfaces;
 using Mars.Contracts.Resources;
 using Mars.Core.Extensions;
 using Mars.Core.Utils;
-using Mars.Identity.Abstractions.Interfaces;
-using Mars.Identity.Abstractions.Repositories;
+using Mars.Data.Repositories.Helpers;
 using Mars.Nodes.Core;
 using Mars.SiteEngine.Abstractions.Templators;
 using Mars.WebApp.Nodes.Models.AppEntityForms;
@@ -23,18 +22,15 @@ public class PostEntityCreateFormBuilder : IAppEntityCreateFormBuilder
 {
     private readonly IMetaModelTypesLocator _metaModelTypesLocator;
     private readonly IPostService _postService;
-    private readonly IRequestContext _requestContext;
-    private readonly IUserRepository _userRepository;
+    private readonly CmsUserContext _context;
 
     public PostEntityCreateFormBuilder(IMetaModelTypesLocator metaModelTypesLocator,
                                         IPostService postService,
-                                        IRequestContext requestContext,
-                                        IUserRepository userRepository)
+                                        CmsUserContext context)
     {
         _metaModelTypesLocator = metaModelTypesLocator;
         _postService = postService;
-        _requestContext = requestContext;
-        _userRepository = userRepository;
+        _context = context;
     }
 
     public AppEntityCreateFormSchema CreateForm(SourceUri entityUri)
@@ -114,9 +110,6 @@ public class PostEntityCreateFormBuilder : IAppEntityCreateFormBuilder
         var isStatusSupport = postType.EnabledFeatures.Contains(PostTypeConstants.Features.Status);
         var status = (isStatusSupport ? postType.PostStatusList.FirstOrDefault()?.Slug : null) ?? "";
 
-        async Task<Guid> defaultUserId() => _requestContext.User?.Id
-                                        ?? (await _userRepository.List(new() { Roles = ["Admin"] }, cancellationToken)).Items.First().Id;
-
         var metaDict = form.PropertyBindings.Where(bind => bind.PropertyName.StartsWith("meta."))
                                             .Select(bind => new { bind, metaKey = bind.PropertyName.Split("meta.", 2)[1] })
                                             .Where(d => postTypeMetaFieldsDict.ContainsKey(d.metaKey))
@@ -145,8 +138,7 @@ public class PostEntityCreateFormBuilder : IAppEntityCreateFormBuilder
             Excerpt = valueString(nameof(CreatePostJsonQuery.Excerpt)).AsNullIfEmpty(),
             LangCode = valueString(nameof(CreatePostJsonQuery.LangCode)),
             Status = valueString(nameof(CreatePostJsonQuery.Status)).AsNullIfEmpty() ?? status,
-            //UserId = value<Guid?>(nameof(CreatePostJsonQuery.UserId), v => new Guid(v), asNullIfEmpty: true) ?? await defaultUserId(),
-            UserId = await defaultUserId(),
+            UserId = _context.UserId.GetValueOrDefault(),
             CategoryIds = value<Guid[]?>(nameof(CreatePostJsonQuery.CategoryIds),
                                                 v => v.Split(',', StringSplitOptions.TrimEntries).Select(v => Guid.Parse(v)).ToArray(),
                                                 asNullIfEmpty: true) ?? [],

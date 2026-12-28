@@ -17,10 +17,13 @@ using Mars.Contracts.Resources;
 using Mars.Data.Seeding;
 using Mars.Forms.Abstractions;
 using Mars.Options.Abstractions.Services;
+using Mars.Server.Abstractions.Managers;
+using Mars.Server.Abstractions.Managers.Extensions;
 using Mars.Server.Abstractions.Validators;
 using Mars.XActions.Abstractions.Managers;
 using Mars.XActions.Contracts;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Mars.Cms.Host;
@@ -33,7 +36,7 @@ public static class MainCms
 
         ValidatorFactory.AddValidatorsFromAssembly(services, typeof(CreatePostQueryValidator).Assembly);
 
-        services.AddSingleton<INavMenuService, NavMenuService>();
+        services.AddScoped<INavMenuService, NavMenuService>();
         services.AddSingleton<IMetaModelTypesLocator, MetaModelTypesLocator>();
         services.AddSingleton<IPostCategoryMetaLocator, PostCategoryMetaLocator>();
 
@@ -92,6 +95,10 @@ public static class MainCms
         // appendToInitialSiteData: публичная /privacy читает опцию анонимно из initial site data
         app.Services.GetRequiredService<IOptionService>()
             .RegisterOption<PrivacyPolicyOption>(appendToInitialSiteData: true);
+
+        var cache = app.Services.GetRequiredService<IMemoryCache>();
+        var events = app.Services.GetRequiredService<IEventManager>();
+        events.AddEventListener(events.Defaults.PostTypeAnyOperation(), _ => cache.Remove(NavMenuService.DevMenuKey));
 
         var actionManager = app.Services.GetRequiredService<IActionManager>();
 

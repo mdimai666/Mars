@@ -133,7 +133,7 @@ public partial class ListPostGridFilterTests
 
         async Task<JsonElement> ReadSqlAsync(string? type, IReadOnlyCollection<PostGridFilter>? filters, int skip, int size)
         {
-            await using var command = new NpgsqlCommand("SELECT cms.read_post_grid(@query::jsonb)", connection);
+            await using var command = new NpgsqlCommand("SELECT cms.read_post_grid(NULL::jsonb, @query::jsonb)", connection);
             command.Parameters.AddWithValue("query", JsonSerializer.Serialize(new
             {
                 type, search = marker, sort = type is null ? null : query.Sort, skip, take = size,

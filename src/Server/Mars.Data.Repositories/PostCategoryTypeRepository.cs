@@ -9,7 +9,7 @@ using Npgsql;
 
 namespace Mars.Data.Repositories;
 
-internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPostCategoryTypeRepository
+internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source, CmsUserContext context) : IPostCategoryTypeRepository
 {
     private bool _disposed;
 
@@ -26,8 +26,8 @@ internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPos
         => (await ReadAsync(null, name, true, MapDetail, cancellationToken)).FirstOrDefault();
 
     public Task<bool> TypeNameExist(string name, CancellationToken cancellationToken)
-        => source.ScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM cms.read_post_category_types(NULL, $1, NULL))",
-            cancellationToken, name);
+        => source.ScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM cms.read_post_category_types($1::jsonb, NULL, $2, NULL))",
+            cancellationToken, context.Serialize(), name);
 
     public Task<Guid> Create(CreatePostCategoryTypeQuery query, CancellationToken cancellationToken)
     {
@@ -49,8 +49,8 @@ internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPos
         ObjectDisposedException.ThrowIf(_disposed, this);
         try
         {
-            return await source.ScalarAsync<Guid?>("SELECT cms.save_post_category_type($1, $2, $3, $4, $5, $6::jsonb)",
-                cancellationToken, id, creating, title, typeName, tags.ToArray(), PostTypeDefinitions.WriteFields(fields).ToJsonString())
+            return await source.ScalarAsync<Guid?>("SELECT cms.save_post_category_type($1::jsonb, $2, $3, $4, $5, $6, $7::jsonb)",
+                cancellationToken, context.Serialize(), id, creating, title, typeName, tags.ToArray(), PostTypeDefinitions.WriteFields(fields).ToJsonString())
                 ?? throw new NotFoundException();
         }
         catch (PostgresException error) when (error.ConstraintName == "cms_category_type_field_owner")
@@ -73,7 +73,7 @@ internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPos
     private Task<int> DeleteAsync(Guid[] ids, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return source.ScalarAsync<int>("SELECT cms.delete_post_category_types($1)", cancellationToken, ids);
+        return source.ScalarAsync<int>("SELECT cms.delete_post_category_types($1::jsonb, $2)", cancellationToken, context.Serialize(), ids);
     }
 
     public void Dispose() => _disposed = true;
@@ -88,11 +88,11 @@ internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPos
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var projection = detail ? ", cms.read_post_category_type_fields(t.id)::text" : "";
+        var projection = detail ? ", cms.read_post_category_type_fields($1::jsonb, t.id)::text" : "";
         await using var command = source.CreateCommand($"""
-            SELECT to_jsonb(t)::text{projection} FROM cms.read_post_category_types($1::uuid[], $2::text, NULL) AS t
+            SELECT to_jsonb(t)::text{projection} FROM cms.read_post_category_types($1::jsonb, $2::uuid[], $3::text, NULL) AS t
             ORDER BY created_at DESC, id
-            """, ids, name);
+            """, context.Serialize(), ids, name);
         return await CmsSql.ReadAsync(command, map, cancellationToken);
     }
 
@@ -111,9 +111,9 @@ internal sealed class PostCategoryTypeRepository(NpgsqlDataSource source) : IPos
         });
         var total = query.IncludeTotalCount ? ", count(*) OVER ()::integer" : "";
         await using var command = source.CreateCommand($"""
-            SELECT to_jsonb(t)::text{total} FROM cms.read_post_category_types(NULL, NULL, $1::text) AS t
-            ORDER BY {order} OFFSET $2 LIMIT $3
-            """, CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
+            SELECT to_jsonb(t)::text{total} FROM cms.read_post_category_types($1::jsonb, NULL, NULL, $2::text) AS t
+            ORDER BY {order} OFFSET $3 LIMIT $4
+            """, context.Serialize(), CmsSql.SearchPattern(query.Search), Math.Max(0, query.Skip), Math.Max(0L, (long)query.Take + 1));
         return await CmsSql.ReadPageAsync(command, query, MapSummary, cancellationToken);
     }
 

@@ -40,11 +40,13 @@ public class CreateNavMenuTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task CreateNavMenu_ValidRequest_Succeeds()
+    public async Task CreateNavMenu_AdminAfterAnonymousMenuRead_Succeeds()
     {
         //Arrange
         _ = nameof(NavMenuController.Create);
         _ = nameof(NavMenuRepository.Create);
+        var publicPage = await AppFixture.GetClient(true).Request("/vm/ViewModel/InitialSiteDataViewModel").GetAsync();
+        publicPage.StatusCode.Should().Be(StatusCodes.Status200OK);
         var client = AppFixture.GetClient();
 
         var request = _fixture.Create<CreateNavMenuRequest>();

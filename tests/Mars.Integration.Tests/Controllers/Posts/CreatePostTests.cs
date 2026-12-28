@@ -167,7 +167,8 @@ public sealed class CreatePostTests : ApplicationTests
         var client = AppFixture.GetClient();
 
         var postTypeRequest = _fixture.Create<CreatePostTypeRequest>().ToQuery() with { Disabled = true };
-        await AppFixture.ServiceProvider.GetRequiredService<IPostTypeService>().Create(postTypeRequest, default);
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        await cmsAdmin.ServiceProvider.GetRequiredService<IPostTypeService>().Create(postTypeRequest, default);
 
         var post = _fixture.Create<CreatePostRequest>() with { Type = postTypeRequest.TypeName };
 

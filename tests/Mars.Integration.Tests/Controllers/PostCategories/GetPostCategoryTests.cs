@@ -261,7 +261,8 @@ public class GetPostCategoryTests : ApplicationTests
         var ef = AppFixture.MarsDbContext();
         await ef.PostCategories.AddRangeAsync(createdPostCategories);
         await ef.SaveChangesAsync();
-        await AppFixture.ServiceProvider.GetRequiredService<IPostCategoryRepository>().RecalculateAllCategoryPathsHierarchy(default);
+        using var cmsAdmin = AppFixture.CreateCmsAdminScope();
+        await cmsAdmin.ServiceProvider.GetRequiredService<IPostCategoryRepository>().RecalculateAllCategoryPathsHierarchy(default);
 
         string[] expectOrderedPathList = [
             "/1_tree",

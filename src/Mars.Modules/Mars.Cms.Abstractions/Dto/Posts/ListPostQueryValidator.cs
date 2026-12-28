@@ -1,6 +1,8 @@
 using FluentValidation;
 using Mars.Cms.Abstractions.Services;
+using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.Posts;
+using Mars.Cms.Contracts.PostTypes;
 using Mars.Core.Constants;
 using Mars.Core.Extensions;
 
@@ -27,7 +29,17 @@ public class ListPostQueryValidator : AbstractValidator<ListPostQuery>
             .WithMessage(v => $"post type '{v.Type}' not exist");
 
         RuleFor(x => x.Sort)
-            .Must(v => AllowedSortColumns.Contains(v.TrimStart('-')))
+            .Must((query, sort) =>
+            {
+                var column = sort!.TrimStart('-');
+                if (AllowedSortColumns.Contains(column)) return true;
+                if (query.Type is null || !column.StartsWith(PostTypeGridConstants.MetaSortPrefix, StringComparison.Ordinal))
+                    return false;
+
+                var key = column[PostTypeGridConstants.MetaSortPrefix.Length..];
+                return metaModelTypesLocator.GetPostTypeByName(query.Type)?.MetaFields.Any(field =>
+                    field.Key == key && field is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false }) == true;
+            })
             .When(x => x.Sort.IsNotNullOrEmpty())
             .WithMessage(x => $"Sorting by field '{x.Sort}' not support");
     }

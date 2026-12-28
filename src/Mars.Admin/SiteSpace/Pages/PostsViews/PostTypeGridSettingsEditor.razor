@@ -33,7 +33,7 @@
         <FluentSelect TOption="string" TValue="string" Label="Сортировка по умолчанию" Width="240px"
                       @bind-Value="_sortKey" @bind-Value:after="EmitAsync">
             <FluentOption Value="@string.Empty">—</FluentOption>
-            @foreach (var row in _rows.Where(r => r.IsSystem))
+            @foreach (var row in _rows.Where(CanSort))
             {
                 <FluentOption Value="@row.Key">@row.Title</FluentOption>
             }

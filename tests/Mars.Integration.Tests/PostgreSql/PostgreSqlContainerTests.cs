@@ -256,6 +256,83 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
             """).ToListAsync(cancellationToken);
     }
 
+    [Fact]
+    public async Task Migrate_ExistingDecimalValues_BackfillsAndSynchronizesTransactionalChanges()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261228092000_CreateCmsPostTypeScalarFieldStorage";
+        await migrator.MigrateAsync(previous, cancellationToken);
+        var productType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "product", Title = "Product" };
+        var otherType = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "article", Title = "Article" };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = productType, Key = "price", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        var post = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = productType, Slug = "product", Title = "Product",
+            User = new UserEntity
+            {
+                Id = Guid.NewGuid(), FirstName = "Test", LastName = "Author",
+                UserType = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "author", Title = "Author" },
+            },
+        };
+        var value = new PostMetaValueEntity
+        {
+            Id = Guid.NewGuid(), Post = post, MetaField = price, Type = price.Type, Decimal = 12.3456789m,
+        };
+        db.PostTypes.Add(otherType);
+        db.PostMetaValues.Add(value);
+        await db.SaveChangesAsync(cancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        (await ReadPriceAsync()).Should().Be(12.3456789m);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await SetPriceAsync(99m);
+            (await ReadPriceAsync()).Should().Be(99m);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+        (await ReadPriceAsync()).Should().Be(12.3456789m);
+
+        await using var backfillDb = CreateMarsDbContextFactory().CreateInstance();
+        await backfillDb.Database.OpenConnectionAsync(cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await SetPriceAsync(55.125m);
+            var backfill = backfillDb.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT cms.backfill_post_decimal_field({price.Id})", cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            await backfill;
+        }
+        (await ReadPriceAsync()).Should().Be(55.125m);
+
+        await db.Posts.Where(p => p.Id == post.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.PostTypeId, otherType.Id), cancellationToken);
+        (await ReadPriceAsync()).Should().BeNull();
+        await db.Posts.Where(p => p.Id == post.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.PostTypeId, productType.Id), cancellationToken);
+        (await ReadPriceAsync()).Should().Be(55.125m);
+
+        await migrator.MigrateAsync(previous, cancellationToken);
+        (await db.PostMetaValues.Where(v => v.Id == value.Id).Select(v => v.Decimal).SingleAsync(cancellationToken))
+            .Should().Be(55.125m);
+        await SetPriceAsync(72.25m);
+        await migrator.MigrateAsync(cancellationToken: cancellationToken);
+        (await ReadPriceAsync()).Should().Be(72.25m);
+
+        Task<int> SetPriceAsync(decimal newPrice) => db.PostMetaValues.Where(v => v.Id == value.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(v => v.Decimal, newPrice), cancellationToken);
+
+        Task<decimal?> ReadPriceAsync() => db.Database.SqlQuery<decimal?>($"""
+            SELECT decimal_value AS "Value"
+            FROM cms.read_post_decimal_values({productType.Id}, {new[] { price.Id }}, {new[] { post.Id }})
+            """).SingleOrDefaultAsync(cancellationToken);
+    }
+
     private MarsDbContextPostgreSQLFactory CreateMarsDbContextFactory() => new(new()
     {
         ConnectionString = _postgreSqlContainer.GetConnectionString(),

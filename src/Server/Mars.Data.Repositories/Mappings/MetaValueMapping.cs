@@ -45,7 +45,7 @@ internal static class MetaValueMapping
                    .ToDictionary(g => g.Key, g =>
                    {
                        // мульти-значения (несколько строк на поле) не теряются в словаре
-                       var rows = g.OrderBy(s => s.Index).Select(ToDto).ToList();
+                       var rows = g.OrderBy(s => s.Index).ThenBy(s => s.Id).Select(ToDto).ToList();
                        return rows.Count == 1 ? rows[0] : rows[0] with { MultiValues = rows };
                    });
 
@@ -99,7 +99,7 @@ internal static class MetaValueMapping
 
     public static IReadOnlyDictionary<string, MetaValueDetailDto> ToDictionaryDetailDto(this IEnumerable<MetaValueBase> entities)
         => entities.GroupBy(s => s.MetaField.Key)
-                   .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Index).First().ToDetailDto());
+                   .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Index).ThenBy(s => s.Id).First().ToDetailDto());
 
     public static TValue ToEntity<TValue>(this ModifyMetaValueDetailQuery dto) where TValue : MetaValueBase, new()
         => new()

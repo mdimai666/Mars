@@ -1,4 +1,4 @@
-﻿using Mars.Admin.Framework.Hub;
+using Mars.Admin.Framework.Hub;
 using Mars.Admin.Shared.Cloudy;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.Posts;
@@ -116,9 +116,8 @@ public partial class ManagePostView : IDisposable
                                          .Select(c => new GridColumn(c))
                                          .ToList();
 
-        // сортировка по умолчанию — только базовые колонки; запасная — дата создания
         var sortKey = _gridSettings?.SortKey;
-        var sortColumn = columns.FirstOrDefault(c => c.IsSystem && c.Key == sortKey)
+        var sortColumn = columns.FirstOrDefault(c => c.Key == sortKey && (c.IsSystem || IsSortableDecimal(c.Key)))
                          ?? columns.FirstOrDefault(c => c.IsSystem && c.Key == SystemFieldsCatalog.CreatedAt);
         if (sortColumn is not null)
         {
@@ -134,10 +133,11 @@ public partial class ManagePostView : IDisposable
         GridTemplateColumns = string.Join(" ", columns.Select(ColumnWidth)) + " min-content"; // + Actions
     }
 
-    /// <summary>Свойство ответа для сортировки: у мета-колонок и без настройки — дата создания</summary>
-    static string SortProperty(GridColumn? column)
+    string SortProperty(GridColumn? column)
     {
-        if (column is not { IsSystem: true }) return nameof(PostListItemResponse.CreatedAt);
+        if (column is null) return nameof(PostListItemResponse.CreatedAt);
+        if (!column.IsSystem)
+            return IsSortableDecimal(column.Key) ? PostTypeGridConstants.MetaSortPrefix + column.Key : nameof(PostListItemResponse.CreatedAt);
 
         return column.Key switch
         {
@@ -148,6 +148,10 @@ public partial class ManagePostView : IDisposable
             _ => nameof(PostListItemResponse.CreatedAt),
         };
     }
+
+    bool IsSortableDecimal(string key)
+        => _metaFields.Any(field => field.Key == key
+            && field is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false });
 
     static string ColumnWidth(GridColumn column)
         => column.Key switch

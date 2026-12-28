@@ -46,8 +46,17 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
                              .ToList();
         if (fields.Count == 0) return empty;
 
-        var fieldIds = fields.Select(f => f.Id).ToList();
-        var values = await _marsDbContext.PostMetaValues
+        var decimalFields = _marsDbContext.Database.IsNpgsql()
+            ? fields.Where(f => f is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false })
+                .Select(f => f.Id).ToHashSet()
+            : [];
+        var decimalValues = decimalFields.Count == 0
+            ? new Dictionary<(Guid, Guid), decimal?>()
+            : await PostDecimalStorage.Query(_marsDbContext, postType.Id, decimalFields.ToArray(), postIds.ToArray())
+                .ToDictionaryAsync(v => (v.PostId, v.FieldId), v => v.Value, cancellationToken);
+
+        var fieldIds = fields.Select(f => f.Id).Where(id => !decimalFields.Contains(id)).ToList();
+        var values = fieldIds.Count == 0 ? [] : await _marsDbContext.PostMetaValues
                                          .Where(v => postIds.Contains(v.PostId) && fieldIds.Contains(v.MetaFieldId))
                                          .OrderBy(v => v.Index)
                                          .ToListAsync(cancellationToken);
@@ -62,6 +71,11 @@ internal class PostMetaColumnsService : IPostMetaColumnsService
             var row = new Dictionary<string, string?>();
             foreach (var field in fields)
             {
+                if (decimalFields.Contains(field.Id))
+                {
+                    row[field.Key] = decimalValues.GetValueOrDefault((postId, field.Id))?.ToString(CultureInfo.InvariantCulture);
+                    continue;
+                }
                 var fieldValues = byPostAndField[(postId, field.Id)].ToList();
                 row[field.Key] = FormatField(field, fieldValues, relationTitles, filePreviews);
             }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Repositories;
@@ -10,6 +11,7 @@ using Mars.Core.Extensions;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Data.Extensions;
+using Mars.Data.Repositories.Helpers;
 using Mars.Data.Repositories.Mappings;
 using Microsoft.EntityFrameworkCore;
 
@@ -44,9 +46,7 @@ internal class PostRepository : IPostRepository
                                         .Include(s => s.Categories);
 
     public async Task<PostDetail?> GetDetail(Guid id, CancellationToken cancellationToken)
-                                => (await InternalDetail
-                                        .FirstOrDefaultAsync(s => s.Id == id, cancellationToken))
-                                        ?.ToDetail();
+        => (await ReadDetailAsync(InternalDetail.Where(post => post.Id == id), cancellationToken))?.ToDetail();
 
     // Регистронезависимое сравнение через lower() вместо ILike: только так планировщик
     // PostgreSQL берёт выражение-индекс ix_posts_post_type_id_slug_lower (ILike остаётся seq scan'ом).
@@ -55,17 +55,43 @@ internal class PostRepository : IPostRepository
     // не транслируются Npgsql в SQL (проверено: 500 в интеграционных тестах).
     public async Task<PostDetail?> GetDetailBySlug(string slug, string type, CancellationToken cancellationToken)
 #pragma warning disable RCS1155 // Use StringComparison when comparing strings
-                                => (await InternalDetail
-                                        .FirstOrDefaultAsync(s => s.PostType.TypeName == type
-                                                            && s.Slug.ToLower() == slug.ToLower(), cancellationToken))
-                                        ?.ToDetail();
+        => (await ReadDetailAsync(InternalDetail.Where(s => s.PostType.TypeName == type
+            && s.Slug.ToLower() == slug.ToLower()), cancellationToken))?.ToDetail();
 #pragma warning restore RCS1155 // Use StringComparison when comparing strings
 #pragma warning restore CA1862, CA1304, CA1311
 
     public async Task<PostEditDetail?> GetPostEditDetail(Guid id, CancellationToken cancellationToken)
-                                => (await InternalDetail
-                                        .FirstOrDefaultAsync(s => s.Id == id, cancellationToken))
-                                        ?.ToEditDetail();
+        => (await ReadDetailAsync(InternalDetail.Where(post => post.Id == id), cancellationToken))?.ToEditDetail();
+
+    private async Task<PostEntity?> ReadDetailAsync(IQueryable<PostEntity> query, CancellationToken cancellationToken)
+    {
+        var post = await query.FirstOrDefaultAsync(cancellationToken);
+        if (post is not null)
+            await ReadDecimalValuesAsync([post], cancellationToken);
+        return post;
+    }
+
+    private async Task ReadDecimalValuesAsync(IEnumerable<PostEntity> posts, CancellationToken cancellationToken)
+    {
+        if (!_marsDbContext.Database.IsNpgsql()) return;
+
+        foreach (var group in posts.GroupBy(post => post.PostTypeId))
+        {
+            var metaValues = group.SelectMany(post => post.MetaValues!)
+                .Where(value => value.MetaField.PostTypeId == group.Key && PostDecimalStorage.IsMapped(value.MetaField))
+                .GroupBy(value => (value.PostId, value.MetaFieldId))
+                .Select(values => values.OrderBy(value => value.Index).ThenBy(value => value.Id).First())
+                .ToArray();
+            if (metaValues.Length == 0) continue;
+
+            var postIds = metaValues.Select(value => value.PostId).Distinct().ToArray();
+            var fieldIds = metaValues.Select(value => value.MetaFieldId).Distinct().ToArray();
+            var stored = await PostDecimalStorage.Query(_marsDbContext, group.Key, fieldIds, postIds)
+                .ToDictionaryAsync(value => (value.PostId, value.FieldId), value => value.Value, cancellationToken);
+            foreach (var value in metaValues)
+                value.Decimal = stored.GetValueOrDefault((value.PostId, value.MetaFieldId));
+        }
+    }
 
     public async Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken)
     {
@@ -236,7 +262,9 @@ internal class PostRepository : IPostRepository
                                             .ThenInclude(s => s.MetaField)
                                         .Include(s => s.Categories);
 
-        return (await list.ToListAsync(cancellationToken)).ToDetailList();
+        var posts = await list.ToListAsync(cancellationToken);
+        await ReadDecimalValuesAsync(posts, cancellationToken);
+        return posts.ToDetailList();
     }
 
     async Task<IQueryable<PostEntity>> ListFilterQueryAsync(ListPostQuery query, CancellationToken cancellationToken)
@@ -315,6 +343,22 @@ internal class PostRepository : IPostRepository
 
                     if (!metaFields.TryGetValue(filter.Key, out var field)) break;
 
+                    if (_marsDbContext.Database.IsNpgsql() && PostDecimalStorage.IsMapped(field)
+                        && filter.Op is PostGridFilterOps.Gte or PostGridFilterOps.Lte)
+                    {
+                        if (!decimal.TryParse(filter.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var bound))
+                        {
+                            q = q.Where(_ => false);
+                            break;
+                        }
+                        var prices = PostDecimalStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
+                        var matches = filter.Op == PostGridFilterOps.Gte
+                            ? prices.Where(value => value.Value >= bound)
+                            : prices.Where(value => value.Value <= bound);
+                        q = q.Where(post => matches.Select(value => value.PostId).Contains(post.Id));
+                        break;
+                    }
+
                     // Для диапазона Decimal отбираем ID один раз на границу вместо поиска EAV для каждого поста.
                     // У множественного поля нижнюю и верхнюю границы могут удовлетворять разные строки.
                     if (field.Type == EMetaFieldType.Decimal && filter.Op is PostGridFilterOps.Gte or PostGridFilterOps.Lte)
@@ -334,12 +378,33 @@ internal class PostRepository : IPostRepository
         return q;
     }
 
-    ListPostQuery RewriteSorting(ListPostQuery query, ref IQueryable<PostEntity> queryable)
+    private async Task<IQueryable<PostEntity>> ApplySortingAsync(
+        IQueryable<PostEntity> queryable, ListPostQuery query, CancellationToken cancellationToken)
     {
-        if (query.Sort.IsNullOrEmpty()) return query;
+        if (query.Sort.IsNullOrEmpty()) return queryable;
 
         var sortColumnName = query.Sort.TrimStart('-');
         var desc = query.Sort.StartsWith('-');
+        if (sortColumnName.StartsWith(PostTypeGridConstants.MetaSortPrefix, StringComparison.Ordinal))
+        {
+            var key = sortColumnName[PostTypeGridConstants.MetaSortPrefix.Length..];
+            var field = query.Type is null || !_marsDbContext.Database.IsNpgsql() ? null
+                : await _marsDbContext.MetaFields.AsNoTracking().FirstOrDefaultAsync(f =>
+                    f.PostType!.TypeName == query.Type && f.Key == key, cancellationToken);
+            if (field is null || !PostDecimalStorage.IsMapped(field))
+                return queryable.OrderByDescending(post => post.CreatedAt).ThenBy(post => post.Id);
+
+            var values = PostDecimalStorage.Query(_marsDbContext, field.PostTypeId!.Value, [field.Id]);
+            var priced = from post in queryable
+                         join value in values on post.Id equals value.PostId into postValues
+                         from value in postValues.DefaultIfEmpty()
+                         select new { Post = post, Price = value.Value };
+            var nullsLast = priced.OrderBy(row => row.Price == null);
+            return (desc ? nullsLast.ThenByDescending(row => row.Price) : nullsLast.ThenBy(row => row.Price))
+                .ThenBy(row => row.Post.Id)
+                .Select(row => row.Post);
+        }
+
         if (sortColumnName.Equals(nameof(PostListItemResponse.Categories), StringComparison.OrdinalIgnoreCase))
         {
             queryable = desc
@@ -362,7 +427,7 @@ internal class PostRepository : IPostRepository
         {
             queryable = queryable.OrderBySortStringParam(query.Sort);
         }
-        return query with { Sort = null };
+        return queryable;
     }
 
     public async Task<ListDataResult<PostSummary>> List(ListPostQuery query, CancellationToken cancellationToken)
@@ -372,12 +437,12 @@ internal class PostRepository : IPostRepository
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
         var queryable = await ListFilterQueryAsync(query, cancellationToken);
-        query = RewriteSorting(query, ref queryable);
+        queryable = await ApplySortingAsync(queryable, query, cancellationToken);
 
         // В сводке только одна коллекция. SplitQuery повторил бы фильтрацию страницы ради категорий.
         return await queryable.AsSingleQuery()
             .SelectSummary(query.IncludeCategory || query.CategoryId != null)
-            .ToListDataResult(query, cancellationToken);
+            .ToListDataResult(query with { Sort = null }, cancellationToken);
     }
 
     public async Task<PagingResult<PostSummary>> ListTable(ListPostQuery query, CancellationToken cancellationToken)
@@ -387,11 +452,11 @@ internal class PostRepository : IPostRepository
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
         var queryable = await ListFilterQueryAsync(query, cancellationToken);
-        query = RewriteSorting(query, ref queryable);
+        queryable = await ApplySortingAsync(queryable, query, cancellationToken);
 
         return await queryable.AsSingleQuery()
             .SelectSummary(query.IncludeCategory || query.CategoryId != null)
-            .ToPagingResult(query, cancellationToken);
+            .ToPagingResult(query with { Sort = null }, cancellationToken);
     }
 
     public async Task<ListDataResult<PostDetail>> ListDetail(ListPostQuery query, CancellationToken cancellationToken)
@@ -402,10 +467,11 @@ internal class PostRepository : IPostRepository
 
         IQueryable<PostEntity> queryable = (await ListFilterQueryAsync(query, cancellationToken)).Include(s => s.MetaValues!).ThenInclude(s => s.MetaField)
                                                                 .Include(s => s.Categories);
-        query = RewriteSorting(query, ref queryable);
+        queryable = await ApplySortingAsync(queryable, query, cancellationToken);
 
-        var list = await queryable.ToListDataResult(query, cancellationToken);
+        var list = await queryable.ToListDataResult(query with { Sort = null }, cancellationToken);
 
+        await ReadDecimalValuesAsync(list.Items, cancellationToken);
         return list.ToMap(PostMapping.ToDetailList);
     }
 
@@ -417,21 +483,19 @@ internal class PostRepository : IPostRepository
 
         IQueryable<PostEntity> queryable = (await ListFilterQueryAsync(query, cancellationToken)).Include(s => s.MetaValues!).ThenInclude(s => s.MetaField)
                                                                 .Include(s => s.Categories);
-        query = RewriteSorting(query, ref queryable);
+        queryable = await ApplySortingAsync(queryable, query, cancellationToken);
 
-        var list = await queryable.ToPagingResult(query, cancellationToken);
+        var list = await queryable.ToPagingResult(query with { Sort = null }, cancellationToken);
 
+        await ReadDecimalValuesAsync(list.Items, cancellationToken);
         return list.ToMap(PostMapping.ToDetailList);
     }
 
     //============================
     //Extra methods
     public async Task<PostDetailWithType?> PostDetailWithType(Guid id, CancellationToken cancellationToken)
-                                    => (await InternalDetail
-                                        .Include(s => s.PostType)
-                                            .ThenInclude(s => s.MetaFields)
-                                        .FirstOrDefaultAsync(s => s.Id == id, cancellationToken))
-                                        ?.ToDetailWithType();
+        => (await ReadDetailAsync(InternalDetail.Include(s => s.PostType).ThenInclude(s => s.MetaFields)
+            .Where(post => post.Id == id), cancellationToken))?.ToDetailWithType();
 
     public Task<bool> ExistAsync(Guid id, CancellationToken cancellationToken)
                         => _marsDbContext.Posts.AsNoTracking().AnyAsync(s => s.Id == id, cancellationToken);
@@ -471,11 +535,9 @@ internal class PostRepository : IPostRepository
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrEmpty(typeName, nameof(typeName));
 
-        return (await InternalDetail
+        return (await ReadDetailAsync(InternalDetail
                     .Where(s => s.PostType.TypeName == typeName)
-                    .OrderBy(s => s.CreatedAt)
-                    .FirstOrDefaultAsync(cancellationToken))
-                    ?.ToDetail();
+                    .OrderBy(s => s.CreatedAt), cancellationToken))?.ToDetail();
     }
 
 }

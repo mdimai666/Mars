@@ -88,6 +88,24 @@ dotnet test --no-restore --project tests/Mars.Integration.Tests/Mars.Integration
 
 На PostgreSQL 15.19 на базе `122bac7d` с миграцией скалярных полей в рабочем дереве прошли все 37 тестов той же команды. Прогон проверил SQL-типы колонок, откат миграции до поддержки одного `Decimal`, смену типа поля через API и сохранение значения при отклонённом изменении схемы.
 
+### Значения необязательных полей Decimal
+
+[Миграция значений Decimal](../src/Server/Mars.Data.PostgreSQL/CmsMigrations/004_PostDecimalValues.Up.sql) переносит существующие значения из `cms.post_meta_values` в колонки `numeric`. Изменения EAV синхронизируются триггером в той же транзакции. Повторный перенос берёт актуальные значения EAV. Для старых дубликатов используется первая строка по индексу и ID. При смене типа поста PostgreSQL переносит в таблицу нового типа только значения принадлежащих ему полей.
+
+Карточка и метаколонки грида читают значения `Decimal` из таблиц расширений. Фильтр по диапазону и сортировка `meta.<ключ>` применяются до пагинации. Пустые цены идут после заполненных, а порядок при равных ценах определяется ID поста. В админке необязательное одиночное поле `Decimal` можно выбрать как сортировку по умолчанию. Остальные поля пока читаются из EAV.
+
+На PostgreSQL 15.19 на базе `6b2d2417` с миграцией в рабочем дереве прошли 56 тестов, один ранее отключённый тест пропущен. Проверены точность дробных значений, повторный перенос одновременно с записью, откат транзакции, смена типа поста и чтение из типизированной колонки в карточке и гриде.
+
+~~~powershell
+dotnet build Mars.slnx --no-restore
+dotnet test --no-build --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
+    --filter-class Mars.Integration.Tests.PostgreSql.PostgreSqlContainerTests `
+    --filter-class 'Mars.Integration.Tests.Controllers.PostTypes.*' `
+    --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostGridFilterTests `
+    --filter-class Mars.Integration.Tests.Controllers.Posts.ListPostMetaColumnsTests `
+    --filter-class 'Mars.Integration.Tests.Controllers.PostJsons.*'
+~~~
+
 ## 3. Переключить потребителей и удалить заменённый путь
 
 - [ ] Переключить админку и Web API на операции CMS. Сверить публичные контракты, клиент и ответы грида с тестами A1. Проверить старые и новые поля в карточке и форме после изменения типа контента.

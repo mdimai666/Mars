@@ -1,4 +1,4 @@
-﻿using Mars.Cms.Contracts.MetaFields;
+using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostTypes;
 using Microsoft.AspNetCore.Components;
 
@@ -24,6 +24,10 @@ public partial class PostTypeGridSettingsEditor
     bool _sortDescending;
     PostTypeGridSettings? _lastValue;
     bool _initialized;
+
+    bool CanSort(GridColumnRow row)
+        => row.IsSystem || MetaFields?.Any(field => field.Key == row.Key
+            && field is { Type: MetaFieldType.Decimal, IsNullable: true, IsMultiple: false }) == true;
 
     protected override void OnParametersSet()
     {

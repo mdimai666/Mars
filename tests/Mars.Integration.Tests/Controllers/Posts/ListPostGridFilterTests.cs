@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AutoFixture;
 using FluentAssertions;
@@ -5,6 +6,7 @@ using Flurl.Http;
 using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.PostJsons;
 using Mars.Cms.Contracts.Posts;
+using Mars.Cms.Contracts.PostTypes;
 using Mars.Contracts.Common;
 using Mars.Data.Entities;
 using Mars.Integration.Tests.Attributes;
@@ -303,6 +305,97 @@ public partial class ListPostGridFilterTests : ApplicationTests
 
         var omitted = await ListOffsetAsync(client, offset with { IncludeCategory = false });
         omitted.Items.Single().Categories.Should().BeNull();
+    }
+
+    [IntegrationFact]
+    public async Task ListAndReadPost_OptionalDecimalValue_UsesTypedStorageBeforePaging()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        var marker = $"Prices-{_run}";
+        await using var db = DbContext;
+        var typeId = await db.PostTypes.Where(type => type.TypeName == "post")
+            .Select(type => type.Id).SingleAsync(cancellationToken);
+        var field = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), Key = $"price_{_run}", Title = "Price",
+            Type = EMetaFieldType.Decimal, IsNullable = true, PostTypeId = typeId,
+        };
+        db.MetaFields.Add(field);
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var first = await CreatePostAsync(client, $"{marker} A", "draft", Price(12.25m));
+        var second = await CreatePostAsync(client, $"{marker} B", "draft", Price(30.5m));
+        var missing = await CreatePostAsync(client, $"{marker} C", "draft", null);
+        await AssertPriceAsync(first, 12.25m);
+
+        var post = await client.Request("/api/PostJson", first).GetJsonAsync<PostJsonResponse>();
+        var updated = new UpdatePostJsonRequest
+        {
+            Id = post.Id, Title = post.Title, Slug = post.Slug, Type = "post", Tags = [],
+            Content = null, Status = "draft", Excerpt = null, LangCode = null,
+            Meta = Price(18.125m),
+        };
+        await client.Request("/api/PostJson").PutJsonAsync(updated);
+        await AssertPriceAsync(first, 18.125m);
+
+        // Give the two sources different values to prove which the card and grid use.
+        var table = $"post_type_{typeId:N}";
+        var column = $"field_{field.Id:N}";
+        var setTypedPrice = $"UPDATE cms.{table} SET {column} = {{0}} WHERE post_id = {{1}}";
+        await db.Database.ExecuteSqlRawAsync(setTypedPrice, [42.375m, first], cancellationToken);
+        var detail = await client.Request("/api/PostJson", first).GetJsonAsync<PostJsonResponse>();
+        ((JsonElement)detail.Meta[field.Key]!).GetDecimal().Should().Be(42.375m);
+
+        var sort = PostTypeGridConstants.MetaSortPrefix + field.Key;
+        var query = new ListPostQueryRequest { Search = marker, Take = 1, Sort = sort, MetaFields = [field.Key] };
+        var page1 = await ListOffsetAsync(client, query);
+        var page2 = await ListOffsetAsync(client, query with { Skip = 1 });
+        var page3 = await ListOffsetAsync(client, query with { Skip = 2 });
+        page1.Items.Select(item => item.Id).Should().Equal(second);
+        page2.Items.Select(item => item.Id).Should().Equal(first);
+        page2.Items.Single().MetaColumns![field.Key].Should().Be("42.375");
+        page3.Items.Select(item => item.Id).Should().Equal(missing);
+        page3.Items.Single().MetaColumns![field.Key].Should().BeNull();
+
+        var range = await ListAsync(client, new TablePostQueryRequest
+        {
+            Search = marker, PageSize = 1, Sort = "-" + sort,
+            Filters =
+            [
+                new() { Key = field.Key, Op = PostGridFilterOps.Gte, Value = "30.5" },
+                new() { Key = field.Key, Op = PostGridFilterOps.Lte, Value = "42.375" },
+            ],
+        });
+        range.TotalCount.Should().Be(2);
+        range.Items.Select(item => item.Id).Should().Equal(first);
+
+        await client.Request("/api/PostJson").PutJsonAsync(updated with
+        {
+            Meta = new Dictionary<string, JsonNode> { [field.Key] = new JsonArray() },
+        });
+        (await db.PostMetaValues.AnyAsync(value => value.PostId == first && value.MetaFieldId == field.Id, cancellationToken))
+            .Should().BeFalse();
+        var typed = await db.Database.SqlQuery<decimal?>($"""
+            SELECT decimal_value AS "Value"
+            FROM cms.read_post_decimal_values({typeId}, {new[] { field.Id }}, {new[] { first }})
+            """).ToListAsync(cancellationToken);
+        typed.Should().BeEmpty();
+
+        Dictionary<string, JsonNode> Price(decimal value) => new() { [field.Key] = JsonValue.Create(value)! };
+
+        async Task AssertPriceAsync(Guid postId, decimal expected)
+        {
+            var value = await db.PostMetaValues.Where(v => v.PostId == postId && v.MetaFieldId == field.Id)
+                .Select(v => v.Decimal).SingleAsync(cancellationToken);
+            value.Should().Be(expected);
+            var typedPrice = await db.Database.SqlQuery<decimal>($"""
+                SELECT decimal_value AS "Value"
+                FROM cms.read_post_decimal_values({typeId}, {new[] { field.Id }}, {new[] { postId }})
+                """).SingleAsync(cancellationToken);
+            typedPrice.Should().Be(expected);
+        }
     }
 
     [IntegrationFact]

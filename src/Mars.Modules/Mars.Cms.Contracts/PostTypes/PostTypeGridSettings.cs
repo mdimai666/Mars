@@ -30,5 +30,7 @@ public static class PostTypeGridConstants
     public const string Author = SystemFieldsCatalog.Author;
     public const string CreatedAt = SystemFieldsCatalog.CreatedAt;
 
+    public const string MetaSortPrefix = "meta.";
+
     public static IReadOnlyList<string> BaseColumns { get; } = PostTypeGridColumns.BaseKeys;
 }

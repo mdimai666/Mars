@@ -202,6 +202,15 @@ public static class MarsWebAppStartup
 
         app.UseCors();
         //app.UseIdentityServer();
+        // The standalone wizard host owns setup. Keep its pages out of the installed application.
+        if (!IsTesting)
+            app.MapWhen(context => context.Request.Path.StartsWithSegments("/setup"),
+                branch => branch.Run(context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Task.CompletedTask;
+                }));
+
         app.UseRouting();
         app.UseRateLimiter();
         //app.UseAntiforgery();

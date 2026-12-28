@@ -20,11 +20,11 @@ public class CmsSeedDataHandler : ISeedDataHandler
         var userManager = services.GetRequiredService<UserManager<UserEntity>>();
         SeedUsers.SeedFirstData(userManager, dbContext, configuration);
 
-        var admin = (await userManager.GetUsersInRoleAsync("Admin")).MinBy(user => user.Id);
+        var admin = (await userManager.GetUsersInRoleAsync("Admin")).MinBy(user => user.Id)
+            ?? throw new InvalidOperationException("CMS setup requires an administrator. Check Setup credentials and password rules.");
         await using var cmsScope = services.CreateAsyncScope();
         var cmsServices = cmsScope.ServiceProvider;
-        if (admin is not null)
-            cmsServices.GetRequiredService<CmsUserContext>().SetTrustedActor(admin.Id, ["Admin"]);
+        cmsServices.GetRequiredService<CmsUserContext>().SetTrustedActor(admin.Id, ["Admin"]);
         await SeedPostData.SeedFirstData(cmsServices);
         await SeedPostCategories.SeedFirstData(cmsServices.GetRequiredService<IPostCategoryTypeRepository>());
     }

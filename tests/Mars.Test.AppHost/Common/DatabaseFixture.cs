@@ -70,32 +70,18 @@ public class DatabaseFixture : IDatabaseFixture
 
         if (!canConnect) throw new Exception("cannot connect to Database");
 
-        //DbContext.Database.EnsureCreated();
-        //var all1 = DbContext.Database.GetMigrations().ToList();
-        //var all2 = DbContext.Database.GetAppliedMigrations().ToList();
-        //var all3 = DbContext.Database.GetPendingMigrations().ToList();
+        await using var db = DbContext;
+        await db.Database.ExecuteSqlRawAsync("CREATE ROLE mars_test_runtime LOGIN PASSWORD 'mars_test_runtime'");
+        await db.MigrateMarsAsync(runtimeRole: "mars_test_runtime");
 
-        await DbContext.Database.MigrateAsync();
-
-        await using var connection = new NpgsqlConnection(_container.GetConnectionString());
+        await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
-
-        await using (var permissions = new NpgsqlCommand("""
-            CREATE ROLE mars_test_runtime LOGIN PASSWORD 'mars_test_runtime';
-            CALL cms.grant_runtime_access('mars_test_runtime');
-            GRANT USAGE ON SCHEMA public, core TO mars_test_runtime;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, core TO mars_test_runtime;
-            GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public, core TO mars_test_runtime;
-            """, connection))
-        {
-            await permissions.ExecuteNonQueryAsync();
-        }
 
         _respawner = await Respawner.CreateAsync(connection,
             new RespawnerOptions
             {
                 DbAdapter = DbAdapter.Postgres,
-                TablesToIgnore = ["__EFMigrationsHistory"]
+                TablesToIgnore = ["__EFMigrationsHistory", "schema_migrations"]
             });
     }
 

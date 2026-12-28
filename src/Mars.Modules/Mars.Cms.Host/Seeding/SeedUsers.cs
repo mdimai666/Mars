@@ -27,7 +27,7 @@ public static class SeedUsers
         var adminPassword = configuration?.GetSection("Setup")["AdminPassword"] ?? "Admin123!";
         var adminFirstName = configuration?.GetSection("Setup")["AdminFirstName"] ?? "Admin";
 
-        if (!ef.Users.Any(s => s.Email == adminEmail))
+        if (!ef.Users.Any())
         {
             var userTypeId = ef.UserTypes.AsNoTracking().FirstOrDefault(s => s.TypeName == UserTypeEntity.DefaultTypeName)?.Id
                                 ?? ef.UserTypes.AsNoTracking().First().Id;

@@ -53,6 +53,10 @@ public class MarsDbContextPostgreSQLFactory(DatabaseConnectionOpt connectionOpt)
     {
         builder.ApplyConfigurationsFromAssembly(GetType().Assembly);
         builder.UseSerialColumns();
+
+        // CMS owns its DDL, including tables mapped for projections and plugin relationships.
+        foreach (var entity in builder.Model.GetEntityTypes().Where(entity => entity.GetSchema() == "cms"))
+            entity.SetIsTableExcludedFromMigrations(true);
     }
 
 }

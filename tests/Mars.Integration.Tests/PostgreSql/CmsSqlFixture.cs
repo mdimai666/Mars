@@ -45,7 +45,7 @@ public sealed class CmsSqlFixture : IAsyncLifetime
         });
         await using (var db = factory.CreateInstance())
         {
-            await db.Database.MigrateAsync(cancellationToken);
+            await db.MigrateMarsAsync(cancellationToken, Application);
         }
 
         await using var owner = new NpgsqlConnection(migrationConnection.ConnectionString);
@@ -62,9 +62,6 @@ public sealed class CmsSqlFixture : IAsyncLifetime
             INSERT INTO cms.meta_fields (id, post_type_id, key, title, description, disabled,
                 hidden, is_multiple, is_nullable, "order", tags, type)
             VALUES (@price_field_id, @type_id, 'price', 'Price', '', false, false, false, true, 0, '{}', 15);
-
-            CALL cms.grant_runtime_access('cms_test_app');
-            GRANT SELECT, INSERT, UPDATE, DELETE ON public.meta_fields TO cms_test_app;
             """, owner);
         seed.Parameters.AddWithValue("user_type_id", Guid.NewGuid());
         seed.Parameters.AddWithValue("author_id", AuthorId);

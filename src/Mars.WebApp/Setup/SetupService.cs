@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Mars.Data.PostgreSQL;
 using Mars.SiteEngine.Contracts.Options;
 using Mars.SiteEngine.Host.Services;
 using Npgsql;
@@ -7,12 +8,15 @@ namespace Mars.Setup;
 
 public class SetupService
 {
+    public string ConfigPath { get => field ?? SetupWizardHost.WizardConfigPath; init; }
+    public bool DatabaseInstalled { get; private set; }
+
     // Intermediate data collected during wizard steps
     public string DbHost { get; set; } = "127.0.0.1";
     public int DbPort { get; set; } = 5432;
     public string DbName { get; set; } = "mars";
-    public string DbUser { get; set; } = "mars";
-    public string DbPassword { get; set; } = "mars";
+    public string DbUser { get; set; } = "mars_runtime";
+    public string DbPassword { get; set; } = "";
 
     public string SiteUrl { get; set; } = "";
     public string SiteName { get; set; } = "Mars";
@@ -45,10 +49,29 @@ public class SetupService
     public string AdminPassword { get; set; } = "";
     public string AdminFirstName { get; set; } = "Admin";
 
+    private static NpgsqlConnectionStringBuilder Connection(string host, int port, string database, string username, string password)
+        => new() { Host = host, Port = port, Database = database, Username = username, Password = password };
+
+    public async Task InstallDatabaseAsync(string host, int port, string database, string runtimeUser,
+        string migrator, string migrationPassword, string owner)
+    {
+        DatabaseInstalled = false;
+        var settings = Connection(host, port, database, migrator, migrationPassword);
+        settings.Pooling = false;
+        if (!string.IsNullOrWhiteSpace(owner))
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(owner, @"\A[a-z_][a-z0-9_]{0,62}\z"))
+                throw new ArgumentException("Некорректное имя роли владельца.");
+            settings.Options = $"-c role={owner}";
+        }
+        await MarsDatabaseInstaller.InstallAsync(settings.ConnectionString, runtimeUser);
+        DatabaseInstalled = true;
+    }
+
     public async Task<(bool Success, string Message)> TestDatabaseConnectionAsync(
         string host, int port, string database, string username, string password)
     {
-        var connectionString = $"Host={host};Port={port};Database={database};Username={username};Password={password}";
+        var connectionString = Connection(host, port, database, username, password).ConnectionString;
 
         try
         {
@@ -69,16 +92,16 @@ public class SetupService
 
     public void WriteLocalConfig()
     {
-        var configPath = SetupWizardHost.WizardConfigPath;
-        var fullConfigPath = Path.GetFullPath(configPath);
+        var fullConfigPath = Path.GetFullPath(ConfigPath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullConfigPath)!);
 
         var config = new Dictionary<string, object>
         {
             ["ConnectionStrings"] = new Dictionary<string, string>
             {
-                ["DefaultConnection"] = $"Host={DbHost};Port={DbPort};Database={DbName};Username={DbUser};Password={DbPassword}"
+                ["DefaultConnection"] = Connection(DbHost, DbPort, DbName, DbUser, DbPassword).ConnectionString
             },
+            ["AppDatabaseMigrationOptions"] = new { AutoMigrate = false },
             ["Setup"] = new Dictionary<string, string>
             {
                 ["AdminEmail"] = AdminEmail,

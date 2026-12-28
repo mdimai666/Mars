@@ -1,4 +1,3 @@
-using Mars.Core.Extensions;
 using Mars.Data.Constants;
 using Mars.Data.Contexts;
 using Mars.Data.Options;
@@ -18,12 +17,6 @@ public class MarsDbContextFactory : IDesignTimeDbContextFactory<MarsDbContext>
             .ConfigureAppConfiguration(args)
             .Build();
         string connectionString = configuration.GetConnectionString("DefaultConnection")!;
-
-#if DEBUG
-        Console.WriteLine($"args = {args.JoinStr(" ")}");
-        Console.WriteLine($"directory = {Directory.GetCurrentDirectory()}");
-        Console.WriteLine("connectionString = " + connectionString);
-#endif
 
         var factory = new MarsDbContextPostgreSQLFactory(new DatabaseConnectionOpt
         {

@@ -1,4 +1,9 @@
-if ($args.Count -gt 1) { Write-Error "Usage: .\UpdateMigration.ps1 {MigrationName?}"; exit 1 }
+if ($args.Count -ne 0) {
+    Write-Error "Usage: .\UpdateMigration.ps1"
+    exit 1
+}
 
-$migration = if ($args[0]) { "$($args[0])" } else { $null }
-dotnet ef database update $migration --startup-project ..\Mars.WebApp\Mars.WebApp.csproj
+# Apply core and CMS together through the same entry point as the application.
+$project = Join-Path $PSScriptRoot '..\..\Mars.WebApp\Mars.WebApp.csproj'
+dotnet run --project $project --no-launch-profile -- migrate
+exit $LASTEXITCODE

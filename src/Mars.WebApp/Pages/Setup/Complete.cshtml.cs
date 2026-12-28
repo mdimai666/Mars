@@ -15,8 +15,10 @@ public class CompleteModel : PageModel
 
     public IActionResult OnGet()
     {
-        // If admin was not set (direct access), go back
-        if (string.IsNullOrEmpty(_setupService.AdminEmail))
+        if (!_setupService.DatabaseInstalled)
+            return RedirectToPage("/setup/database");
+
+        if (string.IsNullOrEmpty(_setupService.AdminEmail) || string.IsNullOrEmpty(_setupService.AdminPassword))
         {
             return RedirectToPage("/setup/user");
         }
@@ -29,6 +31,9 @@ public class CompleteModel : PageModel
 
     public IActionResult OnGetFinish()
     {
+        if (!_setupService.DatabaseInstalled || !System.IO.File.Exists(_setupService.ConfigPath))
+            return RedirectToPage("/setup/database");
+
         // Signal wizard host to stop — main application will start after
         SetupWizardHost.SignalComplete();
         return Page();

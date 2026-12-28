@@ -68,7 +68,8 @@ public class SetupWizardTests : BaseE2ETests
     {
         // Parse connection string from test fixture
         var connStr = AppFixture.DbFixture.ConnectionString;
-        var dbConfig = ParseConnectionString(connStr);
+        var migrator = ParseConnectionString(connStr);
+        var dbConfig = ParseConnectionString(AppFixture.DbFixture.ApplicationConnectionString);
 
         // Step 1: Database page — fill with valid test DB credentials
         await Page.GotoAsync($"{BaseUrl}/setup/database");
@@ -79,6 +80,10 @@ public class SetupWizardTests : BaseE2ETests
         await Page.FillAsync("input[name='Database']", dbConfig.Database);
         await Page.FillAsync("input[name='Username']", dbConfig.Username);
         await Page.FillAsync("input[name='Password']", dbConfig.Password);
+
+        await Page.FillAsync("input[name='Migrator']", migrator.Username);
+        await Page.FillAsync("input[name='MigrationPassword']", migrator.Password);
+        await Page.FillAsync("input[name='Owner']", "");
 
         // Click "Далее" — should pass validation and redirect to site page
         await Page.ClickAsync("button:has-text('Далее')");
@@ -106,6 +111,10 @@ public class SetupWizardTests : BaseE2ETests
         // Step 4: Complete page — verify it shows
         var content = await Page.ContentAsync();
         content.Should().Contain("Установка завершена");
+
+        var config = await File.ReadAllTextAsync(AppFixture.WizardConfigPath, TestContext.Current.CancellationToken);
+        config.Should().Contain(dbConfig.Username).And.NotContain(migrator.Username).And.NotContain(migrator.Password);
+        config.Should().Contain("\"AutoMigrate\": false");
 
         // Step 5: Navigate to Login page
         await Page.GotoAsync($"{BaseUrl}/dev/Login");

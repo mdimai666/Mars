@@ -1,13 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
-using Mars.Core.Extensions;
+using Mars.Data.PostgreSQL;
 using Mars.Data.Contexts;
 using Mars.Data.Seeding;
 using Mars.Server.Abstractions.Startup;
 using Mars.Server.Models;
 using Mars.Server.Seeding;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -135,7 +133,7 @@ public static class MarsDbStartup
                 .OrderBy(id => id, StringComparer.Ordinal)
                 .ToList();
 
-            return ids.Count > 0 ? ids[^1] : null;
+            return ids.Count > 0 ? ids[^1] + "/" + MarsDatabaseInstaller.LatestCmsVersion : null;
         }
         catch
         {
@@ -143,57 +141,26 @@ public static class MarsDbStartup
         }
     }
 
-    public static WebApplication MarsRequireMigrate(this WebApplication app, ILogger logger, NpgsqlConnectionStringBuilder dbx)
+    public static async Task<bool> MigrateAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
     {
-        Console.WriteLine("Database = " + dbx.Database);
-        Console.WriteLine("Start migrate...");
-
-        using var serviceScope = app.Services.CreateScope();
-        using var marsDbContext = serviceScope.ServiceProvider.GetService<MarsDbContext>();
-        //MarsDbContext.Database.EnsureCreated(); не требуется. создает схему без истории миграций.
-
-        var migrations = marsDbContext.Database.GetPendingMigrations();
-        if (migrations.Count() > 0)
+        logger.LogInformation("Applying core and CMS migrations");
+        if (configuration.GetConnectionString("MigrationConnection") is { Length: > 0 } migration)
         {
-            Console.WriteLine("[Migrations] MarsDbContext: begin migrate...\n\t" + migrations.JoinStr(";\n\t"));
-            marsDbContext.Database.Migrate();
-            Console.WriteLine("[Migrations] MarsDbContext: complete.");
-        }
-        else
-        {
-            Console.WriteLine("no migrations");
+            var runtime = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("DefaultConnection"));
+            return await MarsDatabaseInstaller.InstallAsync(migration, runtime.Username
+                ?? throw new InvalidOperationException("A runtime username is required."));
         }
 
-        Console.WriteLine("Migrate complete.");
-
-        return app;
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MarsDbContext>();
+        return await db.MigrateMarsAsync();
     }
 
     public static IServiceProvider MarsAutoMigrateCheck(this IServiceProvider services, IConfiguration configuration, ILogger logger, out bool migrated)
     {
-        migrated = false;
-        var migrateOptions = configuration.GetSection(AppDatabaseMigrationOptions.SectionName).Get<AppDatabaseMigrationOptions>();
-
-        if (migrateOptions.AutoMigrate)
-        {
-            using var serviceScope = services.CreateScope();
-            using var marsDbContext = serviceScope.ServiceProvider.GetRequiredService<MarsDbContext>();
-            migrated = MigrateAsync(marsDbContext, logger).ConfigureAwait(false).GetAwaiter().GetResult();
-        }
+        migrated = configuration.GetValue<bool>("AppDatabaseMigrationOptions:AutoMigrate")
+            && MigrateAsync(services, configuration, logger).GetAwaiter().GetResult();
         return services;
-    }
-
-    public static async Task<bool> MigrateAsync(MarsDbContext marsDbContext, ILogger logger)
-    {
-        var migrations = marsDbContext.Database.GetPendingMigrations();
-        if (migrations.Count() > 0)
-        {
-            logger.LogWarning("[Migrations] MarsDbContext: begin migrate...\n\t" + migrations.JoinStr(";\n\t"));
-            await marsDbContext.Database.MigrateAsync();
-            logger.LogWarning("[Migrations] MarsDbContext: complete.");
-            return true;
-        }
-        return false;
     }
 
     // replace by Standard Entity framework migrations

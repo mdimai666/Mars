@@ -98,6 +98,8 @@ namespace Mars.Data.PostgreSQL.Migrations
 
                     b.ToTable("feedbacks", "cms", t =>
                         {
+                            t.ExcludeFromMigrations();
+
                             t.HasComment("Обратная связь");
                         });
                 });
@@ -350,7 +352,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_meta_fields_post_type_id_key");
 
-                    b.ToTable("meta_fields", "cms");
+                    b.ToTable("meta_fields", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.MetaSequenceEntity", b =>
@@ -470,7 +475,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasKey("Id")
                         .HasName("pk_nav_menus");
 
-                    b.ToTable("nav_menus", "cms");
+                    b.ToTable("nav_menus", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.NonPostMetaFieldEntity", b =>
@@ -732,7 +740,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("RootId")
                         .HasDatabaseName("ix_post_categories_root_id");
 
-                    b.ToTable("post_categories", "cms");
+                    b.ToTable("post_categories", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostCategoryMetaValueEntity", b =>
@@ -826,7 +837,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("MetaFieldId", "StringShort")
                         .HasDatabaseName("ix_post_category_meta_values_meta_field_id_string_short");
 
-                    b.ToTable("post_category_meta_values", "cms");
+                    b.ToTable("post_category_meta_values", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostCategoryTypeEntity", b =>
@@ -872,7 +886,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasKey("Id")
                         .HasName("pk_post_category_types");
 
-                    b.ToTable("post_category_types", "cms");
+                    b.ToTable("post_category_types", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostEntity", b =>
@@ -969,7 +986,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_posts_user_id");
 
-                    b.ToTable("posts", "cms");
+                    b.ToTable("posts", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostFilesEntity", b =>
@@ -988,13 +1008,15 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("FileEntityId")
                         .HasDatabaseName("ix_post_files_entity_file_entity_id");
 
-                    b.ToTable("post_files_entity", "cms");
+                    b.ToTable("post_files_entity", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostMetaValueEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id")
                         .HasComment("ИД");
@@ -1004,10 +1026,8 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasColumnName("bool");
 
                     b.Property<DateTimeOffset>("CreatedAt")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
-                        .HasDefaultValueSql("now()")
                         .HasComment("Создан");
 
                     b.Property<DateTime?>("DateTime")
@@ -1082,10 +1102,9 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("PostId")
                         .HasDatabaseName("ix_post_meta_values_post_id");
 
-                    b.ToTable("post_meta_values", "cms", t =>
-                        {
-                            t.ExcludeFromMigrations();
-                        });
+                    b.ToTable((string)null);
+
+                    b.ToSqlQuery("SELECT * FROM cms.read_post_meta_values(NULL, NULL, false)");
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostPostCategoriesEntity", b =>
@@ -1104,7 +1123,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasIndex("PostCategoryId")
                         .HasDatabaseName("ix_post_post_categories_entity_post_category_id");
 
-                    b.ToTable("post_post_categories_entity", "cms");
+                    b.ToTable("post_post_categories_entity", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostStatusEntity", b =>
@@ -1161,7 +1183,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_post_statuses_post_type_id_slug");
 
-                    b.ToTable("post_statuses", "cms");
+                    b.ToTable("post_statuses", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostTypeEntity", b =>
@@ -1244,7 +1269,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                         .HasDatabaseName("ix_post_types_type_name")
                         .HasFilter("\"disabled\" IS true");
 
-                    b.ToTable("post_types", "cms");
+                    b.ToTable("post_types", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostTypePresentationEntity", b =>
@@ -1265,7 +1293,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.HasKey("PostTypeId")
                         .HasName("pk_post_type_presentations");
 
-                    b.ToTable("post_type_presentations", "cms");
+                    b.ToTable("post_type_presentations", "cms", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.RoleClaimEntity", b =>
@@ -1952,7 +1983,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                             b1.HasKey("MetaFieldEntityId")
                                 .HasName("pk_meta_fields");
 
-                            b1.ToTable("meta_fields", "cms");
+                            b1.ToTable("meta_fields", "cms", t =>
+                                {
+                                    t.ExcludeFromMigrations();
+                                });
 
                             b1
                                 .ToJson("default")
@@ -1990,7 +2024,10 @@ namespace Mars.Data.PostgreSQL.Migrations
                             b1.HasKey("MetaFieldEntityId", "__synthesizedOrdinal")
                                 .HasName("pk_meta_fields");
 
-                            b1.ToTable("meta_fields", "cms");
+                            b1.ToTable("meta_fields", "cms", t =>
+                                {
+                                    t.ExcludeFromMigrations();
+                                });
 
                             b1
                                 .ToJson("variants")
@@ -2075,7 +2112,10 @@ namespace Mars.Data.PostgreSQL.Migrations
 
                             b1.HasKey("NavMenuEntityId", "__synthesizedOrdinal");
 
-                            b1.ToTable("nav_menus", "cms");
+                            b1.ToTable("nav_menus", "cms", t =>
+                                {
+                                    t.ExcludeFromMigrations();
+                                });
 
                             b1
                                 .ToJson("menu_items")

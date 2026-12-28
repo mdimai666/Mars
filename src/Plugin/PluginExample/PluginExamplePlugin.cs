@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using PluginExample;
 using PluginExample.Data;
 using PluginExample.Data.Seeds;
@@ -49,27 +50,30 @@ public class PluginExamplePlugin : MarsPlugin, IPluginDatabaseMigrator
     public async Task ApplyMigrations(IServiceProvider rootServices, IConfiguration configuration, PluginSettings settings)
     {
         using var serviceScope = rootServices.CreateScope();
-        // not work - return invalid DbContextOptions. variant from BaseClass
-        //var ef = serviceScope.ServiceProvider.GetRequiredService<MyPluginDbContext>();
+        var runtime = configuration.GetConnectionString("DefaultConnection")!;
+        var migration = configuration.GetConnectionString("MigrationConnection");
+        await using var ef = MyPluginDbContext.CreateInstance(migration ?? runtime);
+        if (!ef.Database.GetMigrations().Any())
+            throw new InvalidOperationException("Plugin migrations are missing.");
 
-        var conn = configuration.GetConnectionString("DefaultConnection")!;
-        using var ef = MyPluginDbContext.CreateInstance(conn);
+        if ((await ef.Database.GetPendingMigrationsAsync()).Any())
+            await ef.Database.MigrateAsync();
 
-        var pendingMigrations = (await ef.Database.GetPendingMigrationsAsync()).ToList();
-        var migrations = ef.Database.GetMigrations();
-        var appliedMigrations = await ef.Database.GetAppliedMigrationsAsync();
-
-        if (!migrations.Any())
-            throw new Exception("Migrations not exist or DbContext configure invalid!");
-
-        if (pendingMigrations.Count() > 0)
+        if (migration is not null)
         {
-            Console.WriteLine("Start PLUGIN migrate...");
-            ef.Database.Migrate();
-            Console.WriteLine("Migrate PLUGIN complete.");
+            var username = new NpgsqlConnectionStringBuilder(runtime).Username
+                ?? throw new InvalidOperationException("A runtime username is required.");
+            using var builder = new NpgsqlCommandBuilder();
+            var role = builder.QuoteIdentifier(username);
+            var grants = $"""
+                GRANT USAGE ON SCHEMA "PackageName.PluginExample" TO {role};
+                GRANT SELECT ON "PackageName.PluginExample"."__PluginEFMigrationsHistory" TO {role};
+                GRANT SELECT, INSERT, UPDATE, DELETE ON "PackageName.PluginExample".news TO {role};
+                """;
+            await ef.Database.ExecuteSqlRawAsync(grants);
         }
 
-        PluginNewsSeed.SeedFirstData(ef, serviceScope.ServiceProvider, configuration, settings.ContentRootPath).Wait();
+        await using var appDb = MyPluginDbContext.CreateInstance(runtime);
+        await PluginNewsSeed.SeedFirstData(appDb, serviceScope.ServiceProvider, configuration, settings.ContentRootPath);
     }
-
 }

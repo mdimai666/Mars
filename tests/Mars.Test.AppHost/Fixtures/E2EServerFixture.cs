@@ -34,6 +34,8 @@ namespace Mars.E2E.Tests.Fixtures;
 public class E2EServerFixture : IAsyncLifetime
 {
     protected string? SkipTest => TestConstants.SkipTest;
+    public string WizardConfigPath { get; } = Path.Combine(Path.GetTempPath(), $"mars-setup-{Guid.NewGuid():N}.json");
+
     public virtual IDatabaseFixture DbFixture { get; } = new DatabaseFixture();
 
     /// <summary>Ссылки на сид-сущности БД текущей фикстуры (заполняются в Seed, per-fixture).</summary>
@@ -78,12 +80,14 @@ public class E2EServerFixture : IAsyncLifetime
 
         var builder = WebApplication.CreateBuilder(options);
         builder.Configuration.AddInMemoryCollection([
-                                    new ("ConnectionStrings:DefaultConnection", DbFixture.ConnectionString )
+                                    new ("ConnectionStrings:DefaultConnection", DbFixture.ApplicationConnectionString),
+                                    new ("AppDatabaseMigrationOptions:AutoMigrate", "false")
                                 ]);
 
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Test");
         MarsWebAppStartup.ConfigureBuilder(builder, []);
 
+        builder.Services.Replace(ServiceDescriptor.Singleton(new Mars.Setup.SetupService { ConfigPath = WizardConfigPath }));
         builder.Services.Replace(ServiceDescriptor.KeyedSingleton<IFileStorage, InMemoryFileStorage>("data"));
         builder.Services.Replace(ServiceDescriptor.Singleton<IKeyMaterialService, TestKeyMaterialService>(sp => _tokenGenerator.KeyMaterialService));
         builder.Services.AddSingleton<IPluginManagerWrapperForTests, PluginManagerWrapperForTests>();
@@ -124,6 +128,7 @@ public class E2EServerFixture : IAsyncLifetime
         await _app.StopAsync();
         await _app.DisposeAsync();
 
+        File.Delete(WizardConfigPath);
         await DbFixture.DisposeAsync();
     }
 
@@ -144,7 +149,7 @@ public class E2EServerFixture : IAsyncLifetime
     public async Task Seed()
     {
         using var scope = ServiceProvider.CreateScope();
-        var ef = ServiceProvider.GetRequiredService<IMarsDbContextFactory>().CreateInstance();
+        await using var ef = DbFixture.DbContext;
         ef.ChangeTracker.Clear();
         var logger = ServiceProvider.GetRequiredService<ILogger<Program>>();
         MarsDbStartup.SeedData(ServiceProvider, Configuration, logger, true);

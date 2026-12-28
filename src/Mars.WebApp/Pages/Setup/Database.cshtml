@@ -31,7 +31,7 @@
         <input asp-for="Database" class="form-control" placeholder="mars" />
     </div>
     <div class="mb-3">
-        <label class="form-label fw-semibold">Пользователь</label>
+        <label class="form-label fw-semibold">Рабочий пользователь</label>
         <input asp-for="Username" class="form-control" placeholder="mars" />
     </div>
     <div class="mb-3">
@@ -39,6 +39,19 @@
         <input asp-for="Password" class="form-control" type="password" />
     </div>
 
+    <p>При переходе далее мастер установит схему в указанной БД. Данные мигратора нужны только для установки.</p>
+    <div class="mb-3">
+        <label asp-for="Migrator" class="form-label fw-semibold">Мигратор</label>
+        <input asp-for="Migrator" class="form-control" />
+    </div>
+    <div class="mb-3">
+        <label asp-for="MigrationPassword" class="form-label fw-semibold">Пароль мигратора</label>
+        <input asp-for="MigrationPassword" class="form-control" type="password" autocomplete="off" />
+    </div>
+    <div class="mb-3">
+        <label asp-for="Owner" class="form-label fw-semibold">Роль владельца объектов (SET ROLE)</label>
+        <input asp-for="Owner" class="form-control" />
+    </div>
     <div class="d-flex gap-2">
         <button type="submit" asp-page-handler="TestDb" class="btn btn-mars-outline">
             <i class="bi bi-plug me-1"></i> Проверить подключение

@@ -21,7 +21,16 @@ public class DatabaseModel : PageModel
     public string Username { get; set; } = "mars";
 
     [BindProperty]
-    public string Password { get; set; } = "mars";
+    public string Password { get; set; } = "";
+
+    [BindProperty]
+    public string Migrator { get; set; } = "mars_migrator";
+
+    [BindProperty]
+    public string MigrationPassword { get; set; } = "";
+
+    [BindProperty]
+    public string? Owner { get; set; } = "mars_owner";
 
     public string? TestResult { get; set; }
     public bool TestSuccess { get; set; }
@@ -63,6 +72,16 @@ public class DatabaseModel : PageModel
         {
             TestResult = message;
             TestSuccess = false;
+            return Page();
+        }
+
+        try
+        {
+            await _setupService.InstallDatabaseAsync(Host, Port, Database, Username, Migrator, MigrationPassword, Owner ?? "");
+        }
+        catch (Exception ex)
+        {
+            TestResult = $"Ошибка установки схемы PostgreSQL. {ex.Message}";
             return Page();
         }
 

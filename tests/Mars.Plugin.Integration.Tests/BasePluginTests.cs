@@ -27,6 +27,7 @@ public class PluginApplicationFixture : ApplicationFixture
         var pluginsConfig = GetPluginConfigs();
         var json = JsonSerializer.Serialize(new
         {
+            ConnectionStrings = new { MigrationConnection = DbFixture.ConnectionString },
             Plugins = pluginsConfig
         });
         _pluginConfigs = pluginsConfig;
@@ -69,6 +70,7 @@ public abstract class BasePluginTests
         AppFixture.ResetMocks();
         //AppFixture.MessageQueueFixture.ClearTopics().RunSync();
         PluginManager = appFixture.ServiceProvider.GetRequiredService<PluginManager>();
+        AppFixture.Configuration["ConnectionStrings:MigrationConnection"] = null;
         PluginManager.ApplyPluginMigrations(AppFixture.ServiceProvider, AppFixture.Configuration);
         PluginSeed();
     }

@@ -30,7 +30,7 @@ public class AdminPagesSmokeTests
 
         var login = pages.Single(p => p.Name == "LoginPage");
         login.LayoutType.Should().NotBeNull();
-        login.LayoutType!.Name.Should().Be("BlankLayout");
+        login.LayoutType!.Name.Should().Be("CloudyPublicLayout");
 
         var techLogs = pages.Single(p => p.Name == "TechLogsPage");
         techLogs.LayoutType.Should().NotBeNull();

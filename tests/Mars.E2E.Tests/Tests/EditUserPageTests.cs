@@ -27,7 +27,7 @@ public class EditUserPageTests : BaseE2ETests
         var newPhoneNumber = "+79161234567"; // Valid international phone number
 
         await Page.GotoAsync($"{BaseUrl}/dev/EditUser/{userId}");
-        await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Редактировать", Exact = true }).ClickAsync();
         await Page.WaitForSelectorAsync("[name='FirstName']", new() { Timeout = 5000 });
 
         // Act — fill form fields

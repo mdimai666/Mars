@@ -291,10 +291,17 @@ QueryLang. На базе `8d3fbfd1` с новым тестом отдельно 
 с фильтрами и двумя соседними страницами, а также результат QueryLang
 в шаблоне Handlebars.
 
+На базе `e946b061a9aaee3f0fd11cd2d8b581dedea72b54` с обновлёнными
+проверками страницы входа и режима редактирования профиля весь E2E-проект
+прошёл на PostgreSQL 15.19. Выполнено 16 тестов, один тест снимков экрана
+пропущен своим атрибутом.
+
 ~~~powershell
 $env:MARS_E2E_TESTS = "1"
 dotnet test --no-build --project tests/Mars.E2E.Tests/Mars.E2E.Tests.csproj `
     --filter-class Mars.E2E.Tests.Tests.DatabaseFirstCmsTests
+$env:MARS_E2E_HEADLESS = "1"
+dotnet test --no-build --project tests/Mars.E2E.Tests/Mars.E2E.Tests.csproj
 $env:MARS_DOCKER_TESTS = "1"
 dotnet test --no-build --project tests/Mars.Integration.Tests/Mars.Integration.Tests.csproj `
     --filter-class 'Mars.Integration.Tests.Controllers.Posts.*' `

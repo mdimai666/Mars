@@ -7,6 +7,111 @@ namespace Mars.Integration.Tests.PostgreSql;
 public sealed class CmsPostReadTests(CmsSqlFixture fixture) : IClassFixture<CmsSqlFixture>
 {
     [Fact]
+    public async Task ReadPost_ParameterizedLookup_HonorsCombinedFiltersAndDetailFlag()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var app = fixture.CreateApplicationConnection();
+        await app.OpenAsync(ct);
+        await using var transaction = await app.BeginTransactionAsync(ct);
+        var id = Guid.NewGuid();
+        var slug = id.ToString("N");
+        await ExecuteAsync(app, """
+            SELECT cms.create_post(jsonb_build_object('user_id', @author::uuid, 'roles', '[]'::jsonb),
+                @id, 'product', 'Card', @slug, '{}', '', 'content', '', '', '{}',
+                jsonb_build_array(jsonb_build_object('meta_field_id', @price, 'decimal', 123.45)))
+            """, ("author", fixture.AuthorId), ("id", id), ("slug", slug), ("price", fixture.PriceFieldId));
+
+        await using var command = new NpgsqlCommand("""
+            SELECT cms.read_post(NULL, @id, @type, @slug, @detail)
+            """, app);
+        command.Parameters.AddWithValue("id", NpgsqlTypes.NpgsqlDbType.Uuid, id);
+        command.Parameters.AddWithValue("type", NpgsqlTypes.NpgsqlDbType.Text, "product");
+        command.Parameters.AddWithValue("slug", NpgsqlTypes.NpgsqlDbType.Text, slug.ToUpperInvariant());
+        command.Parameters.AddWithValue("detail", true);
+        await command.PrepareAsync(ct);
+        var expected = (string)(await command.ExecuteScalarAsync(ct))!;
+        using var card = JsonDocument.Parse(expected);
+        card.RootElement.GetProperty("meta_values").EnumerateArray()
+            .Single(value => value.GetProperty("meta_field_id").GetGuid() == fixture.PriceFieldId)
+            .GetProperty("decimal").GetDecimal().Should().Be(123.45m);
+
+        // Exercise ID and slug lookup on a prepared connection.
+        foreach (var withId in new[] { true, false })
+        {
+            command.Parameters["id"].Value = withId ? id : DBNull.Value;
+            for (var repeat = 0; repeat < 8; repeat++)
+                (await command.ExecuteScalarAsync(ct)).Should().Be(expected);
+        }
+        command.Parameters["slug"].Value = DBNull.Value;
+        command.Parameters["id"].Value = id;
+        (await command.ExecuteScalarAsync(ct)).Should().Be(expected);
+        command.Parameters["type"].Value = DBNull.Value;
+        (await command.ExecuteScalarAsync(ct)).Should().Be(expected);
+        command.Parameters["detail"].Value = false;
+        using var summary = JsonDocument.Parse((string)(await command.ExecuteScalarAsync(ct))!);
+        summary.RootElement.GetProperty("id").GetGuid().Should().Be(id);
+        summary.RootElement.TryGetProperty("meta_values", out _).Should().BeFalse();
+        summary.RootElement.TryGetProperty("content", out _).Should().BeFalse();
+        command.Parameters["slug"].Value = "missing-'quote";
+        (await command.ExecuteScalarAsync(ct)).Should().Be(DBNull.Value);
+        command.Parameters["slug"].Value = slug;
+        command.Parameters["type"].Value = "missing-'type";
+        (await command.ExecuteScalarAsync(ct)).Should().Be(DBNull.Value);
+        command.Parameters["type"].Value = "product";
+        command.Parameters["id"].Value = Guid.NewGuid();
+        (await command.ExecuteScalarAsync(ct)).Should().Be(DBNull.Value);
+    }
+
+    [Fact]
+    public async Task ReadPostMetaValues_NullEmptyAndSelectedIds_ReturnsOnlyRequestedValues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var owner = fixture.CreateCatalogConnection();
+        await owner.OpenAsync(ct);
+        await using var transaction = await owner.BeginTransactionAsync(ct);
+        var field = Guid.NewGuid();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await ExecuteAsync(owner, """
+            INSERT INTO cms.meta_fields (id, post_type_id, key, title, description, disabled,
+                hidden, is_multiple, is_nullable, "order", tags, type)
+            VALUES (@field, @type, @key, 'List', '', false, false, true, true, 9, '{}', 18);
+            SELECT cms.create_post(jsonb_build_object('user_id', @author::uuid, 'roles', '[]'::jsonb),
+                id, 'product', 'Meta', id::text, '{}', '', '', '', '', '{}',
+                jsonb_build_array(jsonb_build_object('meta_field_id', @price, 'decimal', 50),
+                    jsonb_build_object('id', gen_random_uuid(), 'meta_field_id', @field, 'index', 2, 'string_short', 'last'),
+                    jsonb_build_object('id', gen_random_uuid(), 'meta_field_id', @field, 'index', 0, 'string_short', 'first')))
+            FROM unnest(ARRAY[@first::uuid, @second::uuid]) AS id;
+            """, ("field", field), ("type", fixture.TypeId), ("key", field.ToString("N")),
+            ("author", fixture.AuthorId), ("first", first), ("second", second), ("price", fixture.PriceFieldId));
+
+        await using var read = new NpgsqlCommand("""
+            SELECT coalesce(jsonb_agg(to_jsonb(value) ORDER BY value.post_id, value."index", value.id), '[]')
+            FROM cms.read_post_meta_values(@posts, @fields, false) AS value
+            """, owner);
+        read.Parameters.AddWithValue("posts", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid, new[] { first });
+        read.Parameters.AddWithValue("fields", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid, new[] { field });
+        await read.PrepareAsync(ct);
+        using var selected = JsonDocument.Parse((string)(await read.ExecuteScalarAsync(ct))!);
+        selected.RootElement.EnumerateArray().Select(value => value.GetProperty("string_short").GetString())
+            .Should().Equal("first", "last");
+        selected.RootElement.EnumerateArray().Should().OnlyContain(value => value.GetProperty("post_id").GetGuid() == first);
+        read.Parameters["posts"].Value = DBNull.Value;
+        using var allPosts = JsonDocument.Parse((string)(await read.ExecuteScalarAsync(ct))!);
+        allPosts.RootElement.GetArrayLength().Should().Be(4);
+        read.Parameters["posts"].Value = new[] { first };
+        read.Parameters["fields"].Value = DBNull.Value;
+        using var allFields = JsonDocument.Parse((string)(await read.ExecuteScalarAsync(ct))!);
+        allFields.RootElement.GetArrayLength().Should().Be(3);
+        allFields.RootElement.EnumerateArray().Should().OnlyContain(value => value.GetProperty("post_id").GetGuid() == first);
+        read.Parameters["posts"].Value = Array.Empty<Guid>();
+        (await read.ExecuteScalarAsync(ct)).Should().Be("[]");
+        read.Parameters["posts"].Value = new[] { first };
+        read.Parameters["fields"].Value = Array.Empty<Guid>();
+        (await read.ExecuteScalarAsync(ct)).Should().Be("[]");
+    }
+
+    [Fact]
     public async Task CheckPostUniqueness_HiddenPost_ReservesSlugAndValueForAuthenticatedWriters()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -1,0 +1,313 @@
+{
+  "before_sha": "9e5d5968c44e3cb4cc7f1394e4746dde84c13c6e",
+  "after_sha": "2c008ca54ffbb58c41be65eb3d920896bd5d78e9",
+  "date": "2026-12-29",
+  "postgres": "15.19",
+  "samples": 100,
+  "warmup": 5,
+  "results": [
+    {
+      "products": 1000,
+      "before": {
+        "samples": 100,
+        "verification": {
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda"
+        },
+        "result": {
+          "operation": "card",
+          "p95_ms": 12.25,
+          "sql_per_request": 5.0,
+          "commit_per_request": 0.0,
+          "discard_per_request": 2.0,
+          "slowest_sql": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "mean_ms_per_request": 5.967
+            },
+            {
+              "query": "DISCARD ALL",
+              "mean_ms_per_request": 0.045
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+              "mean_ms_per_request": 0.028
+            }
+          ],
+          "commands": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "calls": 100,
+              "milliseconds": 596.7210520000002
+            },
+            {
+              "query": "DISCARD ALL",
+              "calls": 200,
+              "milliseconds": 4.524904000000001
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+              "calls": 100,
+              "milliseconds": 2.7957280000000004
+            },
+            {
+              "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+              "calls": 100,
+              "milliseconds": 1.1596840000000004
+            }
+          ]
+        }
+      },
+      "after": {
+        "samples": 100,
+        "verification": {
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda"
+        },
+        "result": {
+          "operation": "card",
+          "p95_ms": 12.5,
+          "sql_per_request": 5.0,
+          "commit_per_request": 0.0,
+          "discard_per_request": 2.0,
+          "slowest_sql": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "mean_ms_per_request": 6.435
+            },
+            {
+              "query": "DISCARD ALL",
+              "mean_ms_per_request": 0.039
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+              "mean_ms_per_request": 0.028
+            }
+          ],
+          "commands": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "calls": 100,
+              "milliseconds": 643.5224280000002
+            },
+            {
+              "query": "DISCARD ALL",
+              "calls": 200,
+              "milliseconds": 3.8985869999999987
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+              "calls": 100,
+              "milliseconds": 2.820387
+            },
+            {
+              "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+              "calls": 100,
+              "milliseconds": 1.3965749999999997
+            }
+          ]
+        }
+      }
+    },
+    {
+      "products": 10000,
+      "before": {
+        "samples": 100,
+        "verification": {
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda"
+        },
+        "result": {
+          "operation": "card",
+          "p95_ms": 13.38,
+          "sql_per_request": 5.0,
+          "commit_per_request": 0.0,
+          "discard_per_request": 2.0,
+          "slowest_sql": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "mean_ms_per_request": 7.118
+            },
+            {
+              "query": "DISCARD ALL",
+              "mean_ms_per_request": 0.046
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+              "mean_ms_per_request": 0.027
+            }
+          ],
+          "commands": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "calls": 100,
+              "milliseconds": 711.8145889999996
+            },
+            {
+              "query": "DISCARD ALL",
+              "calls": 200,
+              "milliseconds": 4.618014
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+              "calls": 100,
+              "milliseconds": 2.740695000000001
+            },
+            {
+              "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+              "calls": 100,
+              "milliseconds": 1.3128819999999999
+            }
+          ]
+        }
+      },
+      "after": {
+        "samples": 100,
+        "verification": {
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda"
+        },
+        "result": {
+          "operation": "card",
+          "p95_ms": 13.44,
+          "sql_per_request": 5.0,
+          "commit_per_request": 0.0,
+          "discard_per_request": 2.0,
+          "slowest_sql": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "mean_ms_per_request": 6.358
+            },
+            {
+              "query": "DISCARD ALL",
+              "mean_ms_per_request": 0.043
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+              "mean_ms_per_request": 0.03
+            }
+          ],
+          "commands": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "calls": 100,
+              "milliseconds": 635.7931719999999
+            },
+            {
+              "query": "DISCARD ALL",
+              "calls": 200,
+              "milliseconds": 4.258222999999997
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+              "calls": 100,
+              "milliseconds": 3.0025119999999985
+            },
+            {
+              "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+              "calls": 100,
+              "milliseconds": 1.680579
+            }
+          ]
+        }
+      }
+    },
+    {
+      "products": 100000,
+      "before": {
+        "samples": 100,
+        "verification": {
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda"
+        },
+        "result": {
+          "operation": "card",
+          "p95_ms": 42.8,
+          "sql_per_request": 5.0,
+          "commit_per_request": 0.0,
+          "discard_per_request": 2.0,
+          "slowest_sql": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "mean_ms_per_request": 30.512
+            },
+            {
+              "query": "DISCARD ALL",
+              "mean_ms_per_request": 0.056
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+              "mean_ms_per_request": 0.033
+            }
+          ],
+          "commands": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "calls": 100,
+              "milliseconds": 3051.231553999998
+            },
+            {
+              "query": "DISCARD ALL",
+              "calls": 200,
+              "milliseconds": 5.633815999999997
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+              "calls": 100,
+              "milliseconds": 3.281345999999999
+            },
+            {
+              "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+              "calls": 100,
+              "milliseconds": 1.6495789999999997
+            }
+          ]
+        }
+      },
+      "after": {
+        "samples": 100,
+        "verification": {
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda"
+        },
+        "result": {
+          "operation": "card",
+          "p95_ms": 13.21,
+          "sql_per_request": 5.0,
+          "commit_per_request": 0.0,
+          "discard_per_request": 2.0,
+          "slowest_sql": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "mean_ms_per_request": 6.355
+            },
+            {
+              "query": "DISCARD ALL",
+              "mean_ms_per_request": 0.043
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+              "mean_ms_per_request": 0.029
+            }
+          ],
+          "commands": [
+            {
+              "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+              "calls": 100,
+              "milliseconds": 635.526655
+            },
+            {
+              "query": "DISCARD ALL",
+              "calls": 200,
+              "milliseconds": 4.277906999999998
+            },
+            {
+              "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+              "calls": 100,
+              "milliseconds": 2.8507920000000007
+            },
+            {
+              "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+              "calls": 100,
+              "milliseconds": 1.350743
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

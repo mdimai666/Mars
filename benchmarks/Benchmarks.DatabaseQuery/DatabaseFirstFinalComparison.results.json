@@ -1,0 +1,1466 @@
+{
+  "date": "2026-12-29",
+  "baseline_sha": "0b5c6f55136edbbf9c77d6fb359f0c1c0a6ae286",
+  "current_sha": "222b751b81e4725c54256430a290348ce5a0d4f1",
+  "runner": "stage11_http.py",
+  "runner_sha256": "b870969e0fd91d50367d920c1744d5ba01fe2b8441cdaa6681ca5e3954a2e676",
+  "samples_per_operation": 100,
+  "warmup_per_operation": 5,
+  "run_order": [
+    "current-1000",
+    "baseline-1000",
+    "baseline-10000",
+    "current-10000",
+    "current-100000",
+    "baseline-100000"
+  ],
+  "environment": {
+    "os": "Windows 11 26300",
+    "logical_processors": 22,
+    "sdk": "11.0.101",
+    "runtime": "10.0.16",
+    "configuration": "Debug",
+    "postgres_image": "postgres:15-alpine",
+    "postgres_image_id": "sha256:aae6554de426ae1990f1a939ff183a0299146cf7142a6f4c379c3357af9cc2d8",
+    "container_cpus": 4,
+    "container_memory_bytes": 4294967296,
+    "application_database_role": "postgres",
+    "databases": [
+      {
+        "database": "mars_baseline_1000",
+        "postgres": "15.19",
+        "jit": "on",
+        "enable_nestloop": "on",
+        "synchronous_commit": "on",
+        "pg_stat_statements.track": "top"
+      },
+      {
+        "database": "mars_baseline_10000",
+        "postgres": "15.19",
+        "jit": "on",
+        "enable_nestloop": "on",
+        "synchronous_commit": "on",
+        "pg_stat_statements.track": "top"
+      },
+      {
+        "database": "mars_baseline_100000",
+        "postgres": "15.19",
+        "jit": "on",
+        "enable_nestloop": "on",
+        "synchronous_commit": "on",
+        "pg_stat_statements.track": "top"
+      },
+      {
+        "database": "mars_current_1000",
+        "postgres": "15.19",
+        "jit": "on",
+        "enable_nestloop": "on",
+        "synchronous_commit": "on",
+        "pg_stat_statements.track": "top"
+      },
+      {
+        "database": "mars_current_10000",
+        "postgres": "15.19",
+        "jit": "on",
+        "enable_nestloop": "on",
+        "synchronous_commit": "on",
+        "pg_stat_statements.track": "top"
+      },
+      {
+        "database": "mars_current_100000",
+        "postgres": "15.19",
+        "jit": "on",
+        "enable_nestloop": "on",
+        "synchronous_commit": "on",
+        "pg_stat_statements.track": "top"
+      }
+    ]
+  },
+  "baseline_source_audit": {
+    "sha": "0b5c6f55136edbbf9c77d6fb359f0c1c0a6ae286",
+    "files": 3206,
+    "crlf_only": 3153,
+    "differences": []
+  },
+  "current_schema_checks": [
+    {
+      "database": "mars_current_1000",
+      "cms_versions": [
+        "001_Initial",
+        "002_GridSelection",
+        "003_CardRead",
+        "004_PostExistence"
+      ],
+      "products": 1000
+    },
+    {
+      "database": "mars_current_10000",
+      "cms_versions": [
+        "001_Initial",
+        "002_GridSelection",
+        "003_CardRead",
+        "004_PostExistence"
+      ],
+      "products": 10000
+    },
+    {
+      "database": "mars_current_100000",
+      "cms_versions": [
+        "001_Initial",
+        "002_GridSelection",
+        "003_CardRead",
+        "004_PostExistence"
+      ],
+      "products": 100000
+    }
+  ],
+  "results": [
+    {
+      "products": 1000,
+      "baseline": {
+        "postgres": "15.19",
+        "posts": 1000,
+        "samples": 100,
+        "verification": {
+          "dataset": {
+            "rows": 1000,
+            "mismatches": 0,
+            "digest": "ef66deb06c6579982bda444241d98ec2"
+          },
+          "saved_dataset": {
+            "rows": 1000,
+            "mismatches": 0,
+            "digest": "509d8e511483f05058e8d1331389567f"
+          },
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda",
+          "grid": "e5cffb63963cadb6b3b2f48ad434bbe66b2d0b5c74018f0830ae0463c5960e64",
+          "saved_post": "bcf537adb4b7b83a84254acb74ddcc1a7de0418ec3944fb3b1532072ee19d45b"
+        },
+        "results": [
+          {
+            "operation": "card",
+            "p95_ms": 6.99,
+            "sql_per_request": 4.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 1.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s INNER JOIN ( SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0 FROM post_meta_values AS p2 INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id ) AS s0 ON s.id = s0.post_id ORDER BY s.id, s.id0, s.id1, s.id2",
+                "mean_ms_per_request": 0.064
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2",
+                "mean_ms_per_request": 0.058
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s1 INNER JOIN ( SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id FROM post_post_categories_entity AS p3 INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id ) AS s2 ON s1.id = s2.post_id ORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "mean_ms_per_request": 0.038
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.id, s.id0, s.id1, s.id2",
+                "calls": 100,
+                "milliseconds": 6.380978
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id, p1.id, u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 5.754574000000001
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s1\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s2 ON s1.id = s2.post_id\r\nORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "calls": 100,
+                "milliseconds": 3.7895960000000004
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 100,
+                "milliseconds": 1.49621
+              }
+            ]
+          },
+          {
+            "operation": "grid",
+            "p95_ms": 45.78,
+            "sql_per_request": 10.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 5.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || $5 || u.first_name, p4.id IS NULL, s.enabled_features, p4.slug, p4.title, s.id0, p4.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id FROM ( SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id WHERE p0.type_name = $1 AND p.id IN ( SELECT p1.post_id FROM post_meta_values AS p1 WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $6 GROUP BY p1.post_id ) AND p.id IN ( SELECT p2.post_id FROM post_meta_values AS p2 WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $7 GROUP BY p2.post_id ) AND EXISTS ( SELECT $8 FROM post_meta_values AS p3 WHERE p.id = p3.post_id AND p3.meta_field_id = $9 AND p3.model_id = $10) ORDER BY p.title LIMIT $4 ) AS s INNER JOIN users AS u ON s.user_id = u.id LEFT JOIN post_statuses AS p4 ON s.status_id = p4.id LEFT JOIN ( SELECT p6.id, p6.created_at, p6.disabled, p6.levels_count, p6.modified_at, p6.parent_id, p6.path, p6.path_ids, p6.post_category_type_id, p6.post_type_id, p6.root_id, p6.slug, p6.slug_path, p6.tags, p6.title, p5.post_id, p5.post_category_id FROM post_post_categories_entity AS p5 INNER JOIN post_categories AS p6 ON p5.post_category_id = p6.id ) AS s0 ON s.id = s0.post_id ORDER BY s.title, s.id, s.id0, u.id, p4.id, s0.post_id, s0.post_category_id",
+                "mean_ms_per_request": 1.292
+              },
+              {
+                "query": "SELECT count(*)::int FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id WHERE p0.type_name = $1 AND p.id IN ( SELECT p1.post_id FROM post_meta_values AS p1 WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $4 GROUP BY p1.post_id ) AND p.id IN ( SELECT p2.post_id FROM post_meta_values AS p2 WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $5 GROUP BY p2.post_id ) AND EXISTS ( SELECT $6 FROM post_meta_values AS p3 WHERE p.id = p3.post_id AND p3.meta_field_id = $7 AND p3.model_id = $8)",
+                "mean_ms_per_request": 1.086
+              },
+              {
+                "query": "SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids FROM post_meta_values AS p WHERE p.post_id = ANY ($1) AND p.meta_field_id = ANY ($2) ORDER BY p.index",
+                "mean_ms_per_request": 0.142
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || $5 || u.first_name, p4.id IS NULL, s.enabled_features, p4.slug, p4.title, s.id0, p4.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id\r\nFROM (\r\n    SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p0.type_name = $1 AND p.id IN (\r\n        SELECT p1.post_id\r\n        FROM post_meta_values AS p1\r\n        WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $6\r\n        GROUP BY p1.post_id\r\n    ) AND p.id IN (\r\n        SELECT p2.post_id\r\n        FROM post_meta_values AS p2\r\n        WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $7\r\n        GROUP BY p2.post_id\r\n    ) AND EXISTS (\r\n        SELECT $8\r\n        FROM post_meta_values AS p3\r\n        WHERE p.id = p3.post_id AND p3.meta_field_id = $9 AND p3.model_id = $10)\r\n    ORDER BY p.title\r\n    LIMIT $4\r\n) AS s\r\nINNER JOIN users AS u ON s.user_id = u.id\r\nLEFT JOIN post_statuses AS p4 ON s.status_id = p4.id\r\nLEFT JOIN (\r\n    SELECT p6.id, p6.created_at, p6.disabled, p6.levels_count, p6.modified_at, p6.parent_id, p6.path, p6.path_ids, p6.post_category_type_id, p6.post_type_id, p6.root_id, p6.slug, p6.slug_path, p6.tags, p6.title, p5.post_id, p5.post_category_id\r\n    FROM post_post_categories_entity AS p5\r\n    INNER JOIN post_categories AS p6 ON p5.post_category_id = p6.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.title, s.id, s.id0, u.id, p4.id, s0.post_id, s0.post_category_id",
+                "calls": 100,
+                "milliseconds": 129.22328900000005
+              },
+              {
+                "query": "SELECT count(*)::int\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nWHERE p0.type_name = $1 AND p.id IN (\r\n    SELECT p1.post_id\r\n    FROM post_meta_values AS p1\r\n    WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $4\r\n    GROUP BY p1.post_id\r\n) AND p.id IN (\r\n    SELECT p2.post_id\r\n    FROM post_meta_values AS p2\r\n    WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $5\r\n    GROUP BY p2.post_id\r\n) AND EXISTS (\r\n    SELECT $6\r\n    FROM post_meta_values AS p3\r\n    WHERE p.id = p3.post_id AND p3.meta_field_id = $7 AND p3.model_id = $8)",
+                "calls": 100,
+                "milliseconds": 108.63409300000004
+              },
+              {
+                "query": "SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids\r\nFROM post_meta_values AS p\r\nWHERE p.post_id = ANY ($1) AND p.meta_field_id = ANY ($2)\r\nORDER BY p.index",
+                "calls": 100,
+                "milliseconds": 14.185827999999997
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 500,
+                "milliseconds": 7.888014000000009
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC",
+                "calls": 100,
+                "milliseconds": 6.212082
+              },
+              {
+                "query": "SELECT m.id, m.created_at, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type, m.user_type_id, m.\"default\", m.variants\r\nFROM meta_fields AS m\r\nLEFT JOIN post_types AS p ON m.post_type_id = p.id\r\nWHERE p.type_name = $1",
+                "calls": 100,
+                "milliseconds": 2.215856
+              }
+            ],
+            "total_count": 34,
+            "page_size": 20,
+            "meta_fields": [
+              "manufacturer",
+              "price",
+              "sku"
+            ]
+          },
+          {
+            "operation": "save",
+            "p95_ms": 37.89,
+            "sql_per_request": 33.0,
+            "commit_per_request": 1.0,
+            "discard_per_request": 9.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s INNER JOIN ( SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0 FROM post_meta_values AS p2 INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id ) AS s0 ON s.id = s0.post_id ORDER BY s.id, s.id0, s.id1, s.id2",
+                "mean_ms_per_request": 0.132
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2",
+                "mean_ms_per_request": 0.132
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.115
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.id, s.id0, s.id1, s.id2",
+                "calls": 200,
+                "milliseconds": 13.172960000000003
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id, p1.id, u.id\r\nLIMIT $2",
+                "calls": 200,
+                "milliseconds": 13.160525
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 900,
+                "milliseconds": 11.534614999999993
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s1\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s2 ON s1.id = s2.post_id\r\nORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "calls": 200,
+                "milliseconds": 7.565127999999998
+              },
+              {
+                "query": "UPDATE post_meta_values SET modified_at = $1\r\nWHERE id = $2",
+                "calls": 200,
+                "milliseconds": 7.279331000000003
+              },
+              {
+                "query": "SELECT s1.id, s1.bool, s1.created_at, s1.date_time, s1.decimal, s1.float, s1.index, s1.int, s1.long, s1.meta_field_id, s1.model_id, s1.modified_at, s1.post_id, s1.string_short, s1.string_text, s1.type, s1.variant_id, s1.variants_ids, s1.id0, s1.created_at0, s1.description, s1.disabled, s1.hidden, s1.is_multiple, s1.is_nullable, s1.key, s1.max_value, s1.min_value, s1.model_name, s1.modified_at0, s1.options, s1.\"order\", s1.post_category_type_id, s1.post_type_id, s1.tags, s1.title, s1.type0, s1.user_type_id, s1.c, s1.c0, s0.id, s0.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s0\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s1 ON s0.id = s1.post_id\r\nORDER BY s0.id, s0.id0",
+                "calls": 100,
+                "milliseconds": 5.766008999999997
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 5.5509710000000005
+              },
+              {
+                "query": "SELECT EXISTS (\r\n    SELECT $2\r\n    FROM posts AS p\r\n    WHERE p.id = $1)",
+                "calls": 200,
+                "milliseconds": 4.604093999999998
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 3.2954299999999996
+              },
+              {
+                "query": "SELECT p3.post_id, p3.post_category_id, s2.id, s2.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s2\r\nINNER JOIN post_post_categories_entity AS p3 ON s2.id = p3.post_id\r\nORDER BY s2.id, s2.id0",
+                "calls": 100,
+                "milliseconds": 3.2064850000000007
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM user_roles AS u0\r\n    INNER JOIN roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 2.984412999999999
+              },
+              {
+                "query": "SELECT s.id, s.bool, s.created_at, s.date_time, s.decimal, s.float, s.index, s.int, s.long, s.meta_field_id, s.model_id, s.modified_at, s.post_id, s.string_short, s.string_text, s.type, s.variant_id, s.variants_ids, s.id0, s.created_at0, s.description, s.disabled, s.hidden, s.is_multiple, s.is_nullable, s.key, s.max_value, s.min_value, s.model_name, s.modified_at0, s.options, s.\"order\", s.post_category_type_id, s.post_type_id, s.tags, s.title, s.type0, s.user_type_id, s.c, s.c0, p.id, p0.id, p1.id, u.id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s ON p.id = s.post_id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 2.8574840000000004
+              },
+              {
+                "query": "SELECT p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, s.id, s.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN post_statuses AS p1 ON s.id0 = p1.post_type_id\r\nORDER BY s.id, s.id0",
+                "calls": 100,
+                "milliseconds": 2.820005
+              },
+              {
+                "query": "SELECT s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, p.id, p0.id, p1.id, u.id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s0 ON p.id = s0.post_id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 2.7189580000000007
+              },
+              {
+                "query": "UPDATE posts SET modified_at = $1\r\nWHERE id = $2 AND xmin = $3\r\nRETURNING xmin",
+                "calls": 100,
+                "milliseconds": 2.3104669999999996
+              },
+              {
+                "query": "UPDATE post_meta_values SET decimal = $1, modified_at = $2\r\nWHERE id = $3",
+                "calls": 100,
+                "milliseconds": 1.8225100000000003
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.4760809999999998
+              },
+              {
+                "query": "SELECT f.id, f.created_at, f.file_ext, f.file_name, f.file_physical_path, f.file_size, f.file_virtual_path, f.folder_id, f.meta, f.modified_at, f.user_id\r\nFROM files AS f\r\nWHERE f.id = ANY ($1)\r\nORDER BY f.created_at DESC",
+                "calls": 100,
+                "milliseconds": 1.248712
+              },
+              {
+                "query": "BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED",
+                "calls": 100,
+                "milliseconds": 0.2973399999999999
+              },
+              {
+                "query": "COMMIT",
+                "calls": 100,
+                "milliseconds": 0.08595000000000001
+              }
+            ]
+          }
+        ]
+      },
+      "current": {
+        "postgres": "15.19",
+        "posts": 1000,
+        "samples": 100,
+        "verification": {
+          "dataset": {
+            "rows": 1000,
+            "mismatches": 0,
+            "digest": "ef66deb06c6579982bda444241d98ec2"
+          },
+          "saved_dataset": {
+            "rows": 1000,
+            "mismatches": 0,
+            "digest": "509d8e511483f05058e8d1331389567f"
+          },
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda",
+          "grid": "e5cffb63963cadb6b3b2f48ad434bbe66b2d0b5c74018f0830ae0463c5960e64",
+          "saved_post": "bcf537adb4b7b83a84254acb74ddcc1a7de0418ec3944fb3b1532072ee19d45b"
+        },
+        "results": [
+          {
+            "operation": "card",
+            "p95_ms": 13.32,
+            "sql_per_request": 5.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 2.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "mean_ms_per_request": 6.602
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.057
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+                "mean_ms_per_request": 0.037
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "calls": 100,
+                "milliseconds": 660.1875929999997
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 200,
+                "milliseconds": 5.743807999999996
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.6674180000000005
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.7210030000000005
+              }
+            ]
+          },
+          {
+            "operation": "grid",
+            "p95_ms": 26.23,
+            "sql_per_request": 5.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 2.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text",
+                "mean_ms_per_request": 17.791
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.067
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+                "mean_ms_per_request": 0.036
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text",
+                "calls": 100,
+                "milliseconds": 1779.134634
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 200,
+                "milliseconds": 6.655180000000002
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.6466930000000004
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 2.015452
+              }
+            ],
+            "total_count": 34,
+            "page_size": 20,
+            "meta_fields": [
+              "manufacturer",
+              "price",
+              "sku"
+            ]
+          },
+          {
+            "operation": "save",
+            "p95_ms": 41.39,
+            "sql_per_request": 21.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 8.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "mean_ms_per_request": 13.029
+              },
+              {
+                "query": "SELECT cms.update_post( $1::jsonb, $2, $3::bigint, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb )",
+                "mean_ms_per_request": 4.397
+              },
+              {
+                "query": "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text",
+                "mean_ms_per_request": 4.082
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "calls": 200,
+                "milliseconds": 1302.8638280000002
+              },
+              {
+                "query": "SELECT cms.update_post(\n    $1::jsonb, $2, $3::bigint, $4,\n    $5, $6, $7, $8, $9,\n    $10, $11, $12, $13::jsonb\n)",
+                "calls": 100,
+                "milliseconds": 439.69905299999994
+              },
+              {
+                "query": "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text",
+                "calls": 100,
+                "milliseconds": 408.211132
+              },
+              {
+                "query": "SELECT cms.post_exists($1::jsonb, $2)",
+                "calls": 200,
+                "milliseconds": 97.94169100000003
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 800,
+                "milliseconds": 36.67226300000001
+              },
+              {
+                "query": "SELECT cms.check_required_post_collection(NEW.id, $15)",
+                "calls": 100,
+                "milliseconds": 20.450762000000008
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.270603999999997
+              },
+              {
+                "query": "SELECT cms.check_required_post_collection(OLD.post_id, OLD.field_id)",
+                "calls": 100,
+                "milliseconds": 2.934582
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.4307089999999998
+              },
+              {
+                "query": "SELECT $2 FROM ONLY \"cms\".\"posts\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",
+                "calls": 100,
+                "milliseconds": 1.2629689999999996
+              },
+              {
+                "query": "SELECT $3 FROM ONLY \"cms\".\"posts\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 AND \"post_type_id\" OPERATOR(pg_catalog.=) $2 FOR KEY SHARE OF x",
+                "calls": 100,
+                "milliseconds": 1.0226229999999996
+              },
+              {
+                "query": "SELECT f.id, f.created_at, f.file_ext, f.file_name, f.file_physical_path, f.file_size, f.file_virtual_path, f.folder_id, f.meta, f.modified_at, f.user_id\r\nFROM files AS f\r\nWHERE f.id = ANY ($1)\r\nORDER BY f.created_at DESC",
+                "calls": 100,
+                "milliseconds": 1.0054969999999999
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "products": 10000,
+      "baseline": {
+        "postgres": "15.19",
+        "posts": 10000,
+        "samples": 100,
+        "verification": {
+          "dataset": {
+            "rows": 10000,
+            "mismatches": 0,
+            "digest": "0da4c5fa5ee820bf1073517cf79d6067"
+          },
+          "saved_dataset": {
+            "rows": 10000,
+            "mismatches": 0,
+            "digest": "dfac94aff174e5883bd1cb8eeb0bfd43"
+          },
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda",
+          "grid": "7b6861b91a1a3101a0967e4eec7c0f2480987926352d6267ae6d90ad00747f61",
+          "saved_post": "bcf537adb4b7b83a84254acb74ddcc1a7de0418ec3944fb3b1532072ee19d45b"
+        },
+        "results": [
+          {
+            "operation": "card",
+            "p95_ms": 7.92,
+            "sql_per_request": 4.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 1.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s INNER JOIN ( SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0 FROM post_meta_values AS p2 INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id ) AS s0 ON s.id = s0.post_id ORDER BY s.id, s.id0, s.id1, s.id2",
+                "mean_ms_per_request": 0.074
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2",
+                "mean_ms_per_request": 0.06
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s1 INNER JOIN ( SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id FROM post_post_categories_entity AS p3 INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id ) AS s2 ON s1.id = s2.post_id ORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "mean_ms_per_request": 0.039
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.id, s.id0, s.id1, s.id2",
+                "calls": 100,
+                "milliseconds": 7.429533000000001
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id, p1.id, u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 5.992251000000002
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s1\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s2 ON s1.id = s2.post_id\r\nORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "calls": 100,
+                "milliseconds": 3.9096040000000016
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 100,
+                "milliseconds": 1.6056479999999997
+              }
+            ]
+          },
+          {
+            "operation": "grid",
+            "p95_ms": 66.43,
+            "sql_per_request": 10.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 5.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || $5 || u.first_name, p4.id IS NULL, s.enabled_features, p4.slug, p4.title, s.id0, p4.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id FROM ( SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id WHERE p0.type_name = $1 AND p.id IN ( SELECT p1.post_id FROM post_meta_values AS p1 WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $6 GROUP BY p1.post_id ) AND p.id IN ( SELECT p2.post_id FROM post_meta_values AS p2 WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $7 GROUP BY p2.post_id ) AND EXISTS ( SELECT $8 FROM post_meta_values AS p3 WHERE p.id = p3.post_id AND p3.meta_field_id = $9 AND p3.model_id = $10) ORDER BY p.title LIMIT $4 ) AS s INNER JOIN users AS u ON s.user_id = u.id LEFT JOIN post_statuses AS p4 ON s.status_id = p4.id LEFT JOIN ( SELECT p6.id, p6.created_at, p6.disabled, p6.levels_count, p6.modified_at, p6.parent_id, p6.path, p6.path_ids, p6.post_category_type_id, p6.post_type_id, p6.root_id, p6.slug, p6.slug_path, p6.tags, p6.title, p5.post_id, p5.post_category_id FROM post_post_categories_entity AS p5 INNER JOIN post_categories AS p6 ON p5.post_category_id = p6.id ) AS s0 ON s.id = s0.post_id ORDER BY s.title, s.id, s.id0, u.id, p4.id, s0.post_id, s0.post_category_id",
+                "mean_ms_per_request": 11.075
+              },
+              {
+                "query": "SELECT count(*)::int FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id WHERE p0.type_name = $1 AND p.id IN ( SELECT p1.post_id FROM post_meta_values AS p1 WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $4 GROUP BY p1.post_id ) AND p.id IN ( SELECT p2.post_id FROM post_meta_values AS p2 WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $5 GROUP BY p2.post_id ) AND EXISTS ( SELECT $6 FROM post_meta_values AS p3 WHERE p.id = p3.post_id AND p3.meta_field_id = $7 AND p3.model_id = $8)",
+                "mean_ms_per_request": 10.69
+              },
+              {
+                "query": "SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids FROM post_meta_values AS p WHERE p.post_id = ANY ($1) AND p.meta_field_id = ANY ($2) ORDER BY p.index",
+                "mean_ms_per_request": 0.173
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || $5 || u.first_name, p4.id IS NULL, s.enabled_features, p4.slug, p4.title, s.id0, p4.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id\r\nFROM (\r\n    SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p0.type_name = $1 AND p.id IN (\r\n        SELECT p1.post_id\r\n        FROM post_meta_values AS p1\r\n        WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $6\r\n        GROUP BY p1.post_id\r\n    ) AND p.id IN (\r\n        SELECT p2.post_id\r\n        FROM post_meta_values AS p2\r\n        WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $7\r\n        GROUP BY p2.post_id\r\n    ) AND EXISTS (\r\n        SELECT $8\r\n        FROM post_meta_values AS p3\r\n        WHERE p.id = p3.post_id AND p3.meta_field_id = $9 AND p3.model_id = $10)\r\n    ORDER BY p.title\r\n    LIMIT $4\r\n) AS s\r\nINNER JOIN users AS u ON s.user_id = u.id\r\nLEFT JOIN post_statuses AS p4 ON s.status_id = p4.id\r\nLEFT JOIN (\r\n    SELECT p6.id, p6.created_at, p6.disabled, p6.levels_count, p6.modified_at, p6.parent_id, p6.path, p6.path_ids, p6.post_category_type_id, p6.post_type_id, p6.root_id, p6.slug, p6.slug_path, p6.tags, p6.title, p5.post_id, p5.post_category_id\r\n    FROM post_post_categories_entity AS p5\r\n    INNER JOIN post_categories AS p6 ON p5.post_category_id = p6.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.title, s.id, s.id0, u.id, p4.id, s0.post_id, s0.post_category_id",
+                "calls": 100,
+                "milliseconds": 1107.5105410000003
+              },
+              {
+                "query": "SELECT count(*)::int\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nWHERE p0.type_name = $1 AND p.id IN (\r\n    SELECT p1.post_id\r\n    FROM post_meta_values AS p1\r\n    WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $4\r\n    GROUP BY p1.post_id\r\n) AND p.id IN (\r\n    SELECT p2.post_id\r\n    FROM post_meta_values AS p2\r\n    WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $5\r\n    GROUP BY p2.post_id\r\n) AND EXISTS (\r\n    SELECT $6\r\n    FROM post_meta_values AS p3\r\n    WHERE p.id = p3.post_id AND p3.meta_field_id = $7 AND p3.model_id = $8)",
+                "calls": 100,
+                "milliseconds": 1068.9615230000002
+              },
+              {
+                "query": "SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids\r\nFROM post_meta_values AS p\r\nWHERE p.post_id = ANY ($1) AND p.meta_field_id = ANY ($2)\r\nORDER BY p.index",
+                "calls": 100,
+                "milliseconds": 17.33907
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 500,
+                "milliseconds": 8.60041
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC",
+                "calls": 100,
+                "milliseconds": 6.869137000000001
+              },
+              {
+                "query": "SELECT m.id, m.created_at, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type, m.user_type_id, m.\"default\", m.variants\r\nFROM meta_fields AS m\r\nLEFT JOIN post_types AS p ON m.post_type_id = p.id\r\nWHERE p.type_name = $1",
+                "calls": 100,
+                "milliseconds": 2.1483689999999998
+              }
+            ],
+            "total_count": 344,
+            "page_size": 20,
+            "meta_fields": [
+              "manufacturer",
+              "price",
+              "sku"
+            ]
+          },
+          {
+            "operation": "save",
+            "p95_ms": 36.7,
+            "sql_per_request": 33.0,
+            "commit_per_request": 1.0,
+            "discard_per_request": 9.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s INNER JOIN ( SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0 FROM post_meta_values AS p2 INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id ) AS s0 ON s.id = s0.post_id ORDER BY s.id, s.id0, s.id1, s.id2",
+                "mean_ms_per_request": 0.147
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2",
+                "mean_ms_per_request": 0.129
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.116
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.id, s.id0, s.id1, s.id2",
+                "calls": 200,
+                "milliseconds": 14.666386999999991
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id, p1.id, u.id\r\nLIMIT $2",
+                "calls": 200,
+                "milliseconds": 12.927483999999998
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 900,
+                "milliseconds": 11.583651000000005
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s1\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s2 ON s1.id = s2.post_id\r\nORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "calls": 200,
+                "milliseconds": 7.426550000000004
+              },
+              {
+                "query": "UPDATE post_meta_values SET modified_at = $1\r\nWHERE id = $2",
+                "calls": 200,
+                "milliseconds": 6.774555000000004
+              },
+              {
+                "query": "SELECT s1.id, s1.bool, s1.created_at, s1.date_time, s1.decimal, s1.float, s1.index, s1.int, s1.long, s1.meta_field_id, s1.model_id, s1.modified_at, s1.post_id, s1.string_short, s1.string_text, s1.type, s1.variant_id, s1.variants_ids, s1.id0, s1.created_at0, s1.description, s1.disabled, s1.hidden, s1.is_multiple, s1.is_nullable, s1.key, s1.max_value, s1.min_value, s1.model_name, s1.modified_at0, s1.options, s1.\"order\", s1.post_category_type_id, s1.post_type_id, s1.tags, s1.title, s1.type0, s1.user_type_id, s1.c, s1.c0, s0.id, s0.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s0\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s1 ON s0.id = s1.post_id\r\nORDER BY s0.id, s0.id0",
+                "calls": 100,
+                "milliseconds": 6.2675209999999995
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 5.609176000000001
+              },
+              {
+                "query": "SELECT EXISTS (\r\n    SELECT $2\r\n    FROM posts AS p\r\n    WHERE p.id = $1)",
+                "calls": 200,
+                "milliseconds": 4.864974
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 3.5610049999999993
+              },
+              {
+                "query": "SELECT p3.post_id, p3.post_category_id, s2.id, s2.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s2\r\nINNER JOIN post_post_categories_entity AS p3 ON s2.id = p3.post_id\r\nORDER BY s2.id, s2.id0",
+                "calls": 100,
+                "milliseconds": 3.2547509999999997
+              },
+              {
+                "query": "SELECT s.id, s.bool, s.created_at, s.date_time, s.decimal, s.float, s.index, s.int, s.long, s.meta_field_id, s.model_id, s.modified_at, s.post_id, s.string_short, s.string_text, s.type, s.variant_id, s.variants_ids, s.id0, s.created_at0, s.description, s.disabled, s.hidden, s.is_multiple, s.is_nullable, s.key, s.max_value, s.min_value, s.model_name, s.modified_at0, s.options, s.\"order\", s.post_category_type_id, s.post_type_id, s.tags, s.title, s.type0, s.user_type_id, s.c, s.c0, p.id, p0.id, p1.id, u.id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s ON p.id = s.post_id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 3.001078
+              },
+              {
+                "query": "SELECT s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, p.id, p0.id, p1.id, u.id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s0 ON p.id = s0.post_id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 2.8446380000000007
+              },
+              {
+                "query": "SELECT p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, s.id, s.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN post_statuses AS p1 ON s.id0 = p1.post_type_id\r\nORDER BY s.id, s.id0",
+                "calls": 100,
+                "milliseconds": 2.8430509999999996
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM user_roles AS u0\r\n    INNER JOIN roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 2.791407
+              },
+              {
+                "query": "UPDATE posts SET modified_at = $1\r\nWHERE id = $2 AND xmin = $3\r\nRETURNING xmin",
+                "calls": 100,
+                "milliseconds": 2.1909359999999998
+              },
+              {
+                "query": "UPDATE post_meta_values SET decimal = $1, modified_at = $2\r\nWHERE id = $3",
+                "calls": 100,
+                "milliseconds": 1.7750419999999998
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.4280879999999996
+              },
+              {
+                "query": "SELECT f.id, f.created_at, f.file_ext, f.file_name, f.file_physical_path, f.file_size, f.file_virtual_path, f.folder_id, f.meta, f.modified_at, f.user_id\r\nFROM files AS f\r\nWHERE f.id = ANY ($1)\r\nORDER BY f.created_at DESC",
+                "calls": 100,
+                "milliseconds": 1.3639360000000011
+              },
+              {
+                "query": "BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED",
+                "calls": 100,
+                "milliseconds": 0.306873
+              },
+              {
+                "query": "COMMIT",
+                "calls": 100,
+                "milliseconds": 0.081981
+              }
+            ]
+          }
+        ]
+      },
+      "current": {
+        "postgres": "15.19",
+        "posts": 10000,
+        "samples": 100,
+        "verification": {
+          "dataset": {
+            "rows": 10000,
+            "mismatches": 0,
+            "digest": "0da4c5fa5ee820bf1073517cf79d6067"
+          },
+          "saved_dataset": {
+            "rows": 10000,
+            "mismatches": 0,
+            "digest": "dfac94aff174e5883bd1cb8eeb0bfd43"
+          },
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda",
+          "grid": "7b6861b91a1a3101a0967e4eec7c0f2480987926352d6267ae6d90ad00747f61",
+          "saved_post": "bcf537adb4b7b83a84254acb74ddcc1a7de0418ec3944fb3b1532072ee19d45b"
+        },
+        "results": [
+          {
+            "operation": "card",
+            "p95_ms": 12.46,
+            "sql_per_request": 5.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 2.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "mean_ms_per_request": 6.094
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.057
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+                "mean_ms_per_request": 0.034
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "calls": 100,
+                "milliseconds": 609.412226
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 200,
+                "milliseconds": 5.6775449999999985
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.367884000000001
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.5202420000000003
+              }
+            ]
+          },
+          {
+            "operation": "grid",
+            "p95_ms": 35.0,
+            "sql_per_request": 5.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 2.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text",
+                "mean_ms_per_request": 24.742
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.069
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+                "mean_ms_per_request": 0.038
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text",
+                "calls": 100,
+                "milliseconds": 2474.166464000001
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 200,
+                "milliseconds": 6.882605999999994
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.7836919999999994
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 2.103862
+              }
+            ],
+            "total_count": 344,
+            "page_size": 20,
+            "meta_fields": [
+              "manufacturer",
+              "price",
+              "sku"
+            ]
+          },
+          {
+            "operation": "save",
+            "p95_ms": 39.93,
+            "sql_per_request": 21.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 8.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "mean_ms_per_request": 12.318
+              },
+              {
+                "query": "SELECT cms.update_post( $1::jsonb, $2, $3::bigint, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb )",
+                "mean_ms_per_request": 4.459
+              },
+              {
+                "query": "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text",
+                "mean_ms_per_request": 4.244
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "calls": 200,
+                "milliseconds": 1231.8219780000002
+              },
+              {
+                "query": "SELECT cms.update_post(\n    $1::jsonb, $2, $3::bigint, $4,\n    $5, $6, $7, $8, $9,\n    $10, $11, $12, $13::jsonb\n)",
+                "calls": 100,
+                "milliseconds": 445.8967530000001
+              },
+              {
+                "query": "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text",
+                "calls": 100,
+                "milliseconds": 424.44477699999993
+              },
+              {
+                "query": "SELECT cms.post_exists($1::jsonb, $2)",
+                "calls": 200,
+                "milliseconds": 98.60386800000005
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 800,
+                "milliseconds": 35.85114800000003
+              },
+              {
+                "query": "SELECT cms.check_required_post_collection(NEW.id, $15)",
+                "calls": 100,
+                "milliseconds": 20.794217000000007
+              },
+              {
+                "query": "SELECT cms.check_required_post_collection(OLD.post_id, OLD.field_id)",
+                "calls": 100,
+                "milliseconds": 3.422386999999999
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.1829529999999986
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.4840960000000003
+              },
+              {
+                "query": "SELECT $2 FROM ONLY \"cms\".\"posts\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",
+                "calls": 100,
+                "milliseconds": 1.333655
+              },
+              {
+                "query": "SELECT $3 FROM ONLY \"cms\".\"posts\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 AND \"post_type_id\" OPERATOR(pg_catalog.=) $2 FOR KEY SHARE OF x",
+                "calls": 100,
+                "milliseconds": 1.062453
+              },
+              {
+                "query": "SELECT f.id, f.created_at, f.file_ext, f.file_name, f.file_physical_path, f.file_size, f.file_virtual_path, f.folder_id, f.meta, f.modified_at, f.user_id\r\nFROM files AS f\r\nWHERE f.id = ANY ($1)\r\nORDER BY f.created_at DESC",
+                "calls": 100,
+                "milliseconds": 0.9055860000000004
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "products": 100000,
+      "baseline": {
+        "postgres": "15.19",
+        "posts": 100000,
+        "samples": 100,
+        "verification": {
+          "dataset": {
+            "rows": 100000,
+            "mismatches": 0,
+            "digest": "da09d8aeb0111e0fc376b82847020795"
+          },
+          "saved_dataset": {
+            "rows": 100000,
+            "mismatches": 0,
+            "digest": "ff44089a8d855154437a89dd8b8cb2af"
+          },
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda",
+          "grid": "145af8302cc4363a7563fa33dd936633d3ae1e25f8077daf877c4ad6c4f75445",
+          "saved_post": "bcf537adb4b7b83a84254acb74ddcc1a7de0418ec3944fb3b1532072ee19d45b"
+        },
+        "results": [
+          {
+            "operation": "card",
+            "p95_ms": 7.18,
+            "sql_per_request": 4.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 1.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s INNER JOIN ( SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0 FROM post_meta_values AS p2 INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id ) AS s0 ON s.id = s0.post_id ORDER BY s.id, s.id0, s.id1, s.id2",
+                "mean_ms_per_request": 0.074
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2",
+                "mean_ms_per_request": 0.053
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s1 INNER JOIN ( SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id FROM post_post_categories_entity AS p3 INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id ) AS s2 ON s1.id = s2.post_id ORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "mean_ms_per_request": 0.036
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.id, s.id0, s.id1, s.id2",
+                "calls": 100,
+                "milliseconds": 7.433292999999997
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id, p1.id, u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 5.269043000000002
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s1\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s2 ON s1.id = s2.post_id\r\nORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "calls": 100,
+                "milliseconds": 3.5618920000000003
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 100,
+                "milliseconds": 1.3101309999999995
+              }
+            ]
+          },
+          {
+            "operation": "grid",
+            "p95_ms": 352.34,
+            "sql_per_request": 10.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 5.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || $5 || u.first_name, p4.id IS NULL, s.enabled_features, p4.slug, p4.title, s.id0, p4.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id FROM ( SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id WHERE p0.type_name = $1 AND p.id IN ( SELECT p1.post_id FROM post_meta_values AS p1 WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $6 GROUP BY p1.post_id ) AND p.id IN ( SELECT p2.post_id FROM post_meta_values AS p2 WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $7 GROUP BY p2.post_id ) AND EXISTS ( SELECT $8 FROM post_meta_values AS p3 WHERE p.id = p3.post_id AND p3.meta_field_id = $9 AND p3.model_id = $10) ORDER BY p.title LIMIT $4 ) AS s INNER JOIN users AS u ON s.user_id = u.id LEFT JOIN post_statuses AS p4 ON s.status_id = p4.id LEFT JOIN ( SELECT p6.id, p6.created_at, p6.disabled, p6.levels_count, p6.modified_at, p6.parent_id, p6.path, p6.path_ids, p6.post_category_type_id, p6.post_type_id, p6.root_id, p6.slug, p6.slug_path, p6.tags, p6.title, p5.post_id, p5.post_category_id FROM post_post_categories_entity AS p5 INNER JOIN post_categories AS p6 ON p5.post_category_id = p6.id ) AS s0 ON s.id = s0.post_id ORDER BY s.title, s.id, s.id0, u.id, p4.id, s0.post_id, s0.post_category_id",
+                "mean_ms_per_request": 148.63
+              },
+              {
+                "query": "SELECT count(*)::int FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id WHERE p0.type_name = $1 AND p.id IN ( SELECT p1.post_id FROM post_meta_values AS p1 WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $4 GROUP BY p1.post_id ) AND p.id IN ( SELECT p2.post_id FROM post_meta_values AS p2 WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $5 GROUP BY p2.post_id ) AND EXISTS ( SELECT $6 FROM post_meta_values AS p3 WHERE p.id = p3.post_id AND p3.meta_field_id = $7 AND p3.model_id = $8)",
+                "mean_ms_per_request": 141.927
+              },
+              {
+                "query": "SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids FROM post_meta_values AS p WHERE p.post_id = ANY ($1) AND p.meta_field_id = ANY ($2) ORDER BY p.index",
+                "mean_ms_per_request": 0.166
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s.id, s.created_at, s.modified_at, s.title, s.type_name, s.tags, s.slug, u.id, u.user_name, u.last_name || $5 || u.first_name, p4.id IS NULL, s.enabled_features, p4.slug, p4.title, s.id0, p4.id, s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, s0.post_id, s0.post_category_id\r\nFROM (\r\n    SELECT p.id, p.created_at, p.modified_at, p.slug, p.status_id, p.tags, p.title, p.user_id, p0.id AS id0, p0.enabled_features, p0.type_name\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p0.type_name = $1 AND p.id IN (\r\n        SELECT p1.post_id\r\n        FROM post_meta_values AS p1\r\n        WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $6\r\n        GROUP BY p1.post_id\r\n    ) AND p.id IN (\r\n        SELECT p2.post_id\r\n        FROM post_meta_values AS p2\r\n        WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $7\r\n        GROUP BY p2.post_id\r\n    ) AND EXISTS (\r\n        SELECT $8\r\n        FROM post_meta_values AS p3\r\n        WHERE p.id = p3.post_id AND p3.meta_field_id = $9 AND p3.model_id = $10)\r\n    ORDER BY p.title\r\n    LIMIT $4\r\n) AS s\r\nINNER JOIN users AS u ON s.user_id = u.id\r\nLEFT JOIN post_statuses AS p4 ON s.status_id = p4.id\r\nLEFT JOIN (\r\n    SELECT p6.id, p6.created_at, p6.disabled, p6.levels_count, p6.modified_at, p6.parent_id, p6.path, p6.path_ids, p6.post_category_type_id, p6.post_type_id, p6.root_id, p6.slug, p6.slug_path, p6.tags, p6.title, p5.post_id, p5.post_category_id\r\n    FROM post_post_categories_entity AS p5\r\n    INNER JOIN post_categories AS p6 ON p5.post_category_id = p6.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.title, s.id, s.id0, u.id, p4.id, s0.post_id, s0.post_category_id",
+                "calls": 100,
+                "milliseconds": 14863.005822999996
+              },
+              {
+                "query": "SELECT count(*)::int\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nWHERE p0.type_name = $1 AND p.id IN (\r\n    SELECT p1.post_id\r\n    FROM post_meta_values AS p1\r\n    WHERE p1.meta_field_id = $2 AND p1.decimal IS NOT NULL AND p1.decimal >= $4\r\n    GROUP BY p1.post_id\r\n) AND p.id IN (\r\n    SELECT p2.post_id\r\n    FROM post_meta_values AS p2\r\n    WHERE p2.meta_field_id = $3 AND p2.decimal IS NOT NULL AND p2.decimal <= $5\r\n    GROUP BY p2.post_id\r\n) AND EXISTS (\r\n    SELECT $6\r\n    FROM post_meta_values AS p3\r\n    WHERE p.id = p3.post_id AND p3.meta_field_id = $7 AND p3.model_id = $8)",
+                "calls": 100,
+                "milliseconds": 14192.676693000003
+              },
+              {
+                "query": "SELECT p.id, p.bool, p.created_at, p.date_time, p.decimal, p.float, p.index, p.int, p.long, p.meta_field_id, p.model_id, p.modified_at, p.post_id, p.string_short, p.string_text, p.type, p.variant_id, p.variants_ids\r\nFROM post_meta_values AS p\r\nWHERE p.post_id = ANY ($1) AND p.meta_field_id = ANY ($2)\r\nORDER BY p.index",
+                "calls": 100,
+                "milliseconds": 16.559944999999995
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 500,
+                "milliseconds": 7.962332999999988
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC",
+                "calls": 100,
+                "milliseconds": 5.923511999999999
+              },
+              {
+                "query": "SELECT m.id, m.created_at, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type, m.user_type_id, m.\"default\", m.variants\r\nFROM meta_fields AS m\r\nLEFT JOIN post_types AS p ON m.post_type_id = p.id\r\nWHERE p.type_name = $1",
+                "calls": 100,
+                "milliseconds": 2.0987709999999997
+              }
+            ],
+            "total_count": 3444,
+            "page_size": 20,
+            "meta_fields": [
+              "manufacturer",
+              "price",
+              "sku"
+            ]
+          },
+          {
+            "operation": "save",
+            "p95_ms": 30.27,
+            "sql_per_request": 33.0,
+            "commit_per_request": 1.0,
+            "discard_per_request": 9.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2 FROM ( SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2 FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2 ) AS s INNER JOIN ( SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0 FROM post_meta_values AS p2 INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id ) AS s0 ON s.id = s0.post_id ORDER BY s.id, s.id0, s.id1, s.id2",
+                "mean_ms_per_request": 0.141
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id FROM posts AS p INNER JOIN post_types AS p0 ON p.post_type_id = p0.id LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id INNER JOIN users AS u ON p.user_id = u.id WHERE p.id = $1 ORDER BY p.id, p0.id, p1.id, u.id LIMIT $2",
+                "mean_ms_per_request": 0.111
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.088
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT s0.id, s0.bool, s0.created_at, s0.date_time, s0.decimal, s0.float, s0.index, s0.int, s0.long, s0.meta_field_id, s0.model_id, s0.modified_at, s0.post_id, s0.string_short, s0.string_text, s0.type, s0.variant_id, s0.variants_ids, s0.id0, s0.created_at0, s0.description, s0.disabled, s0.hidden, s0.is_multiple, s0.is_nullable, s0.key, s0.max_value, s0.min_value, s0.model_name, s0.modified_at0, s0.options, s0.\"order\", s0.post_category_type_id, s0.post_type_id, s0.tags, s0.title, s0.type0, s0.user_type_id, s0.c, s0.c0, s.id, s.id0, s.id1, s.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s0 ON s.id = s0.post_id\r\nORDER BY s.id, s.id0, s.id1, s.id2",
+                "calls": 200,
+                "milliseconds": 14.126268999999999
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id, p1.id, u.id\r\nLIMIT $2",
+                "calls": 200,
+                "milliseconds": 11.128168000000008
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 900,
+                "milliseconds": 8.849653000000005
+              },
+              {
+                "query": "SELECT s2.id, s2.created_at, s2.disabled, s2.levels_count, s2.modified_at, s2.parent_id, s2.path, s2.path_ids, s2.post_category_type_id, s2.post_type_id, s2.root_id, s2.slug, s2.slug_path, s2.tags, s2.title, s1.id, s1.id0, s1.id1, s1.id2\r\nFROM (\r\n    SELECT p.id, p0.id AS id0, p1.id AS id1, u.id AS id2\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    LEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\n    INNER JOIN users AS u ON p.user_id = u.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id, p1.id, u.id\r\n    LIMIT $2\r\n) AS s1\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s2 ON s1.id = s2.post_id\r\nORDER BY s1.id, s1.id0, s1.id1, s1.id2",
+                "calls": 200,
+                "milliseconds": 7.252074000000002
+              },
+              {
+                "query": "SELECT s1.id, s1.bool, s1.created_at, s1.date_time, s1.decimal, s1.float, s1.index, s1.int, s1.long, s1.meta_field_id, s1.model_id, s1.modified_at, s1.post_id, s1.string_short, s1.string_text, s1.type, s1.variant_id, s1.variants_ids, s1.id0, s1.created_at0, s1.description, s1.disabled, s1.hidden, s1.is_multiple, s1.is_nullable, s1.key, s1.max_value, s1.min_value, s1.model_name, s1.modified_at0, s1.options, s1.\"order\", s1.post_category_type_id, s1.post_type_id, s1.tags, s1.title, s1.type0, s1.user_type_id, s1.c, s1.c0, s0.id, s0.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s0\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s1 ON s0.id = s1.post_id\r\nORDER BY s0.id, s0.id0",
+                "calls": 100,
+                "milliseconds": 5.937894000000001
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility, p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 5.111223
+              },
+              {
+                "query": "UPDATE post_meta_values SET decimal = $1, modified_at = $2\r\nWHERE id = $3",
+                "calls": 100,
+                "milliseconds": 4.541776000000003
+              },
+              {
+                "query": "SELECT EXISTS (\r\n    SELECT $2\r\n    FROM posts AS p\r\n    WHERE p.id = $1)",
+                "calls": 200,
+                "milliseconds": 4.240588000000004
+              },
+              {
+                "query": "UPDATE post_meta_values SET modified_at = $1\r\nWHERE id = $2",
+                "calls": 200,
+                "milliseconds": 3.868950999999998
+              },
+              {
+                "query": "SELECT s.id, s.bool, s.created_at, s.date_time, s.decimal, s.float, s.index, s.int, s.long, s.meta_field_id, s.model_id, s.modified_at, s.post_id, s.string_short, s.string_text, s.type, s.variant_id, s.variants_ids, s.id0, s.created_at0, s.description, s.disabled, s.hidden, s.is_multiple, s.is_nullable, s.key, s.max_value, s.min_value, s.model_name, s.modified_at0, s.options, s.\"order\", s.post_category_type_id, s.post_type_id, s.tags, s.title, s.type0, s.user_type_id, s.c, s.c0, p.id, p0.id, p1.id, u.id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nINNER JOIN (\r\n    SELECT p2.id, p2.bool, p2.created_at, p2.date_time, p2.decimal, p2.float, p2.index, p2.int, p2.long, p2.meta_field_id, p2.model_id, p2.modified_at, p2.post_id, p2.string_short, p2.string_text, p2.type, p2.variant_id, p2.variants_ids, m.id AS id0, m.created_at AS created_at0, m.description, m.disabled, m.hidden, m.is_multiple, m.is_nullable, m.key, m.max_value, m.min_value, m.model_name, m.modified_at AS modified_at0, m.options, m.\"order\", m.post_category_type_id, m.post_type_id, m.tags, m.title, m.type AS type0, m.user_type_id, m.\"default\" AS c, m.variants AS c0\r\n    FROM post_meta_values AS p2\r\n    INNER JOIN meta_fields AS m ON p2.meta_field_id = m.id\r\n) AS s ON p.id = s.post_id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 2.9548339999999995
+              },
+              {
+                "query": "SELECT p3.post_id, p3.post_category_id, s2.id, s2.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s2\r\nINNER JOIN post_post_categories_entity AS p3 ON s2.id = p3.post_id\r\nORDER BY s2.id, s2.id0",
+                "calls": 100,
+                "milliseconds": 2.9529949999999996
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM user_roles AS u0\r\n    INNER JOIN roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 2.902227000000001
+              },
+              {
+                "query": "SELECT p.id, p.content, p.created_at, p.deleted_at, p.excerpt, p.lang_code, p.modified_at, p.post_type_id, p.slug, p.status_id, p.tags, p.title, p.user_id, p.xmin, p0.id, p0.created_at, p0.disabled, p0.enabled_features, p0.image_field_key, p0.modified_at, p0.options, p0.tags, p0.title, p0.type_name, p0.visibility\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nWHERE p.id = $1\r\nORDER BY p.id, p0.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 2.8528990000000003
+              },
+              {
+                "query": "SELECT p1.id, p1.color, p1.created_at, p1.modified_at, p1.\"order\", p1.post_type_id, p1.slug, p1.title, s.id, s.id0\r\nFROM (\r\n    SELECT p.id, p0.id AS id0\r\n    FROM posts AS p\r\n    INNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\n    WHERE p.id = $1\r\n    ORDER BY p.id, p0.id\r\n    LIMIT $2\r\n) AS s\r\nINNER JOIN post_statuses AS p1 ON s.id0 = p1.post_type_id\r\nORDER BY s.id, s.id0",
+                "calls": 100,
+                "milliseconds": 2.637504
+              },
+              {
+                "query": "SELECT s0.id, s0.created_at, s0.disabled, s0.levels_count, s0.modified_at, s0.parent_id, s0.path, s0.path_ids, s0.post_category_type_id, s0.post_type_id, s0.root_id, s0.slug, s0.slug_path, s0.tags, s0.title, p.id, p0.id, p1.id, u.id\r\nFROM posts AS p\r\nINNER JOIN post_types AS p0 ON p.post_type_id = p0.id\r\nLEFT JOIN post_statuses AS p1 ON p.status_id = p1.id\r\nINNER JOIN users AS u ON p.user_id = u.id\r\nINNER JOIN (\r\n    SELECT p4.id, p4.created_at, p4.disabled, p4.levels_count, p4.modified_at, p4.parent_id, p4.path, p4.path_ids, p4.post_category_type_id, p4.post_type_id, p4.root_id, p4.slug, p4.slug_path, p4.tags, p4.title, p3.post_id\r\n    FROM post_post_categories_entity AS p3\r\n    INNER JOIN post_categories AS p4 ON p3.post_category_id = p4.id\r\n) AS s0 ON p.id = s0.post_id\r\nWHERE p.id = ANY ($1) AND p0.type_name = $2\r\nORDER BY p.created_at DESC, p.id, p0.id, p1.id, u.id",
+                "calls": 100,
+                "milliseconds": 2.566201
+              },
+              {
+                "query": "UPDATE posts SET modified_at = $1\r\nWHERE id = $2 AND xmin = $3\r\nRETURNING xmin",
+                "calls": 100,
+                "milliseconds": 2.1857979999999997
+              },
+              {
+                "query": "SELECT f.id, f.created_at, f.file_ext, f.file_name, f.file_physical_path, f.file_size, f.file_virtual_path, f.folder_id, f.meta, f.modified_at, f.user_id\r\nFROM files AS f\r\nWHERE f.id = ANY ($1)\r\nORDER BY f.created_at DESC",
+                "calls": 100,
+                "milliseconds": 1.429587
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.2197180000000005
+              },
+              {
+                "query": "BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED",
+                "calls": 100,
+                "milliseconds": 0.2616969999999999
+              },
+              {
+                "query": "COMMIT",
+                "calls": 100,
+                "milliseconds": 0.07084699999999995
+              }
+            ]
+          }
+        ]
+      },
+      "current": {
+        "postgres": "15.19",
+        "posts": 100000,
+        "samples": 100,
+        "verification": {
+          "dataset": {
+            "rows": 100000,
+            "mismatches": 0,
+            "digest": "da09d8aeb0111e0fc376b82847020795"
+          },
+          "saved_dataset": {
+            "rows": 100000,
+            "mismatches": 0,
+            "digest": "ff44089a8d855154437a89dd8b8cb2af"
+          },
+          "card": "f94bf68868206e6c96cb9848b6d60adc65132992afa764be08875c756977dcda",
+          "grid": "145af8302cc4363a7563fa33dd936633d3ae1e25f8077daf877c4ad6c4f75445",
+          "saved_post": "bcf537adb4b7b83a84254acb74ddcc1a7de0418ec3944fb3b1532072ee19d45b"
+        },
+        "results": [
+          {
+            "operation": "card",
+            "p95_ms": 11.93,
+            "sql_per_request": 5.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 2.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "mean_ms_per_request": 6.188
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.054
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+                "mean_ms_per_request": 0.034
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "calls": 100,
+                "milliseconds": 618.8379319999999
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 200,
+                "milliseconds": 5.417661999999999
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.377488000000001
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.4946090000000003
+              }
+            ]
+          },
+          {
+            "operation": "grid",
+            "p95_ms": 117.24,
+            "sql_per_request": 5.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 2.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text",
+                "mean_ms_per_request": 104.418
+              },
+              {
+                "query": "DISCARD ALL",
+                "mean_ms_per_request": 0.063
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id FROM ( SELECT u.id FROM core.users AS u WHERE u.id = $1 ORDER BY u.id LIMIT $2 ) AS u1 INNER JOIN ( SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id FROM core.user_roles AS u0 INNER JOIN core.roles AS r ON u0.role_id = r.id ) AS s ON u1.id = s.user_id ORDER BY u1.id",
+                "mean_ms_per_request": 0.036
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post_grid($1::jsonb, $2::jsonb)::text",
+                "calls": 100,
+                "milliseconds": 10441.778682999999
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 200,
+                "milliseconds": 6.326616999999999
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.5919460000000005
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.756901
+              }
+            ],
+            "total_count": 3444,
+            "page_size": 20,
+            "meta_fields": [
+              "manufacturer",
+              "price",
+              "sku"
+            ]
+          },
+          {
+            "operation": "save",
+            "p95_ms": 44.63,
+            "sql_per_request": 21.0,
+            "commit_per_request": 0.0,
+            "discard_per_request": 8.0,
+            "slowest_sql": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "mean_ms_per_request": 12.725
+              },
+              {
+                "query": "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text",
+                "mean_ms_per_request": 8.482
+              },
+              {
+                "query": "SELECT cms.update_post( $1::jsonb, $2, $3::bigint, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb )",
+                "mean_ms_per_request": 4.567
+              }
+            ],
+            "commands": [
+              {
+                "query": "SELECT cms.read_post($1::jsonb, $2::uuid, $3::text, $4::text, $5)::text",
+                "calls": 200,
+                "milliseconds": 1272.4831939999995
+              },
+              {
+                "query": "SELECT cms.list_posts($1::jsonb, $2::jsonb)::text",
+                "calls": 100,
+                "milliseconds": 848.1773800000002
+              },
+              {
+                "query": "SELECT cms.update_post(\n    $1::jsonb, $2, $3::bigint, $4,\n    $5, $6, $7, $8, $9,\n    $10, $11, $12, $13::jsonb\n)",
+                "calls": 100,
+                "milliseconds": 456.73921100000007
+              },
+              {
+                "query": "SELECT cms.post_exists($1::jsonb, $2)",
+                "calls": 200,
+                "milliseconds": 103.58779700000005
+              },
+              {
+                "query": "DISCARD ALL",
+                "calls": 800,
+                "milliseconds": 35.778847999999975
+              },
+              {
+                "query": "SELECT cms.check_required_post_collection(NEW.id, $15)",
+                "calls": 100,
+                "milliseconds": 21.301295999999997
+              },
+              {
+                "query": "SELECT s.id, s.concurrency_stamp, s.created_at, s.is_active, s.modified_at, s.name, s.normalized_name, u1.id\r\nFROM (\r\n    SELECT u.id\r\n    FROM core.users AS u\r\n    WHERE u.id = $1\r\n    ORDER BY u.id\r\n    LIMIT $2\r\n) AS u1\r\nINNER JOIN (\r\n    SELECT r.id, r.concurrency_stamp, r.created_at, r.is_active, r.modified_at, r.name, r.normalized_name, u0.user_id\r\n    FROM core.user_roles AS u0\r\n    INNER JOIN core.roles AS r ON u0.role_id = r.id\r\n) AS s ON u1.id = s.user_id\r\nORDER BY u1.id",
+                "calls": 100,
+                "milliseconds": 3.3196509999999986
+              },
+              {
+                "query": "SELECT cms.check_required_post_collection(OLD.post_id, OLD.field_id)",
+                "calls": 100,
+                "milliseconds": 3.2895250000000003
+              },
+              {
+                "query": "SELECT u.id, u.about, u.access_failed_count, u.avatar_url, u.birth_date, u.concurrency_stamp, u.created_at, u.email, u.email_confirmed, u.first_name, u.gender, u.last_name, u.lockout_enabled, u.lockout_end, u.middle_name, u.modified_at, u.normalized_email, u.normalized_user_name, u.password_hash, u.phone_number, u.phone_number_confirmed, u.security_stamp, u.status, u.two_factor_enabled, u.user_name, u.user_type_id\r\nFROM core.users AS u\r\nWHERE u.id = $1\r\nORDER BY u.id\r\nLIMIT $2",
+                "calls": 100,
+                "milliseconds": 1.4893289999999997
+              },
+              {
+                "query": "SELECT $2 FROM ONLY \"cms\".\"posts\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",
+                "calls": 100,
+                "milliseconds": 1.3262639999999997
+              },
+              {
+                "query": "SELECT f.id, f.created_at, f.file_ext, f.file_name, f.file_physical_path, f.file_size, f.file_virtual_path, f.folder_id, f.meta, f.modified_at, f.user_id\r\nFROM files AS f\r\nWHERE f.id = ANY ($1)\r\nORDER BY f.created_at DESC",
+                "calls": 100,
+                "milliseconds": 1.0185580000000003
+              },
+              {
+                "query": "SELECT $3 FROM ONLY \"cms\".\"posts\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 AND \"post_type_id\" OPERATOR(pg_catalog.=) $2 FOR KEY SHARE OF x",
+                "calls": 100,
+                "milliseconds": 0.9999449999999999
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -91,6 +91,10 @@ def measure_grid(args, mars, path, target):
     assert all(post["metaColumns"].keys() == target["meta"].keys() for post in grid["items"])
     metrics, grids = measure(args, "grid", lambda _: mars.request("GET", path, capture_response=True))
     assert all(grid_fields(result) == grid for result in grids)
+    metrics.update({
+        "total_count": grid["totalCount"], "page_size": len(grid["items"]),
+        "meta_fields": sorted(target["meta"]),
+    })
     return metrics, fingerprint(grid)
 
 
@@ -110,6 +114,8 @@ def run(args):
     sql(args, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
     if sql(args, "SHOW pg_stat_statements.track") != "top":
         raise RuntimeError("The HTTP benchmark requires pg_stat_statements.track=top")
+    if sql(args, "SHOW synchronous_commit") != "on":
+        raise RuntimeError("The HTTP benchmark requires synchronous_commit=on")
     sql(args, "ANALYZE")
     card = f"/api/Post/{target['id']}"
     grid = "/api/Post/by-type/product/list/offset?" + urlencode([
@@ -133,7 +139,10 @@ def run(args):
         if version is not None:
             body["expectedVersion"] = version
         elapsed, data = mars.request("PUT", "/api/PostJson", body, capture_response=True)
-        version = json.loads(data).get("version")
+        saved_version = json.loads(data).get("version")
+        if version is not None:
+            assert saved_version is not None and saved_version > version
+        version = saved_version
         return elapsed, data
 
     card_metrics, cards = measure(args, "card", lambda _: mars.request("GET", card, capture_response=True))

@@ -197,7 +197,7 @@ public partial class ListPostGridFilterTests
         }
 
         await db.SavePostsWithMetaAsync(values, cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
         return (price.Key, manufacturer.Key);
 
         PostEntity Post(Guid id, string title) => new()

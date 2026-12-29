@@ -34,6 +34,9 @@ public class DynamicNodeMsgWrapper : DynamicObject
         {
             foreach (var prop in _payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
+                if (prop.GetIndexParameters().Length != 0)
+                    continue;
+
                 _allProperties[prop.Name] = prop;
                 _payloadProperties[prop.Name] = prop;
             }
@@ -49,6 +52,9 @@ public class DynamicNodeMsgWrapper : DynamicObject
             result = property.GetValue(target);
             return true;
         }
+
+        if (TryGetPayloadEntry(binder.Name, out result))
+            return true;
 
         // 2. Затем проверяем Context в NodeMsg
         var contextValue = _nodeMsg.Get(binder.Name);
@@ -173,6 +179,7 @@ public class DynamicNodeMsgWrapper : DynamicObject
     public bool HasProperty(string propertyName)
     {
         return _allProperties.ContainsKey(propertyName) ||
+               TryGetPayloadEntry(propertyName, out _) ||
                _nodeMsg.Get(propertyName) != null;
     }
 
@@ -213,7 +220,7 @@ public class DynamicNodeMsgWrapper : DynamicObject
             return property.GetValue(target);
         }
 
-        return _nodeMsg.Get(propertyName);
+        return TryGetPayloadEntry(propertyName, out var value) ? value : _nodeMsg.Get(propertyName);
     }
 
     // Индексатор для удобства
@@ -306,19 +313,14 @@ public class DynamicNodeMsgWrapper : DynamicObject
     // Получение корневого объекта (NodeMsg, Payload или Context)
     private object? GetRootObject(string rootName)
     {
-        // Проверяем свойства NodeMsg
-        if (_allProperties.TryGetValue(rootName, out var property))
-        {
-            var target = property.DeclaringType == typeof(NodeMsg) ? _nodeMsg : _payload;
-            return property.GetValue(target);
-        }
+        return GetValue(rootName);
+    }
 
-        // Проверяем Context
-        var contextValue = _nodeMsg.Get(rootName);
-        if (contextValue != null)
-            return contextValue;
-
-        return null;
+    private bool TryGetPayloadEntry(string propertyName, out object? value)
+    {
+        value = null;
+        return _payload is DynamicObject and IReadOnlyDictionary<string, object?> dictionary
+            && dictionary.TryGetValue(propertyName, out value);
     }
 
     // Получение значения свойства объекта
@@ -327,10 +329,13 @@ public class DynamicNodeMsgWrapper : DynamicObject
         if (obj == null)
             return null;
 
+        if (obj is IReadOnlyDictionary<string, object?> dictionary && dictionary.TryGetValue(propertyName, out var entry))
+            return entry;
+
         var type = obj.GetType();
         var property = type.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
 
-        if (property != null)
+        if (property != null && property.GetIndexParameters().Length == 0)
             return property.GetValue(obj);
 
         // Пробуем получить через индексатор или поле

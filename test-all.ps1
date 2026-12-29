@@ -62,7 +62,6 @@ $orderHint = @{
     'Mars.WebApiClient.Integration.Tests' = 86
     'ExternalServices.Integration.Tests'  = 30
     'Mars.SiteEngine.Integration.Tests'   = 25
-    'Test.Mars.MetaModelGenerator'        = 20
     'Mars.Datasource.Integration.Tests'   = 19
     'Mars.Plugin.Integration.Tests'       = 18
     'Mars.HttpSmartAuthFlow.Integration.Tests' = 17

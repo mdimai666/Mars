@@ -191,7 +191,7 @@ public class GetPostCategoryTests : ApplicationTests
 
         await ef.PostCategories.AddAsync(createdPostCategory);
         await ef.SaveChangesAsync();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         //Act
         var detail = await client.Request(_apiUrl, createdPostCategory.Id).GetJsonAsync<PostCategoryDetailResponse>();

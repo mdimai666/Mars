@@ -6,14 +6,13 @@ using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostTypes;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
-using Mars.MetaModelGenerator;
+using Mars.QueryLang.Services;
 using Mars.Test.Common.Constants;
 using Microsoft.Extensions.DependencyInjection;
-using Test.Mars.MetaModelGenerator.Fixtures;
 
-namespace Test.Mars.MetaModelGenerator;
+namespace Mars.Integration.Tests.Scenarios.QueryLang;
 
-public class ModelEfRequestRuntimeCompiledTests(ApplicationFixture appFixture) : MetaModelGeneratorTests(appFixture)
+public class CmsQueryScalarValueTests(ApplicationFixture appFixture) : ApplicationTests(appFixture)
 {
     [IntegrationTheory]
     [InlineData(MetaFieldType.Bool)]
@@ -26,10 +25,15 @@ public class ModelEfRequestRuntimeCompiledTests(ApplicationFixture appFixture) :
     [InlineData(MetaFieldType.Text)]
     [InlineData(MetaFieldType.Select)]
     [InlineData(MetaFieldType.SelectMany)]
-    public async Task Project_PostFromSql_ExposesTypedValue(MetaFieldType type)
+    public async Task Handle_CmsField_ReturnsTypedValue(MetaFieldType type)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var field = GenSourceCodeMasterTests.Field("typed_value", type);
+        var field = new MetaFieldDto
+        {
+            Id = Guid.NewGuid(), Key = "typed_value", Title = "Typed value", Type = type, IsNullable = true, Variants = [],
+            MaxValue = null, MinValue = null, Description = "", IsMultiple = false, Default = null,
+            Options = null, Order = 0, Tags = [], Hidden = false, Disabled = false, ModelName = null,
+        };
         var variants = new[] { Variant("first"), Variant("second") };
         if (type is MetaFieldType.Select or MetaFieldType.SelectMany)
             field = field with { Variants = variants };
@@ -53,8 +57,8 @@ public class ModelEfRequestRuntimeCompiledTests(ApplicationFixture appFixture) :
         using var scope = AppFixture.CreateCmsAdminScope();
         var types = scope.ServiceProvider.GetRequiredService<IPostTypeRepository>();
         var posts = scope.ServiceProvider.GetRequiredService<IPostRepository>();
-        var queryRepository = scope.ServiceProvider.GetRequiredService<IPostQueryRepository>();
-        const string typeName = "typed-value";
+        var queryLang = scope.ServiceProvider.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
+        var typeName = $"typed_value_{(int)type}";
         await types.Create(new()
         {
             TypeName = typeName, Title = "Typed value", Tags = [], EnabledFeatures = [], Disabled = false,
@@ -66,15 +70,11 @@ public class ModelEfRequestRuntimeCompiledTests(ApplicationFixture appFixture) :
             Tags = [], Content = null, Excerpt = null, LangCode = "", Status = null, CategoryIds = [], MetaValues = [configured.Query],
         }, cancellationToken);
 
-        var compiler = new RuntimeMetaTypeCompiler();
-        var typesByName = await compiler.Compile([new("TypedValueMto", typeof(PostQueryModel), [field], new())], null);
-        var modelType = typesByName["TypedValueMto"];
-        var rows = await queryRepository.ReadAsync(typeName, [postId], cancellationToken);
-
-        var projected = PostQueryProjection.Apply(rows, modelType).Cast<PostQueryModel>().Single();
-        projected.Id.Should().Be(postId);
-        projected.Title.Should().Be("Test post");
-        modelType.GetProperty(field.Key)!.GetValue(projected).Should().BeEquivalentTo(configured.Expected);
+        var result = await queryLang.Handle($"{typeName}.FirstOrDefault()", new(), cancellationToken);
+        var row = result.Should().BeOfType<PostQueryRow>().Which;
+        row.Post.Id.Should().Be(postId);
+        row.Post.Title.Should().Be("Test post");
+        row.Fields[field.Key].Should().BeEquivalentTo(configured.Expected);
     }
 
     private static MetaFieldVariantDto Variant(string key)

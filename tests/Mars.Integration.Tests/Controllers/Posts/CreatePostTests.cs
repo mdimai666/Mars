@@ -65,7 +65,7 @@ public sealed class CreatePostTests : ApplicationTests
         if (!postType.EnabledFeatures.Contains(PostTypeConstants.Features.Category))
             postType.EnabledFeatures.Add(PostTypeConstants.Features.Category);
         ef.SaveChanges();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValueCreateList = metaFields.Select(mf => _fixture.CreateSimpleCreateMetaValueRequest(mf.Id, mf.Type)).ToArray();
 

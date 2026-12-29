@@ -16,12 +16,17 @@ using Mars.Data.Entities;
 using Mars.Integration.Tests.Attributes;
 using Mars.Integration.Tests.Common;
 using Mars.Integration.Tests.Scenarios;
+using Mars.Nodes.Abstractions;
+using Mars.Nodes.Core;
 using Mars.QueryLang.Host.Services;
 using Mars.QueryLang.Services;
 using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
+using Mars.WebApp.Nodes.Host.Nodes;
+using Mars.WebApp.Nodes.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 
 namespace Mars.Integration.Tests.Handlers;
 
@@ -77,13 +82,14 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
             (_, i) => [new() { Type = EMetaFieldType.Int, Int = i / 2 }]);
         var services = AppFixture.ServiceProvider;
         var catalog = services.GetRequiredService<IMetaModelTypesLocator>();
-        catalog.InvalidateCompiledMetaMtoModels();
+        catalog.InvalidatePostTypeCatalog();
 
         var expected = posts.OrderByDescending(row => int.Parse(row.Slug[^3..]) / 2).ThenBy(row => row.Id)
             .Select(row => row.Id).ToArray();
         var ordered = $"{typeName}.OrderByDescending(price)";
         async Task<PostQueryModel[]> Page(string expression)
-            => ((IEnumerable<PostQueryModel>)(await _handler.Handle(expression, new(), cancellationToken))!).ToArray();
+            => ((IEnumerable<PostQueryRow>)(await _handler.Handle(expression, new(), cancellationToken))!)
+                .Select(row => row.Post).ToArray();
 
         (await Page(ordered)).Select(row => row.Id).Should().Equal(expected[..20]);
         (await Page(ordered + ".Take(100)")).Should().HaveCount(100);
@@ -94,7 +100,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var ascending = posts.OrderBy(row => int.Parse(row.Slug[^3..]) / 2).ThenBy(row => row.Id).Take(10);
         (await Page($"{typeName}.OrderBy(price).Take(10)")).Select(row => row.Id).Should().Equal(ascending.Select(row => row.Id));
         var last = await _handler.Handle($"{typeName}.FirstOrDefault(price == 62)", new(), cancellationToken);
-        last.Should().BeAssignableTo<PostQueryModel>().Which.Slug.Should().Be("querylang-page-124");
+        last.Should().BeOfType<PostQueryRow>().Which.Post.Slug.Should().Be("querylang-page-124");
         var contains = await Page($"""{typeName}.Where(p => p.Title.Contains("(100%) and _"))""");
         contains.Should().ContainSingle().Which.Id.Should().Be(expected[0]);
         (await _handler.Handle($"{typeName}.FirstOrDefault(price > 62)", new(), cancellationToken)).Should().BeNull();
@@ -102,7 +108,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         (await _handler.Handle($"{typeName}.Any(price > 62)", new(), cancellationToken)).Should().Be(false);
         (await _handler.Handle($"{typeName}.Any(price > 60)", new(), cancellationToken)).Should().Be(true);
 
-        // Check the Npgsql result before the generated CLR projection and relation loading.
+        // Check the page selected by PostgreSQL before the result rows and relations are assembled.
         var repository = services.GetRequiredService<CmsQueryRepository>();
         var definition = catalog.GetPostTypeById(type.Id)!;
         var request = new CmsQueryRepository.Query([new("price", ">=", 0)], "price", true, 10, 10, CmsQueryRepository.Result.List);
@@ -184,11 +190,9 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
 
         // Assert
         metaPostsObject.Should().NotBeNull();
-        var metaPosts = (metaPostsObject as IEnumerable<PostQueryModel>)!.ToArray();
-        metaPosts.Count().Should().Be(1);
-        metaPosts[0].Id.Should().Be(post.Id);
-        dynamic dMetaPost = metaPosts[0];
-        Assert.Equal("v1", dMetaPost.str1);
+        var result = metaPostsObject.Should().BeAssignableTo<IEnumerable<PostQueryRow>>().Which.Should().ContainSingle().Which;
+        result.Post.Id.Should().Be(post.Id);
+        result.Fields["str1"].Should().Be("v1");
     }
 
     [IntegrationFact]
@@ -208,9 +212,13 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         };
         var menuField = reference with { Id = Guid.NewGuid(), Key = "linked_menu", ModelName = "NavMenu" };
         var feedbackField = reference with { Id = Guid.NewGuid(), Key = "linked_feedback", ModelName = "Feedback" };
-        await postTypes.Create(Type("target", []), cancellationToken);
-        await postTypes.Create(Type("source", [reference, menuField, feedbackField]), cancellationToken);
-        var targetId = await posts.Create(Post("target", []), cancellationToken);
+        var userField = reference with { Id = Guid.NewGuid(), Key = "linked_user", ModelName = "User" };
+        var nestedField = reference with { Id = Guid.NewGuid(), Key = "nested_link", ModelName = "Post" };
+        await postTypes.Create(Type("target", [nestedField]), cancellationToken);
+        await postTypes.Create(Type("source", [reference, menuField, feedbackField, userField]), cancellationToken);
+        var nestedId = await posts.Create(Post("post", []), cancellationToken);
+        var targetId = await posts.Create(Post("target",
+            [ModifyMetaValueDetailQuery.GetBlank(nestedField) with { ModelId = nestedId }]), cancellationToken);
         var menuId = await menus.Create(new()
         {
             Id = null, Title = "Example menu", Slug = "relation-menu", Disabled = false, Tags = [], MenuItems = [],
@@ -226,20 +234,29 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
             ModifyMetaValueDetailQuery.GetBlank(reference) with { ModelId = targetId },
             ModifyMetaValueDetailQuery.GetBlank(menuField) with { ModelId = menuId },
             ModifyMetaValueDetailQuery.GetBlank(feedbackField) with { ModelId = createdFeedback.Id },
+            ModifyMetaValueDetailQuery.GetBlank(userField) with { ModelId = UserConstants.TestUserId },
         ]), cancellationToken);
-        services.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        services.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
-        var source = (PostQueryModel)(await _handler.Handle("source.FirstOrDefault()", new(), cancellationToken))!;
-        source.Id.Should().Be(sourceId);
-        source.GetType().GetProperty("linked_post")!.GetValue(source).Should().BeAssignableTo<PostQueryModel>().Which.Id.Should().Be(targetId);
-        source.GetType().GetProperty("linked_menu")!.GetValue(source).Should().BeOfType<NavMenuDetail>().Which.Id.Should().Be(menuId);
-        source.GetType().GetProperty("linked_feedback")!.GetValue(source).Should().BeNull();
+        var source = (PostQueryRow)(await _handler.Handle("source.FirstOrDefault()", new(), cancellationToken))!;
+        source.Post.Id.Should().Be(sourceId);
+        var related = source.Fields["linked_post"].Should().BeOfType<PostQueryRow>().Which;
+        related.Post.Id.Should().Be(targetId);
+        related.Fields["nested_linkId"].Should().Be(nestedId);
+        related.Fields["nested_link"].Should().BeNull();
+        source.Fields["linked_menu"].Should().BeOfType<NavMenuDetail>().Which.Id.Should().Be(menuId);
+        source.Fields["linked_feedbackId"].Should().BeNull();
+        source.Fields["linked_feedback"].Should().BeNull();
+        source.Fields["linked_user"].Should().BeOfType<PostQueryAuthor>().Which.Id.Should().Be(UserConstants.TestUserId);
 
         (await _handler.Handle("Feedbacks.Count()", new(), cancellationToken)).Should().Be(0);
         (await _handler.Handle("Feedbacks.Any()", new(), cancellationToken)).Should().Be(false);
         (await _handler.Handle("Feedbacks.FirstOrDefault()", new(), cancellationToken)).Should().BeNull();
 
         var adminHandler = services.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
+        var adminSource = (PostQueryRow)(await adminHandler.Handle("source.FirstOrDefault()", new(), cancellationToken))!;
+        adminSource.Fields["linked_feedbackId"].Should().Be(createdFeedback.Id);
+        adminSource.Fields["linked_feedback"].Should().BeOfType<FeedbackDetail>().Which.Id.Should().Be(createdFeedback.Id);
         var result = await adminHandler.Handle("Feedbacks.FirstOrDefault()", new(), cancellationToken);
         result.Should().BeOfType<FeedbackDetail>().Which.Id.Should().Be(createdFeedback.Id);
 
@@ -257,7 +274,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
     }
 
     [IntegrationFact]
-    public async Task Handle_DisabledPostType_AdminProjectsTypedRowWithoutPublishingTheModel()
+    public async Task Handle_DisabledPostType_AdminReadsFieldsWithoutPublishingTheType()
     {
         var ct = TestContext.Current.CancellationToken;
         const string typeName = "disabledproduct";
@@ -272,7 +289,7 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
         var admin = adminScope.ServiceProvider;
         var anonymous = anonymousScope.ServiceProvider;
         var catalog = anonymous.GetRequiredService<IMetaModelTypesLocator>();
-        catalog.InvalidateCompiledMetaMtoModels();
+        catalog.InvalidatePostTypeCatalog();
 
         var adminRepository = admin.GetRequiredService<IPostTypeRepository>();
         (await adminRepository.ListAllDetail(ct)).Should().Contain(item => item.Id == type.Id && item.Disabled);
@@ -280,13 +297,21 @@ public class QueryLangLinqDatabaseQueryHandlerTests : ApplicationTests
 
         var expression = $"""{typeName}.FirstOrDefault(str1 == "v0")""";
         var row = (await admin.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>().Handle(expression, new(), ct))
-            .Should().BeAssignableTo<PostQueryModel>().Which;
-        row.Id.Should().Be(posts.Single().Id);
-        row.GetType().GetProperty("str1")!.GetValue(row).Should().Be("v0");
+            .Should().BeOfType<PostQueryRow>().Which;
+        row.Post.Id.Should().Be(posts.Single().Id);
+        row.Fields["str1"].Should().Be("v0");
+
+        var node = new AppEntityReadNode { Expression = expression, ExpressionInput = NodeExpressionInput.String };
+        var runtime = Substitute.For<IRuntimeNodeScope>();
+        runtime.ServiceProvider.Returns(admin);
+        var message = new NodeMsg();
+        await new AppEntityReadNodeImpl(node, runtime, catalog).Execute(message, (_, _) => { },
+            new(Guid.NewGuid(), Guid.NewGuid(), 0, ct, 0));
+        message.Get<AppEntityReadRequestInfo>()!.EntityUri.ToString().Should().Be($"/Post/{typeName}");
+        message.Payload.Should().BeOfType<PostQueryRow>().Which.Post.Id.Should().Be(row.Post.Id);
 
         (await anonymous.GetRequiredService<IPostTypeRepository>().ListAllDetail(ct)).Should().NotContain(item => item.Id == type.Id);
         catalog.PostTypesDict().Should().NotContainKey(typeName);
-        catalog.MetaMtoModelsCompiledTypeDict.Should().NotContainKey(typeName);
         var publicQuery = anonymous.GetRequiredService<IQueryLangLinqDatabaseQueryHandler>();
         await Assert.ThrowsAsync<InvalidOperationException>(() => publicQuery.Handle(expression, new(), ct));
     }

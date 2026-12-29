@@ -63,7 +63,7 @@ public class CreatePostJsonTests : ApplicationTests
         postType.MetaFields = metaFields;
         ef.MetaFields.AddRange(metaFields);
         ef.SaveChanges();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValuesQuery = metaFields.Select(s => ModifyMetaValueDetailQuery.GetBlank(s.ToDto()).SetMetaValue(_fixture)).ToList();
 
@@ -136,7 +136,7 @@ public class CreatePostJsonTests : ApplicationTests
         postType.MetaFields = metaFields;
         ef.MetaFields.AddRange(metaFields);
         ef.SaveChanges();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
     }
 
     [IntegrationFact]

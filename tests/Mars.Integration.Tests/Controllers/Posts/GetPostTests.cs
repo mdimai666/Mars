@@ -188,7 +188,7 @@ public class GetPostTests : ApplicationTests
 
         await ef.Posts.AddAsync(createdPost);
         await ef.SaveChangesAsync();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         //Act
         var detail = await client.Request(_apiUrl, createdPost.Id).GetJsonAsync<PostDetailResponse>();

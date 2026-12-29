@@ -36,9 +36,7 @@ internal static class ProductDatasetCheck
             throw new InvalidOperationException("Unexpected price distribution.");
 
         var benchmark = new DatabaseQueryBenchmarkRun();
-        benchmark.Setup();
         await benchmark.Query();
-        benchmark.Setup();
         await benchmark.Query_AsNoTracking();
         await benchmark.Query_DynamicQuery();
 

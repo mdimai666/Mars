@@ -1,6 +1,7 @@
 using AutoFixture;
 using FluentAssertions;
 using Flurl.Http;
+using Mars.Cms.Abstractions.Services;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Cms.Contracts.PostJsons;
 using Mars.Cms.Contracts.Posts;
@@ -18,6 +19,7 @@ using Mars.Test.Common.Constants;
 using Mars.Test.Common.FixtureCustomizes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -31,6 +33,60 @@ public class UpdatePostTypeTests : ApplicationTests
 
     public UpdatePostTypeTests(ApplicationFixture appFixture) : base(appFixture)
     {
+    }
+
+    [IntegrationFact]
+    public async Task UpdatePostType_RenamesTypeAndEditsField_RefreshesPublicCatalog()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = AppFixture.GetClient();
+        var catalog = AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>();
+        const string oldName = "catalogproduct";
+        const string newName = "renamedproduct";
+        catalog.GetPostTypeByName(oldName).Should().BeNull();
+
+        var field = _fixture.Create<CreateMetaFieldRequest>() with
+        {
+            Id = Guid.NewGuid(), Key = "price", Title = "Price", Type = MetaFieldType.Int,
+            IsNullable = true, IsMultiple = false, ModelName = null, Options = null, Variants = null,
+            Default = null, MinValue = null, MaxValue = null,
+        };
+        var create = new CreatePostTypeRequest
+        {
+            Id = Guid.NewGuid(), TypeName = oldName, Title = "Catalog product", Tags = [],
+            PostStatusList = [], EnabledFeatures = [], Disabled = false, Visibility = PostTypeVisibility.Public,
+            MetaFields = [field],
+        };
+        var created = await client.Request(_apiUrl).PostJsonAsync(create, cancellationToken: ct)
+            .CatchUserActionError().ReceiveJson<PostTypeSummaryResponse>();
+        var original = catalog.GetPostTypeByName(oldName);
+        original.Should().NotBeNull();
+        original!.MetaFields.Should().ContainSingle().Which.Key.Should().Be("price");
+        catalog.GetPostTypeById(created.Id).Should().BeSameAs(original);
+
+        var edit = new UpdatePostTypeRequest
+        {
+            Id = created.Id, ExpectedVersion = original.Version, TypeName = newName, Title = create.Title, Tags = [],
+            PostStatusList = [], EnabledFeatures = [], Disabled = false, Visibility = PostTypeVisibility.Public,
+            MetaFields =
+            [
+                new()
+                {
+                    Id = field.Id, Key = "sale_price", Title = field.Title, Type = MetaFieldType.Long,
+                    IsNullable = true, IsMultiple = false, ModelName = null, Options = null, Variants = null,
+                    Default = null, MinValue = null, MaxValue = null, Description = "", Order = 0, Tags = [],
+                    Hidden = false, Disabled = false,
+                },
+            ],
+        };
+        await client.Request(_apiUrl).PutJsonAsync(edit, cancellationToken: ct).CatchUserActionError();
+
+        catalog.GetPostTypeByName(oldName).Should().BeNull();
+        var updated = catalog.GetPostTypeByName(newName);
+        updated.Should().NotBeNull();
+        updated!.MetaFields.Should().ContainSingle().Which.Should().Match<Mars.Cms.Abstractions.Dto.MetaFields.MetaFieldDto>(
+            item => item.Id == field.Id && item.Key == "sale_price" && item.Type == MetaFieldType.Long);
+        catalog.GetPostTypeById(created.Id).Should().BeSameAs(updated);
     }
 
     [IntegrationFact]

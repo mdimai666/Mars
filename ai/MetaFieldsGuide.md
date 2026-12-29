@@ -45,8 +45,8 @@
 - **Поле Query**: хранится только определение — `Options` →
   `MetaFieldQueryDefinition` (`target` + `backReferenceKey`, резерв `filter`);
   значение резолвится батчем на чтении (`MetaQueryFieldResolver` →
-  `PostJsonService.FillQueryFieldsAsync`). Исключено из Mto-генерации,
-  хранимых значений, дефолтов/бланков. Единственный режим — пресет «обратная
+  `PostJsonService.FillQueryFieldsAsync`). В строках результата `ef` поле отсутствует.
+  Хранимые значения, дефолты и бланки для него не создаются. Единственный режим — пресет «обратная
   связь»; текст запроса — в бэклоге.
 - **`Options` jsonb** — точка расширения поля без миграций. Известные ключи:
   `editor`, `validators`, `generator`, `kind`, `removeMode`, `uploadFolder`,
@@ -226,7 +226,9 @@
 | `cms.read_post`, `cms.read_post_grid`, `cms.query_content` | Карточка с `meta_values`, страница грида и выборка QueryLang с проверкой видимости. Внутренняя функция `cms.read_post_meta_values` собирает строки из типизированных источников. |
 | `cms.delete_posts` | Удаление набора с проверкой прав и версий в одной транзакции. Отказ доступа — `42501 / cms_access`. |
 
-Шаблоны и Nodes используют QueryLang, например `ef.product.OrderByDescending(CreatedAt).Take(10)`. Права применяются до пагинации и агрегатов.
+Шаблоны используют `ef.product.OrderByDescending(CreatedAt).Take(10)`. В `AppEntityReadNode`
+указывают `product.OrderByDescending(CreatedAt).Take(10)`. Права применяются до пагинации
+и агрегатов. [Синтаксис QueryLang и чтение результата](../docs/dev_docs/AppFront/Handlebars/Expressions.md#querylang-для-cms).
 
 ## Решения и конвенции — чего придерживаться
 
@@ -315,9 +317,7 @@
 
 ### Отложено с привязкой к другим инициативам
 
-- Ветвление Mto/генераторов по `IsMultiple` (одинарная навигация против
-  коллекции) — с приходом упрощения генераторов.
-- Переработка MetaModelGenerator/QueryLang — до отдельного решения.
+- Представление коллекции связанных записей в QueryLang для метаполей с `IsMultiple`.
 
 ### Вектор развития
 

@@ -1,5 +1,6 @@
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Cms.Abstractions.Dto.PostTypes;
+using Mars.Cms.Abstractions.Repositories;
 using Mars.Contracts.Models;
 
 namespace Mars.Cms.Abstractions.Services;
@@ -15,18 +16,13 @@ public interface IMetaModelTypesLocator
     IMetaRelationModelProviderHandler? GetMetaRelationModelProvider(string modelName, IServiceProvider serviceProvider);
     IReadOnlyCollection<MetaRelationModel> AllMetaRelationsStructure(IServiceProvider serviceProvider);
 
-    void InvalidateCompiledMetaMtoModels();
-    IReadOnlyDictionary<string, MtoModelInfo> MetaMtoModelsCompiledTypeDict { get; }
-    void UpdateMetaModelMtoRuntimeCompiledTypes();
-    void TryUpdateMetaModelMtoRuntimeCompiledTypes();
-    Task<string> MetaTypesSourceCode(string lang = "csharp");
-    MetaModelSourceResult? ResolveEntityNameToSourceUri(string entityName);
+    void InvalidatePostTypeCatalog();
+    Task<MetaModelSourceResult?> ResolveEntitySource(string entityName, IPostTypeRepository postTypes, CancellationToken cancellationToken);
 }
 
 public record MetaModelSourceResult
 {
     public required SourceUri EntityUri { get; init; }
-    public required Type MetaEntityModelType { get; init; }
-    public required Type BaseEntityType { get; init; }
-    public required bool IsMetaType { get; init; }
+    public required Type ModelType { get; init; }
+    public PostTypeDetail? PostType { get; init; }
 }

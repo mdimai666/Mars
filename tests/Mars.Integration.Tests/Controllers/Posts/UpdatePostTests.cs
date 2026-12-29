@@ -57,7 +57,7 @@ public sealed class UpdatePostTests : ApplicationTests
         if (!postType.EnabledFeatures.Contains(PostTypeConstants.Features.Category))
             postType.EnabledFeatures.Add(PostTypeConstants.Features.Category);
         await ef.SavePostsWithMetaAsync(metaValues);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValueUpdates = metaValues.Select((mv, i) => _fixture.UpdateSimpleCreateMetaValueRequest(i != 0 ? mv.Id : Guid.NewGuid(), mv.MetaField.Id, mv.MetaField.Type)).ToArray();
 
@@ -124,7 +124,7 @@ public sealed class UpdatePostTests : ApplicationTests
         db.Posts.Add(product);
         db.MetaFields.Add(price);
         await db.SavePostsWithMetaAsync([new() { Post = product, MetaField = price, Type = price.Type, Decimal = 10m }], ct);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var first = await OpenFormAsync();
         var second = await OpenFormAsync();

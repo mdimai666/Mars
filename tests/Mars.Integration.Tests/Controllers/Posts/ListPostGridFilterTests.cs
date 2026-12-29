@@ -59,7 +59,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         await ef.MetaFields.AddRangeAsync(codeField, numField);
         await ef.SaveChangesAsync();
         ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         return (codeField.Key, numField.Key);
     }
@@ -331,7 +331,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         };
         db.MetaFields.Add(field);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         await UpdatePriceAsync(first, 12.25m);
         await UpdatePriceAsync(second, 30.5m);
@@ -420,7 +420,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         };
         db.MetaFields.Add(stockField);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var first = await CreatePostAsync(client, $"{marker} A", "draft", Values("FRESH", 2));
         var second = await CreatePostAsync(client, $"{marker} B", "draft", Values("fresh", 100));
@@ -484,7 +484,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         db.PostTypes.Add(manufacturer);
         db.MetaFields.AddRange(relation, price);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var target = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
         {
@@ -576,7 +576,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         db.PostTypes.Add(maker);
         db.MetaFields.AddRange(oldPrice, newPrice, relation);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var manufacturer = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
         {
@@ -671,7 +671,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         db.Files.AddRange(document, replacement, image);
         db.MetaFields.AddRange(attachment, cover, relatedFile);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var created = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
         {
@@ -756,7 +756,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         };
         db.MetaFields.AddRange(state, labels);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var created = await client.Request("/api/PostJson").PostJsonAsync(new CreatePostJsonRequest
         {
@@ -864,7 +864,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
         };
         db.MetaFields.Add(prices);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var id = await CreatePostAsync(client, $"{marker} A", "draft", Values(100m, 120m, 100m));
         var blankId = await CreatePostAsync(client, $"{marker} B", "draft", null);
@@ -938,7 +938,7 @@ public partial class ListPostGridFilterTests : ApplicationTests
             Type = field.Type, Index = index, Decimal = price,
         }));
         db.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         PostGridFilter[] filters =
         [

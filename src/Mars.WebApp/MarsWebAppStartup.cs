@@ -12,7 +12,6 @@ using Mars.Excel.Host;
 using Mars.Forms.Abstractions;
 using Mars.Identity.Host;
 using Mars.Media.Host;
-using Mars.MetaModelGenerator;
 using Mars.Nodes.Host;
 using Mars.Nodes.Workspace;
 using Mars.Notifications.Host;
@@ -109,7 +108,6 @@ public static class MarsWebAppStartup
                         .AddMarsMedia()
                         .AddMarsCms()
                         .AddMarsQueryLang()
-                        .AddMetaModelGenerator()
                         .AddMarsXActionsHost()
                         .AddMarsServer(builder.Environment)
                         .AddPostgresDistributedCache(builder.Configuration)

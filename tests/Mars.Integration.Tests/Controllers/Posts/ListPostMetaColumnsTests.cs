@@ -126,7 +126,7 @@ public class ListPostMetaColumnsTests : ApplicationTests
             },
         ]);
         ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var request = new ListPostQueryRequest
         {

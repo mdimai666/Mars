@@ -12,6 +12,5 @@ public interface IDatabaseEntityTypeCatalogService
 public record EntitySourceResult
 {
     public required SourceUri EntityUri { get; init; }
-    public required Type MetaEntityModelType { get; init; }
-    public required bool IsMetaType { get; init; }
+    public required Type ModelType { get; init; }
 }

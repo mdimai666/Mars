@@ -50,7 +50,7 @@ public sealed class UpdatePostCategoryTests : ApplicationTests
         ef.PostCategories.Add(createdPostCategory);
         ef.SaveChanges();
         AppFixture.ServiceProvider.GetRequiredService<IPostCategoryMetaLocator>().InvalidateCache();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValueUpdates = metaValues.Select((mv, i) => _fixture.UpdateSimpleCreateMetaValueRequest(i != 0 ? mv.Id : Guid.NewGuid(), mv.MetaField.Id, mv.MetaField.Type)).ToArray();
 

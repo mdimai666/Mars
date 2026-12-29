@@ -141,6 +141,6 @@ public sealed class PostJsonMetaTests : BaseWebApiClientTests
         postType.MetaFields = metaFields;
         ef.MetaFields.AddRange(metaFields);
         ef.SaveChanges();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
     }
 }

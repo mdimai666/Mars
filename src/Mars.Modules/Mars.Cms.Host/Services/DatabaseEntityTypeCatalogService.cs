@@ -54,7 +54,7 @@ public class DatabaseEntityTypeCatalogService : IDatabaseEntityTypeCatalogServic
         var byName = new Dictionary<string, EntitySourceResult>(StringComparer.Ordinal);
         foreach (var source in _cms.Concat(core))
         {
-            var result = new EntitySourceResult { EntityUri = "/" + source.Name, IsMetaType = false, MetaEntityModelType = source.Model };
+            var result = new EntitySourceResult { EntityUri = "/" + source.Name, ModelType = source.Model };
             byUri.Add(result.EntityUri, result);
             byName[source.Name] = result;
             byName[source.Plural] = result;

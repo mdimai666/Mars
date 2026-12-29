@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Mars.Cms.Host.Controllers;
 using Mars.Cms.Host.XActions.ContentRecipes;
 using Mars.Core.Exceptions;
 using Mars.Integration.Tests.Attributes;
@@ -91,7 +90,7 @@ public class InjectActTests : BaseWebApiClientTests
     {
         //Arrange
         var client = GetWebApiClient();
-        var linkId = nameof(GenSourceCodeController.MetaTypesSourceCode) + "+csharp";
+        const string linkId = "Feedback.DownloadExcelList";
 
         //Act
         var result = await client.Act.Inject(linkId);

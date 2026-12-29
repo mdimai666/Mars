@@ -234,7 +234,6 @@ public class MyHandlebarsHelpBlock
         }
 
         var entities = _databaseEntityTypeCatalogService.ListEntities()
-                .Where(e => !e.IsMetaType)
                 .Select(e => e.EntityUri.Root!)
                 .Distinct()
                 .OrderBy(name => name);

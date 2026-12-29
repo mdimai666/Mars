@@ -55,7 +55,7 @@ public class UpdatePostJsonTests : ApplicationTests
             new() { Post = product, MetaField = price, Type = price.Type, Decimal = 10m },
             new() { Post = product, MetaField = sku, Type = sku.Type, StringShort = "keep-sku" },
         ], ct);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
         var request = new UpdatePostJsonRequest
         {
             Id = product.Id, ExpectedVersion = product.Version, Type = type.TypeName, Title = product.Title,
@@ -130,7 +130,7 @@ public class UpdatePostJsonTests : ApplicationTests
         });
         ef.Posts.Add(createdPost);
         await ef.SavePostsWithMetaAsync(metaValues);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValuesQuery = metaValues.Select(s => ModifyMetaValueDetailQuery.GetBlank(s.MetaField!.ToDto(), s.Id).SetMetaValue(_fixture)).ToList();
         var metaValuesUpdateList = metaValuesQuery.ToDictionary(s => s.MetaField.Key, s => (JsonNode)JsonValue.Create(s.GetValueSimple())!);
@@ -194,7 +194,7 @@ public class UpdatePostJsonTests : ApplicationTests
         postType.MetaFields = metaFields;
         ef.MetaFields.AddRange(metaFields);
         ef.SaveChanges();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValues = metaFields.ConvertAll(mf =>
         {

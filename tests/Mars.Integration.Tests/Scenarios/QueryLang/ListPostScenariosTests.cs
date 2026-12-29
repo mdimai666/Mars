@@ -30,11 +30,11 @@ public class ListPostScenariosTests : ApplicationTests
             4,
             (post, i) => post.Slug = $"post-{i}",
             (_, i) => [new() { Type = EMetaFieldType.Bool, Bool = i == 1 || i == 2 }]);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
-        var result = (IEnumerable<PostQueryModel>)(await _queryLang.Handle(
+        var result = (IEnumerable<PostQueryRow>)(await _queryLang.Handle(
             $"{typeName}.Where(pinned == true).OrderByDescending(Slug).Take(2)", new(), default))!;
 
-        result.Select(post => post.Slug).Should().Equal("post-2", "post-1");
+        result.Select(row => row.Post.Slug).Should().Equal("post-2", "post-1");
     }
 }

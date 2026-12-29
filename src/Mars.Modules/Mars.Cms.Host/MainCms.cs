@@ -49,7 +49,7 @@ public static class MainCms
 
         services.AddScoped<IMetaFieldMaterializerService, MetaFieldMaterializerService>();
         services.AddScoped<IMetaQueryFieldResolver, MetaQueryFieldResolver>();
-        services.AddScoped<IMtoRelationMaterializer, MtoRelationMaterializer>();
+        services.AddScoped<IPostQueryRelationMaterializer, PostQueryRelationMaterializer>();
         services.AddScoped<IPostMetaColumnsService, PostMetaColumnsService>();
         services.AddScoped<IMetaValuesValidator, MetaValuesValidator>();
         services.AddKeyedScoped<IMetaValueUniquenessProvider, PostMetaValueUniquenessProvider>(MetaValueOwnerCatalog.Post)
@@ -152,12 +152,6 @@ public static class MainCms
             .Label(AppRes.DownloadExcel)
             .Category("Обратная связь")
             .Link($"/api/Feedback/{nameof(FeedbackController.DownloadExcel)}"));
-
-        actionManager.Add(a => a
-            .Id(nameof(GenSourceCodeController.MetaTypesSourceCode) + "+csharp")
-            .Label("Просмотр кода C#")
-            .Category("Разработка")
-            .Link($"/api/GenSourceCode/{nameof(GenSourceCodeController.MetaTypesSourceCode)}?lang=csharp"));
 
         return app;
     }

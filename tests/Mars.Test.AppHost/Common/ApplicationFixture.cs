@@ -250,7 +250,7 @@ public class ApplicationFixture : IAsyncLifetime
 
         Catalog = new TestEntityRefs(postTypes, userTypes, postCategoryTypes);
 
-        ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
         ServiceProvider.GetRequiredService<IPostCategoryMetaLocator>().InvalidateCache();
         ServiceProvider.GetRequiredService<IUserMetaLocator>().InvalidateCache();
     }

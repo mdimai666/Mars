@@ -45,7 +45,7 @@ public class NodeEntityQueryBuilder
                 EntityName = prop.EntityUri.Root!,
                 Group = groupName(prop.EntityUri.Root!),
                 Title = prop.EntityUri.Root!,
-                Methods = CmsQueryRepository.Supports(prop.MetaEntityModelType) ? _cmsSignatures : _signatures
+                Methods = CmsQueryRepository.Supports(prop.ModelType) ? _cmsSignatures : _signatures
             });
         }
 

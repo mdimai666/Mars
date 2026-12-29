@@ -37,7 +37,7 @@
 
 Cms, Media, Identity, Notifications, SiteEngine (+ Handlebars, Templators), Options, XActions,
 SSO, Scheduler, Docker, Excel, QueryLang, AiChat, SemanticKernel, TemplateEngines
-(Host + Providers.Handlebars/Scriban), WebApp.Nodes, MetaModelGenerator, CommandLine.
+(Host + Providers.Handlebars/Scriban), WebApp.Nodes, CommandLine.
 
 `src/Mars.Nodes` — `Mars.Nodes.Core` (+ `.Core.Implements`), `Contracts` (wire-DTO нод:
 `NodeTaskJob/`, `Nodes/`, `Hubs/`), `Abstractions`, `Expressions` (резолвер выражений), `Host`,
@@ -103,7 +103,6 @@ Query-объекты и маппинги лежат в `Abstractions` (не в `
 Точечные примечания/исключения (зафиксированы 2026-09):
 
 - `Mars.QueryLang`: базовый проект без суффикса играет роль `.Abstractions` (интерфейсы сервисов + общие парсеры), отдельного `.Abstractions` нет. Wire-модели сигнатур LINQ-методов (`LinqMethodSignature`, `LinqMethodParameter`, `MethodHelperInfo`) — в `Mars.QueryLang.Contracts`; на него ссылается `Mars.Nodes.Core` (модели `EntityQuery`), потребители — `Mars.WebApp.Nodes.Host/Front`.
-- `Mars.QueryLang.Host` → `Mars.MetaModelGenerator`: допустимо, пока MetaModelGenerator не разделён на Contracts/Abstractions/Host.
 
 ## Как добавлять новый модуль
 

@@ -74,7 +74,7 @@ internal static class ProductDataset
         }
 
         await db.Database.ExecuteSqlRawAsync("ANALYZE cms.posts; ANALYZE public.meta_fields; ANALYZE cms.post_meta_values;");
-        fixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        fixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
     }
 
     private static MetaFieldEntity CreateField(int index)

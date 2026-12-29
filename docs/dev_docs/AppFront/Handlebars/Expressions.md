@@ -47,14 +47,30 @@
 
 ```hbs
 {{#context}}
-products = ef.Product.Where(Price >= 100).OrderBy(Price).Take(10)
+products = ef.Product.Where(price >= 100).OrderBy(price).Take(10)
 post = ef.post.FirstOrDefault(Slug == Slug)
 total = ef.post.Count()
 paginator = Paginator(total, 10)
 offset == paginator.Skip
 posts = ef.post.OrderByDescending(CreatedAt).Skip(offset).Take(10)
 {{/context}}
+{{#each products}}
+  {{Title}} — {{price}}{{#if related_post}} ({{related_post.Title}}){{/if}}
+{{/each}}
 ```
+
+В Scriban запрос выполняет функция `context`.
+
+```scriban
+{{ context 'products = ef.Product.Where(price >= 100).OrderBy(price).Take(10)' }}
+{{ for product in products }}
+  {{ product.Title }} — {{ product.price }}{{ if product.related_post }} ({{ product.related_post.Title }}){{ end }}
+{{ end }}
+```
+
+В шаблонах используйте `Title` для заголовка и точные ключи из определения типа для метаполей.
+`AppEntityReadNode` принимает выражение `Product.Where(price >= 100).Take(10)` без префикса
+`ef.`. В следующем узле доступно `msg.Payload[0].price`.
 
 PostgreSQL фильтрует, сортирует и ограничивает строки до загрузки моделей.
 В `Where` можно сравнить поле с литералом или переменной контекста
@@ -86,6 +102,30 @@ PostgreSQL фильтрует, сортирует и ограничивает с
 операции за пределами этого набора вызывают ошибку в CMS-запросах. Для сложных
 сценариев используйте Nodes. Источники ядра и Media используют прежний набор
 операций QueryLang.
+
+### Результат именованного типа в C#
+
+Для именованного типа CMS `IQueryLangLinqDatabaseQueryHandler` возвращает `PostQueryRow` или список таких строк.
+Типизированные поля поста доступны через `Post`, а метаполя через `Fields` по исходным ключам.
+Для ссылки `related_post` идентификатор доступен по ключу `related_postId`.
+
+```csharp
+using Mars.Cms.Abstractions.Dto.Posts;
+
+if (await queryLang.Handle("Product.FirstOrDefault(price >= 100)", new(), cancellationToken)
+    is PostQueryRow product)
+{
+    var title = product.Post.Title;
+    var price = product.Fields["price"];
+}
+```
+
+Результат запроса предназначен для чтения. Для преобразования данных в следующем узле
+сформируйте новый payload. Генерация CLR-моделей CMS и экспорт C# из API и админки удалены.
+
+В JSON от `HttpResponseNode` базовое свойство `Title` записывается как `title`, а ключи
+метаполей сохраняют регистр. При коллизии метаполя `title` с заголовком поста JSON содержит
+заголовок. Метаполе `title` остаётся доступно по точному ключу в шаблонах, Nodes и `Fields`.
 
 ## Context Block
 

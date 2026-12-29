@@ -1,11 +1,9 @@
 using System.Collections.Frozen;
-using System.Collections.Immutable;
-using FluentValidation;
 using Mars.Cms.Abstractions.Dto.MetaFields;
+using Mars.Cms.Abstractions.Dto.Posts;
 using Mars.Cms.Abstractions.Dto.PostTypes;
 using Mars.Cms.Abstractions.Repositories;
 using Mars.Cms.Abstractions.Services;
-using Mars.Core.Extensions;
 using Mars.Server.Abstractions.Extensions;
 using Mars.Server.Abstractions.Startup;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,21 +12,21 @@ namespace Mars.Cms.Host.Services;
 
 internal class MetaModelTypesLocator : IMetaModelTypesLocator, IMarsAppLifetimeService
 {
-    private FrozenDictionary<string, PostTypeInfo>? _postTypes;
-    private Dictionary<Guid, string>? _postTypesById;
+    private sealed record PostTypeCatalog(
+        FrozenDictionary<string, PostTypeDetail> ByName,
+        FrozenDictionary<Guid, PostTypeDetail> ById);
+
+    private readonly Lock _catalogLock = new();
+    private Task<PostTypeCatalog>? _catalog;
     private readonly IServiceScopeFactory _scopeFactory;
-    private readonly IMetaEntityTypeProvider _metaEntityTypeProvider;
     private readonly IDatabaseEntityTypeCatalogService _databaseEntityTypeCatalogService;
-    private SemaphoreSlim _lockPostTypes = new(1, 1);
     private IReadOnlyDictionary<string, Type>? _metaRelationModelProviderDict;
 
     public MetaModelTypesLocator(IServiceScopeFactory serviceScopeFactory,
                                 IServiceCollection serviceCollection,
-                                IMetaEntityTypeProvider metaEntityTypeProvider,
                                 IDatabaseEntityTypeCatalogService databaseEntityTypeCatalogService)
     {
         _scopeFactory = serviceScopeFactory;
-        _metaEntityTypeProvider = metaEntityTypeProvider;
         _databaseEntityTypeCatalogService = databaseEntityTypeCatalogService;
 
         _metaRelationModelProviderDict ??= serviceCollection.Where(x => x.IsKeyedService
@@ -39,67 +37,36 @@ internal class MetaModelTypesLocator : IMetaModelTypesLocator, IMarsAppLifetimeS
                                 .ToDictionary(g => (string)g.ServiceKey!, g => g.ServiceType);
     }
 
-    private async Task<FrozenDictionary<string, PostTypeInfo>> GetPostTypes()
+    private Task<PostTypeCatalog> GetCatalogAsync()
     {
-        try
+        lock (_catalogLock)
         {
-            await _lockPostTypes.WaitAsync(1000);
-            _postTypesById = [];
+            // Synchronous catalog readers must be able to wait on a load without blocking its continuations.
+            if (_catalog is null || _catalog.IsFaulted || _catalog.IsCanceled)
+                _catalog = Task.Run(ReadCatalogAsync);
 
-            var types = await _scopeFactory.ExecuteScopedAsync((IPostTypeRepository repo) => repo.ListPublicDetail(CancellationToken.None));
-            return types.ToFrozenDictionary(s => s.TypeName, s =>
-            {
-                _postTypesById.Add(s.Id, s.TypeName);
-                return new PostTypeInfo
-                {
-                    PostType = s
-                };
-            });
-        }
-        finally
-        {
-            _lockPostTypes.Release();
+            return _catalog;
         }
     }
 
-    public PostTypeDetail? GetPostTypeById(Guid id)
+    private async Task<PostTypeCatalog> ReadCatalogAsync()
     {
-        _postTypes ??= GetPostTypes().ConfigureAwait(false).GetAwaiter().GetResult();
-
-        var name = _postTypesById!.GetValueOrDefault(id);
-        if (name == null) return null;
-
-        return _postTypes.GetValueOrDefault(name)?.PostType;
+        var types = await _scopeFactory.ExecuteScopedAsync((IPostTypeRepository repo) => repo.ListPublicDetail(CancellationToken.None))
+            .ConfigureAwait(false);
+        return new(types.ToFrozenDictionary(type => type.TypeName), types.ToFrozenDictionary(type => type.Id));
     }
 
-    public PostTypeDetail? GetPostTypeByName(string postTypeName)
-    {
-        _postTypes ??= GetPostTypes().ConfigureAwait(false).GetAwaiter().GetResult();
-        return _postTypes.GetValueOrDefault(postTypeName)?.PostType;
-    }
+    private PostTypeCatalog GetCatalog() => GetCatalogAsync().GetAwaiter().GetResult();
 
-    public bool ExistPostType(Guid id)
-    {
-        _postTypes ??= GetPostTypes().ConfigureAwait(false).GetAwaiter().GetResult();
-        return _postTypesById.ContainsKey(id);
-    }
+    public PostTypeDetail? GetPostTypeById(Guid id) => GetCatalog().ById.GetValueOrDefault(id);
 
-    public bool ExistPostType(string postTypeName)
-    {
-        _postTypes ??= GetPostTypes().ConfigureAwait(false).GetAwaiter().GetResult();
-        return _postTypes.ContainsKey(postTypeName);
-    }
+    public PostTypeDetail? GetPostTypeByName(string postTypeName) => GetCatalog().ByName.GetValueOrDefault(postTypeName);
 
-    public IReadOnlyDictionary<string, PostTypeDetail> PostTypesDict()
-    {
-        _postTypes ??= GetPostTypes().ConfigureAwait(false).GetAwaiter().GetResult();
-        return _postTypes.ToDictionary(s => s.Key, s => s.Value.PostType);
-    }
+    public bool ExistPostType(Guid id) => GetCatalog().ById.ContainsKey(id);
 
-    private async Task InitializeCache()
-    {
-        _postTypes ??= await GetPostTypes();
-    }
+    public bool ExistPostType(string postTypeName) => GetCatalog().ByName.ContainsKey(postTypeName);
+
+    public IReadOnlyDictionary<string, PostTypeDetail> PostTypesDict() => GetCatalog().ByName;
 
     public IReadOnlyCollection<string> ListMetaRelationModelProviderKeys()
     {
@@ -128,79 +95,31 @@ internal class MetaModelTypesLocator : IMetaModelTypesLocator, IMarsAppLifetimeS
         return list;
     }
 
-    public void InvalidateCompiledMetaMtoModels()
+    public void InvalidatePostTypeCatalog()
     {
-        _postTypes = null;
-        _metaMtoModelsCompiledTypeDict = null;
-        _metaMtoModelsCompiledSourceCode = null;
-
-        //TODO: для PostType добавить VersionToken. B повесить хук, который инвалидирует при изменении
+        lock (_catalogLock)
+            _catalog = null;
     }
 
-    private IReadOnlyDictionary<string, MtoModelInfo>? _metaMtoModelsCompiledTypeDict;
-    private string? _metaMtoModelsCompiledSourceCode = null;
-
-    public IReadOnlyDictionary<string, MtoModelInfo> MetaMtoModelsCompiledTypeDict => _metaMtoModelsCompiledTypeDict ?? ImmutableDictionary<string, MtoModelInfo>.Empty;
-
-    private object _metaMtoModelsCompiledTypeDictLock = new();
-
-    public void UpdateMetaModelMtoRuntimeCompiledTypes()
-    {
-        var result = _metaEntityTypeProvider.GenerateMetaTypes().ConfigureAwait(false).GetAwaiter().GetResult();
-
-        _metaMtoModelsCompiledTypeDict = result.ToDictionary(s => s.KeyName);
-    }
-
-    public async Task<string> MetaTypesSourceCode(string lang = "csharp")
-    {
-        if (lang != "csharp") throw new NotImplementedException("support only 'csharp' is now");
-
-        if (_metaMtoModelsCompiledSourceCode == null)
-        {
-            _metaMtoModelsCompiledSourceCode = await _metaEntityTypeProvider.GenerateMetaTypesSourceCode();
-        }
-
-        return _metaMtoModelsCompiledSourceCode;
-    }
-
-    /// <summary>
-    /// Update only if doct is NULL
-    /// </summary>
-    public void TryUpdateMetaModelMtoRuntimeCompiledTypes()
-    {
-        if (_metaMtoModelsCompiledTypeDict is not null) return;
-
-        lock (_metaMtoModelsCompiledTypeDictLock)
-        {
-            if (_metaMtoModelsCompiledTypeDict is null)
-            {
-                UpdateMetaModelMtoRuntimeCompiledTypes();
-            }
-        }
-    }
-
-    public MetaModelSourceResult? ResolveEntityNameToSourceUri(string entityName)
+    public async Task<MetaModelSourceResult?> ResolveEntitySource(string entityName, IPostTypeRepository postTypes,
+        CancellationToken cancellationToken)
     {
         var databaseEntity = _databaseEntityTypeCatalogService.ResolveName(entityName);
         if (databaseEntity is not null) return new()
         {
             EntityUri = databaseEntity.EntityUri,
-            BaseEntityType = databaseEntity.MetaEntityModelType,
-            IsMetaType = databaseEntity.IsMetaType,
-            MetaEntityModelType = databaseEntity.MetaEntityModelType,
+            ModelType = databaseEntity.ModelType,
         };
 
-        TryUpdateMetaModelMtoRuntimeCompiledTypes();
-
-        var metaMtoType = MetaMtoModelsCompiledTypeDict.GetValueOrDefault(entityName);
-        if (metaMtoType is not null)
+        var catalog = await GetCatalogAsync().WaitAsync(cancellationToken);
+        var postType = catalog.ByName.GetValueOrDefault(entityName) ?? await postTypes.GetDetailByName(entityName, cancellationToken);
+        if (postType is not null)
         {
             return new MetaModelSourceResult
             {
-                EntityUri = $"/Post/{metaMtoType.KeyName}",
-                MetaEntityModelType = metaMtoType.CreatedType,
-                IsMetaType = true,
-                BaseEntityType = metaMtoType.BaseEntityType,
+                EntityUri = $"/Post/{postType.TypeName}",
+                ModelType = typeof(PostQueryModel),
+                PostType = postType,
             };
         }
 
@@ -210,13 +129,7 @@ internal class MetaModelTypesLocator : IMetaModelTypesLocator, IMarsAppLifetimeS
     [StartupOrder(10)]
     public Task OnStartupAsync()
     {
-        _ = InitializeCache();
+        _ = GetCatalogAsync();
         return Task.CompletedTask;
     }
-}
-
-public record PostTypeInfo
-{
-    public required PostTypeDetail PostType { get; init; }
-
 }

@@ -77,7 +77,7 @@ public class GetPostJsonTests : ApplicationTests
         await db.SavePostsWithMetaAsync([
             new() { Post = child, MetaField = manufacturer, Type = EMetaFieldType.Relation, ModelId = original.Id },
         ], cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE cms.post_reference_values SET target_post_id = {current.Id}
@@ -207,7 +207,7 @@ public class GetPostJsonTests : ApplicationTests
             Type = EMetaFieldType.Decimal, IsNullable = true,
         });
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var missing = await CreateAndReadAsync("Unpriced", new());
         var free = await CreateAndReadAsync("Free", new() { ["price"] = 0 });

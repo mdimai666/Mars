@@ -58,7 +58,6 @@ internal class UserTypeService : IUserTypeService
         var created = await GetDetail(id, cancellationToken);
 
         _userMetaLocator.InvalidateCache();
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.UserTypeAdd(created.TypeName), created.ToSummary());//TODO: сделать явный тип.
         _eventManager.TriggerEvent(payload);
@@ -85,7 +84,6 @@ internal class UserTypeService : IUserTypeService
         var updated = await GetDetail(query.Id, cancellationToken);
 
         _userMetaLocator.InvalidateCache();
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.UserTypeUpdate(updated.TypeName), updated.ToSummary());
         _eventManager.TriggerEvent(payload);
@@ -102,7 +100,6 @@ internal class UserTypeService : IUserTypeService
         await _userTypeRepository.Delete(id, cancellationToken);
 
         _userMetaLocator.InvalidateCache();
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.UserTypeDelete(userType.TypeName), userType);
         _eventManager.TriggerEvent(payload);
@@ -119,7 +116,6 @@ internal class UserTypeService : IUserTypeService
         await _userTypeRepository.DeleteMany(query, cancellationToken);
 
         _userMetaLocator.InvalidateCache();
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
 
         foreach (var userType in userTypes)
         {

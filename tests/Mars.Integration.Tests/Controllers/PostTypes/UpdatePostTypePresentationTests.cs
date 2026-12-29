@@ -47,7 +47,7 @@ public class UpdatePostTypePresentationTests : ApplicationTests
         ef.SaveChanges();
         ef.ChangeTracker.Clear();
         var updatingId = postType.Id;
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var request = new UpdatePostTypePresentationQuery
         {
@@ -82,7 +82,7 @@ public class UpdatePostTypePresentationTests : ApplicationTests
         ef.PostTypes.Add(postType);
         ef.SaveChanges();
         ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var grid = new PostTypeGridSettings
         {
@@ -130,7 +130,7 @@ public class UpdatePostTypePresentationTests : ApplicationTests
         ef.PostTypes.Add(postType);
         ef.SaveChanges();
         ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var layout = new FormLayoutSettings
         {

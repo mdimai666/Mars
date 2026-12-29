@@ -60,7 +60,7 @@ internal class PostTypeService : IPostTypeService
         var id = await _postTypeRepository.Create(query, cancellationToken);
         var created = await GetDetail(id, cancellationToken);
 
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
+        _metaModelTypesLocator.InvalidatePostTypeCatalog();
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.PostTypeAdd(created.TypeName), created.ToSummary());//TODO: сделать явный тип.
         _eventManager.TriggerEvent(payload);
@@ -88,7 +88,7 @@ internal class PostTypeService : IPostTypeService
         await _postTypeRepository.Update(query, cancellationToken);
         var updated = await GetDetail(query.Id, cancellationToken);
 
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
+        _metaModelTypesLocator.InvalidatePostTypeCatalog();
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.PostTypeUpdate(updated.TypeName), updated.ToSummary());
         _eventManager.TriggerEvent(payload);
@@ -104,7 +104,7 @@ internal class PostTypeService : IPostTypeService
 
         await _postTypeRepository.DeleteMany(new Dictionary<Guid, uint> { [id] = expectedVersion ?? postType.Version }, cancellationToken);
 
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
+        _metaModelTypesLocator.InvalidatePostTypeCatalog();
 
         var payload = new ManagerEventPayload(_eventManager.Defaults.PostTypeDelete(postType.TypeName), postType);
         _eventManager.TriggerEvent(payload);
@@ -120,7 +120,7 @@ internal class PostTypeService : IPostTypeService
         if (postTypes.Count != query.Ids.Distinct().Count()) throw new NotFoundException();
         await _postTypeRepository.DeleteMany(postTypes.ToDictionary(item => item.Id, item => item.Version), cancellationToken);
 
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
+        _metaModelTypesLocator.InvalidatePostTypeCatalog();
 
         foreach (var postType in postTypes)
         {
@@ -163,7 +163,7 @@ internal class PostTypeService : IPostTypeService
 
         await _postTypeRepository.UpdatePresentation(query, cancellationToken);
 
-        _metaModelTypesLocator.InvalidateCompiledMetaMtoModels();
+        _metaModelTypesLocator.InvalidatePostTypeCatalog();
     }
 
     public async Task<PostTypePresentationEditViewModel?> GetPresentationEditModel(Guid id, CancellationToken cancellationToken)

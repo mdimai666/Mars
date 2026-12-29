@@ -39,7 +39,7 @@ public class CreatePostJsonMetaValidationTests : ApplicationTests
         };
         db.MetaFields.Add(code);
         await db.SaveChangesAsync(cancellationToken);
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var created = await client.Request(_apiUrl).PostJsonAsync(Request("original")).ReceiveJson<PostJsonResponse>();
         // Both SQL identifiers consist of fixed prefixes and GUID hex digits.
@@ -92,7 +92,7 @@ public class CreatePostJsonMetaValidationTests : ApplicationTests
         await ef.MetaFields.AddAsync(field);
         await ef.SaveChangesAsync();
         ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         //Act: значение не проходит регулярку — 400
         var invalid = _fixture.Create<CreatePostJsonRequest>() with

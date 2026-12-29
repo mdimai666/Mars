@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Mars.Cms.Abstractions.Services;
 using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Integration.Tests.Common;
@@ -15,12 +14,6 @@ namespace Benchmarks.DatabaseQuery;
 public class DatabaseQueryBenchmarkRun
 {
     internal static ApplicationFixture AppFixture { get; set; } = null!;
-
-    [GlobalSetup]
-    public void Setup()
-    {
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().TryUpdateMetaModelMtoRuntimeCompiledTypes();
-    }
 
     [Benchmark(Baseline = true)]
     public Task Query() => ReadProductsAsync(track: true);

@@ -190,7 +190,7 @@ public class E2EServerFixture : IAsyncLifetime
 
         Catalog = new TestEntityRefs(postTypes, userTypes, postCategoryTypes);
 
-        ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
     }
 
     public async Task WarmupRenderer()

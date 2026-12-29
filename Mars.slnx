@@ -89,9 +89,6 @@
     <Project Path="src/Mars.Modules/Mars.Media.Contracts/Mars.Media.Contracts.csproj" />
     <Project Path="src/Mars.Modules/Mars.Media.Host/Mars.Media.Host.csproj" />
   </Folder>
-  <Folder Name="/Mars.Modules/MetaModelGenerator/">
-    <Project Path="src/Mars.Modules/Mars.MetaModelGenerator/Mars.MetaModelGenerator.csproj" />
-  </Folder>
   <Folder Name="/Mars.Modules/Notifications/">
     <Project Path="src/Mars.Modules/Mars.Notifications.Abstractions/Mars.Notifications.Abstractions.csproj" />
     <Project Path="src/Mars.Modules/Mars.Notifications.Contracts/Mars.Notifications.Contracts.csproj" />
@@ -245,7 +242,6 @@
     <Project Path="tests/Mars.Test.AppHost/Mars.Test.AppHost.csproj" />
     <Project Path="tests/Mars.Test.Common/Mars.Test.Common.csproj" />
     <Project Path="tests/Mars.WebApiClient.Integration.Tests/Mars.WebApiClient.Integration.Tests.csproj" />
-    <Project Path="tests/Test.Mars.MetaModelGenerator/Test.Mars.MetaModelGenerator.csproj" />
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="tools/Mars.PreviewStudio/Mars.PreviewStudio.csproj" />

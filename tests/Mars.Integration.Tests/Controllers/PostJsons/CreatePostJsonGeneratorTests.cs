@@ -50,7 +50,7 @@ public class CreatePostJsonGeneratorTests : ApplicationTests
         await ef.MetaFields.AddAsync(field);
         await ef.SaveChangesAsync();
         ef.ChangeTracker.Clear();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         return field;
     }

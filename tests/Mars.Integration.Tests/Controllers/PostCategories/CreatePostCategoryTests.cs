@@ -59,7 +59,7 @@ public sealed class CreatePostCategoryTests : ApplicationTests
         ef.NonPostMetaFields.AddRange(metaFields);
         ef.SaveChanges();
         AppFixture.ServiceProvider.GetRequiredService<IPostCategoryMetaLocator>().InvalidateCache();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidatePostTypeCatalog();
 
         var metaValueCreateList = metaFields.Select(mf => _fixture.CreateSimpleCreateMetaValueRequest(mf.Id, mf.Type)).ToArray();
 

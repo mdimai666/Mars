@@ -228,7 +228,7 @@ Product.Any(price > 0)
 
 ## Удаление Mars.MetaModelGenerator
 
-- [ ] Удалить проект `Mars.MetaModelGenerator`, сохранив работу QueryLang и Nodes. Отдельно решить, что делать с API генерации C#-моделей и пунктом в админке.
+- [x] Удалить `Mars.MetaModelGenerator`, генерируемые CLR-типы `*Mto`, API экспорта C# и пункт в админке. Сохранить работу QueryLang, шаблонов и Nodes. [План реализации и приёмки](MetaModelRemovalPlan.md).
 
 ## Метаполя пользователей
 

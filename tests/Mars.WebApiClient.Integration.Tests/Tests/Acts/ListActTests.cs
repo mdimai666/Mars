@@ -1,3 +1,4 @@
+using System.Net;
 using FluentAssertions;
 using Mars.Cms.Host.XActions.ContentRecipes;
 using Mars.Core.Exceptions;
@@ -17,6 +18,26 @@ public class ListActTests : BaseWebApiClientTests
 {
     public ListActTests(ApplicationFixture appFixture) : base(appFixture)
     {
+    }
+
+    [IntegrationFact]
+    public async Task List_CmsActions_ExcludesRetiredCodeExport()
+    {
+        var client = GetWebApiClient();
+        var actions = await client.Act.List();
+
+        actions.Should().NotContainKey("MetaTypesSourceCode+csharp");
+        actions.Values.Should().NotContain(action => action.LinkValue != null
+            && action.LinkValue.StartsWith("/api/GenSourceCode/", StringComparison.OrdinalIgnoreCase));
+
+        var feedback = actions.Should().ContainKey("Feedback.DownloadExcelList").WhoseValue;
+        feedback.Type.Should().Be(XActionType.Link);
+        feedback.LinkValue.Should().Be("/api/Feedback/DownloadExcel");
+        actions.Should().ContainKey(CreatePostTypePresentationTemplateAct.CommandId);
+
+        using var response = await AppFixture.GetClientEx().GetAsync(
+            "/api/GenSourceCode/MetaTypesSourceCode?lang=csharp", TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [IntegrationFact]

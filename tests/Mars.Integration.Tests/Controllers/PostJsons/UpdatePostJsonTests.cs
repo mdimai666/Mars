@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AutoFixture;
 using FluentAssertions;
@@ -26,6 +27,66 @@ public class UpdatePostJsonTests : ApplicationTests
 
     public UpdatePostJsonTests(ApplicationFixture appFixture) : base(appFixture)
     {
+    }
+
+    [IntegrationFact]
+    public async Task UpdatePostJson_PartialMetaAndRejectedWrites_PreservesOtherFieldsAndCommittedVersion()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = AppFixture.GetClient();
+        await using var db = AppFixture.MarsDbContext();
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "save_" + Guid.NewGuid().ToString("N"), Title = "Product" };
+        var price = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "price", Title = "Price", Type = EMetaFieldType.Decimal, IsNullable = true,
+        };
+        var sku = new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Key = "sku", Title = "SKU", Type = EMetaFieldType.String, IsNullable = true,
+        };
+        var product = new PostEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Slug = "partial-product", Title = "Product",
+            UserId = await db.Users.Select(user => user.Id).FirstAsync(ct),
+        };
+        db.Posts.Add(product);
+        db.MetaFields.AddRange(price, sku);
+        await db.SavePostsWithMetaAsync([
+            new() { Post = product, MetaField = price, Type = price.Type, Decimal = 10m },
+            new() { Post = product, MetaField = sku, Type = sku.Type, StringShort = "keep-sku" },
+        ], ct);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+        var request = new UpdatePostJsonRequest
+        {
+            Id = product.Id, ExpectedVersion = product.Version, Type = type.TypeName, Title = product.Title,
+            Slug = product.Slug, Tags = [], Content = product.Content, Excerpt = product.Excerpt,
+            LangCode = product.LangCode, Status = null, Meta = new Dictionary<string, JsonNode> { ["price"] = JsonValue.Create(25m)! },
+        };
+
+        var saved = await client.Request(_apiUrl).PutJsonAsync(request, cancellationToken: ct).ReceiveJson<PostJsonResponse>();
+        saved.Version.Should().BeGreaterThan(product.Version);
+        var meta = JsonSerializer.SerializeToElement(saved.Meta);
+        meta.GetProperty("price").GetDecimal().Should().Be(25m);
+        meta.GetProperty("sku").GetString().Should().Be("keep-sku");
+
+        var stale = await client.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(request with
+        {
+            Title = "Rejected stale edit", Meta = new Dictionary<string, JsonNode> { ["price"] = JsonValue.Create(99m)! },
+        }, cancellationToken: ct);
+        stale.StatusCode.Should().Be(460);
+        var unversioned = await client.Request(_apiUrl).AllowAnyHttpStatus().PutJsonAsync(request with
+        {
+            ExpectedVersion = null, Title = "Rejected unversioned edit",
+        }, cancellationToken: ct);
+        unversioned.StatusCode.Should().Be(400);
+        var anonymous = await AppFixture.GetClient(true).Request(_apiUrl).AllowAnyHttpStatus()
+            .PutJsonAsync(request with { ExpectedVersion = saved.Version }, cancellationToken: ct);
+        anonymous.StatusCode.Should().Be(401);
+
+        var observed = await client.Request(_apiUrl, product.Id).GetJsonAsync<PostJsonResponse>(cancellationToken: ct);
+        observed.Version.Should().Be(saved.Version);
+        observed.Title.Should().Be(saved.Title);
+        JsonSerializer.SerializeToElement(observed.Meta).ToString().Should().Be(meta.ToString());
     }
 
     [IntegrationFact]

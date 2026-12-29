@@ -29,7 +29,7 @@ internal class PostRepository(NpgsqlDataSource source, CmsUserContext context) :
     }
 
     public async Task<PostEditDetail?> GetPostEditDetail(Guid id, CancellationToken cancellationToken)
-        => (await PostReads.ReadFormAsync(source, context.Serialize(), id, cancellationToken))?.ToEditDetail();
+        => (await PostReads.ReadAsync(source, context.Serialize(), id, null, null, true, cancellationToken))?.ToEditDetail();
 
     public Task<Guid> Create(CreatePostQuery query, CancellationToken cancellationToken)
     {
@@ -118,7 +118,7 @@ internal class PostRepository(NpgsqlDataSource source, CmsUserContext context) :
     }
 
     public Task<bool> ExistAsync(Guid id, CancellationToken cancellationToken)
-        => source.ScalarAsync<bool>("SELECT cms.read_post($1::jsonb, post_id => $2, include_detail => false) IS NOT NULL", cancellationToken, context.Serialize(), id);
+        => source.ScalarAsync<bool>("SELECT cms.post_exists($1::jsonb, $2)", cancellationToken, context.Serialize(), id);
 
     public Task<bool> ExistAsync(string typeName, string slug, CancellationToken cancellationToken)
         => SlugOccupiedAsync(typeName, slug, null, cancellationToken);

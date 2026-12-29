@@ -79,34 +79,6 @@ internal static class MetaValueMapping
             Value = entity.Value,
         };
 
-    public static MetaValueDetailDto ToDetailDto(this MetaValueBase entity)
-        => new()
-        {
-            Id = entity.Id,
-            Index = entity.Index,
-            //Value = entity.Get(),
-            Bool = entity.Bool,
-            Int = entity.Int,
-            Float = entity.Float,
-            Decimal = entity.Decimal,
-            Long = entity.Long,
-            DateTime = entity.DateTime,
-            StringShort = entity.StringShort,
-            StringText = entity.StringText,
-
-            VariantId = entity.VariantId,
-            VariantsIds = entity.VariantsIds,
-            MetaField = entity.FieldDefinition!.ToDto(),
-            ModelId = entity.ModelId,
-        };
-
-    public static IReadOnlyCollection<MetaValueDetailDto> ToDetailDto(this IEnumerable<MetaValueBase> entities)
-        => entities.Select(ToDetailDto).ToList();
-
-    public static IReadOnlyDictionary<string, MetaValueDetailDto> ToDictionaryDetailDto(this IEnumerable<MetaValueBase> entities)
-        => entities.GroupBy(s => s.FieldDefinition.Key)
-                   .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Index).ThenBy(s => s.Id).First().ToDetailDto());
-
     public static TValue ToEntity<TValue>(this ModifyMetaValueDetailQuery dto) where TValue : MetaValueBase, new()
         => new()
         {

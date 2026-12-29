@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using Mars.Data.Constants;
 using Mars.Data.Contexts;
@@ -8,6 +9,8 @@ using Mars.Data.Repositories.Helpers;
 using Mars.Setup;
 using Mars.Test.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -63,6 +66,7 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
         var option = await reopened.Options.SingleAsync(option => option.Key == "schema-check", cancellationToken);
         option.Value.Should().Be("preserved");
 
+        reopened.Database.HasPendingModelChanges().Should().BeFalse();
         var schemaReady = await reopened.Database.SqlQueryRaw<bool>("""
             SELECT to_regclass('core.users') IS NOT NULL
                AND to_regclass('cms.posts') IS NOT NULL
@@ -70,13 +74,98 @@ public sealed class PostgreSqlContainerTests : IAsyncLifetime
                AND to_regclass('cms.post_type_storage') IS NOT NULL
                AND to_regclass('public.files') IS NOT NULL
                AND to_regclass('public.meta_fields') IS NOT NULL
+               AND to_regclass('core.user_meta_values') IS NULL
                AND to_regclass('cms.post_meta_values') IS NULL
                AND to_regclass('cms.post_field_entries') IS NULL
                AND (SELECT array_agg(version ORDER BY version) FROM cms.schema_migrations)
-                    = ARRAY['001_Initial', '002_GridSelection', '003_CardRead', '004_PostExistence']
-               AND (SELECT count(*) FROM public."__EFMigrationsHistory") = 1 AS "Value"
+                    = ARRAY['001_Initial', '002_GridSelection', '003_CardRead', '004_PostExistence'] AS "Value"
             """).SingleAsync(cancellationToken);
         schemaReady.Should().BeTrue();
+        (await reopened.Database.GetAppliedMigrationsAsync(cancellationToken)).Should().Equal(reopened.Database.GetMigrations());
+    }
+
+    [Fact]
+    public async Task MigrateCore_NonemptyLegacyStorage_RejectsCutoverAndPreservesValues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var factory = CreateMarsDbContextFactory();
+        await using var db = factory.CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string initialCore = "20261228203619_InitialCore";
+        await migrator.MigrateAsync(initialCore, ct);
+
+        var type = new UserTypeEntity { Id = Guid.NewGuid(), TypeName = "legacy", Title = "Legacy" };
+        var user = new UserEntity { Id = Guid.NewGuid(), UserType = type, FirstName = "Test", LastName = "User" };
+        var field = new NonPostMetaFieldEntity
+        {
+            Id = Guid.NewGuid(), UserType = type, Title = "Name", Key = "name",
+            Options = JsonNode.Parse("""{"validators":[{"type":"unique"}]}"""),
+        };
+        var valueId = Guid.NewGuid();
+        db.Users.Add(user);
+        db.NonPostMetaFields.Add(field);
+        await db.SaveChangesAsync(ct);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO core.user_meta_values (id, user_id, meta_field_id, type, index, string_short, variants_ids)
+            VALUES ({valueId}, {user.Id}, {field.Id}, {(int)EMetaFieldType.String}, 0, 'legacy', ARRAY[]::uuid[])
+            """, ct);
+
+        const string beforeCutover = "20261229100000_UserValueUniqueness";
+        await migrator.MigrateAsync(beforeCutover, ct);
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(cancellationToken: ct));
+        failure.MessageText.Should().Contain("core.user_meta_values").And.Contain("contains user data");
+        (await db.Database.GetAppliedMigrationsAsync(ct)).Last().Should().Be(beforeCutover);
+        var table = $"user_data.user_{type.Id:N}";
+        var column = $"field_{field.Id:N}";
+        var catalogCheck = $"""
+            SELECT to_regnamespace('cms') IS NULL AND NOT EXISTS (SELECT FROM {table})
+                AND EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema = 'user_data' AND table_name = 'user_{type.Id:N}' AND column_name = '{column}')
+                AND EXISTS (SELECT FROM user_data_private.uniqueness_locks WHERE field_id = '{field.Id}')
+                AND EXISTS (SELECT FROM core.user_meta_values WHERE string_short = 'legacy') AS "Value"
+            """;
+        (await db.Database.SqlQueryRaw<bool>(catalogCheck).SingleAsync(ct)).Should().BeTrue();
+
+        var insert = $"INSERT INTO {table} (user_id) VALUES ({{0}})";
+        await db.Database.ExecuteSqlRawAsync(insert, [user.Id], ct);
+        await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(initialCore, ct));
+        var delete = $"DELETE FROM {table}";
+        await db.Database.ExecuteSqlRawAsync(delete, ct);
+        await migrator.MigrateAsync(initialCore, ct);
+        (await db.Database.SqlQuery<bool>($"""
+            SELECT to_regclass({table}) IS NULL AND EXISTS (SELECT FROM core.user_meta_values WHERE id = {valueId}) AS "Value"
+            """).SingleAsync(ct)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task MigrateCore_RollbackCutover_RequiresEmptyNewStorageAndRestoresLegacySchema()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = CreateMarsDbContextFactory().CreateInstance();
+        var migrator = db.GetService<IMigrator>();
+        const string beforeCutover = "20261229100000_UserValueUniqueness";
+        await migrator.MigrateAsync(cancellationToken: ct);
+
+        var type = new UserTypeEntity { TypeName = "rollback", Title = "Rollback" };
+        var user = new UserEntity { UserType = type, FirstName = "Test", LastName = "User" };
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+
+        var table = $"user_data.user_{type.Id:N}";
+        await db.Database.ExecuteSqlRawAsync($"INSERT INTO {table} (user_id) VALUES ({{0}})", [user.Id], ct);
+        var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(beforeCutover, ct));
+        error.MessageText.Should().Contain("user_data contains rows");
+        var owners = await db.Database.SqlQueryRaw<Guid>($"SELECT user_id AS \"Value\" FROM {table}").ToListAsync(ct);
+        owners.Should().ContainSingle().Which.Should().Be(user.Id);
+
+        await db.Database.ExecuteSqlRawAsync($"DELETE FROM {table}", ct);
+        await migrator.MigrateAsync(beforeCutover, ct);
+        var restored = await db.Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('core.user_meta_values') IS NOT NULL
+                AND to_regprocedure('core.update_legacy_user_field_storage()') IS NOT NULL
+                AND EXISTS (SELECT FROM pg_trigger WHERE tgname = 'update_legacy_user_field_storage') AS "Value"
+            """).SingleAsync(ct);
+        restored.Should().BeTrue();
     }
 
     [Fact]

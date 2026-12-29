@@ -34,7 +34,6 @@ public sealed class EntitiesCustomize : ICustomization
             .RuleFor(s => s.Status, EUserStatus.Activated)
             .RuleFor(s => s.CreatedAt, FixtureCustomize.DefaultCreated)
             .RuleFor(s => s.UserTypeId, _refs.UserType.Id)
-            .RuleFor(s => s.MetaValues, [])
             .Generate();
 
         fixture.Customize<UserEntity>(composer => composer
@@ -147,13 +146,6 @@ public sealed class EntitiesCustomize : ICustomization
         CustomizeField<NonPostMetaFieldEntity>(fixture);
 
         fixture.Customize<PostMetaValueEntity>(composer => composer
-                                    .OmitAutoProperties()
-                                    .With(s => s.Id)
-                                    .With(s => s.Type, EMetaFieldType.String)
-                                    .With(s => s.VariantsIds, [])
-                                   );
-
-        fixture.Customize<UserMetaValueEntity>(composer => composer
                                     .OmitAutoProperties()
                                     .With(s => s.Id)
                                     .With(s => s.Type, EMetaFieldType.String)

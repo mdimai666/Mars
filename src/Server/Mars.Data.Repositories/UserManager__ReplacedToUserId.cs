@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using Mars.Data.Entities;
-using Mars.Data.Repositories.Mappings;
 using Mars.Identity.Abstractions.Dto.Users;
 using Mars.Identity.Abstractions.Services;
+using Mars.Identity.Abstractions.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -11,8 +11,11 @@ namespace Mars.Data.Repositories;
 
 internal class UserManager__ReplacedToUserId : UserManager<UserEntity>, IUserManager
 {
-    public UserManager__ReplacedToUserId(IUserStore<UserEntity> store, IOptions<IdentityOptions> optionsAccessor, IPasswordHasher<UserEntity> passwordHasher, IEnumerable<IUserValidator<UserEntity>> userValidators, IEnumerable<IPasswordValidator<UserEntity>> passwordValidators, ILookupNormalizer keyNormalizer, IdentityErrorDescriber errors, IServiceProvider services, ILogger<UserManager<UserEntity>> logger) : base(store, optionsAccessor, passwordHasher, userValidators, passwordValidators, keyNormalizer, errors, services, logger)
+    private readonly IUserRepository _users;
+
+    public UserManager__ReplacedToUserId(IUserRepository users, IUserStore<UserEntity> store, IOptions<IdentityOptions> optionsAccessor, IPasswordHasher<UserEntity> passwordHasher, IEnumerable<IUserValidator<UserEntity>> userValidators, IEnumerable<IPasswordValidator<UserEntity>> passwordValidators, ILookupNormalizer keyNormalizer, IdentityErrorDescriber errors, IServiceProvider services, ILogger<UserManager<UserEntity>> logger) : base(store, optionsAccessor, passwordHasher, userValidators, passwordValidators, keyNormalizer, errors, services, logger)
     {
+        _users = users;
     }
 
     UserEntity GetUser(Guid userId) => Store.FindByIdAsync(userId.ToString(), CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult()!;
@@ -91,17 +94,30 @@ internal class UserManager__ReplacedToUserId : UserManager<UserEntity>, IUserMan
 
     // new remapped api
     async Task<UserDetail?> IUserManager.FindByEmailAsync(string email)
-        => (await FindByEmailAsync(email))?.ToDetail();
+        => await ReadDetail(await FindByEmailAsync(email));
     async Task<UserDetail?> IUserManager.FindByIdAsync(string userId)
-        => (await FindByIdAsync(userId))?.ToDetail();
+        => await ReadDetail(await FindByIdAsync(userId));
     async Task<UserDetail?> IUserManager.FindByLoginAsync(string loginProvider, string providerKey)
-        => (await FindByLoginAsync(loginProvider, providerKey))?.ToDetail();
+        => await ReadDetail(await FindByLoginAsync(loginProvider, providerKey));
     async Task<UserDetail?> IUserManager.FindByNameAsync(string userName)
-        => (await FindByNameAsync(userName))?.ToDetail();
+        => await ReadDetail(await FindByNameAsync(userName));
     async Task<UserDetail?> IUserManager.GetUserAsync(ClaimsPrincipal principal)
-        => (await GetUserAsync(principal))?.ToDetail();
+        => await ReadDetail(await GetUserAsync(principal));
     async Task<IList<UserDetail>> IUserManager.GetUsersForClaimAsync(Claim claim)
-        => (await GetUsersForClaimAsync(claim)).Select(UserMapping.ToDetail).ToList();
+        => await ReadDetails(await GetUsersForClaimAsync(claim));
     async Task<IList<UserDetail>> IUserManager.GetUsersInRoleAsync(string roleName)
-        => (await GetUsersInRoleAsync(roleName)).Select(UserMapping.ToDetail).ToList();
+        => await ReadDetails(await GetUsersInRoleAsync(roleName));
+
+    private Task<UserDetail?> ReadDetail(UserEntity? user)
+        => user is null ? Task.FromResult<UserDetail?>(null) : _users.GetDetail(user.Id, CancellationToken.None);
+
+    private async Task<IList<UserDetail>> ReadDetails(IList<UserEntity> users)
+    {
+        if (users.Count == 0)
+            return [];
+
+        var details = await _users.ListAllDetail(new() { Ids = users.Select(user => user.Id).ToArray() }, CancellationToken.None);
+        var byId = details.ToDictionary(user => user.Id);
+        return users.Select(user => byId.GetValueOrDefault(user.Id)).OfType<UserDetail>().ToList();
+    }
 }

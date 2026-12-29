@@ -40,12 +40,6 @@ public static class MetaFieldsTools
             var qe = q.ToEntity();
             EnsureVariantKeys(qe.Variants);
 
-            // смена типа поля: перенос значений между колонками, где это возможно
-            if (item.Type != qe.Type && (item.PostTypeId is null || !_marsDbContext.Database.IsNpgsql()))
-            {
-                MetaValuesTools.MigrateValuesOnFieldTypeChange(_marsDbContext, item, item.Type, qe.Type);
-            }
-
             _marsDbContext.Entry(item).CurrentValues.SetValues(new
             {
                 qe.Title,

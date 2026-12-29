@@ -69,7 +69,6 @@ public sealed class CreateUserTests : ApplicationTests
         res.StatusCode.Should().Be(StatusCodes.Status201Created);
         result.Should().NotBeNull();
         var dbUser = ef.Users.Include(s => s.Roles)
-                                .Include(s => s.MetaValues)
                                 .FirstOrDefault(s => s.Email == userRequest.Email);
         dbUser.Should().NotBeNull();
         dbUser.Should().BeEquivalentTo(userRequest, options => options
@@ -80,7 +79,8 @@ public sealed class CreateUserTests : ApplicationTests
             .ExcludingMissingMembers());
         dbUser.Roles!.Select(s => s.Name).Should().BeEquivalentTo(userRequest.Roles);
 
-        dbUser.MetaValues.Should().AllSatisfy(e =>
+        var values = await new UserValueStorage(ef).ReadAsync([dbUser.Id], TestContext.Current.CancellationToken);
+        values[dbUser.Id].Should().HaveCount(userRequest.MetaValues.Count).And.AllSatisfy(e =>
         {
             var req = userRequest.MetaValues.First(s => s.Id == e.Id);
             e.Should().BeEquivalentTo(req, options => options

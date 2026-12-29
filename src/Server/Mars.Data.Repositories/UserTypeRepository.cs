@@ -8,6 +8,7 @@ using Mars.Data.Repositories.Mappings;
 using Mars.Identity.Abstractions.Dto.UserTypes;
 using Mars.Identity.Abstractions.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Mars.Data.Repositories;
 
@@ -54,7 +55,7 @@ internal class UserTypeRepository : IUserTypeRepository, IDisposable
         var entity = query.ToEntity();
 
         await _marsDbContext.UserTypes.AddAsync(entity, cancellationToken);
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await SaveChanges(cancellationToken);
 
         return entity.Id;
     }
@@ -65,14 +66,21 @@ internal class UserTypeRepository : IUserTypeRepository, IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(query, nameof(query));
 
+        var isPostgreSql = _marsDbContext.Database.IsNpgsql();
+        await using var transaction = isPostgreSql && _marsDbContext.Database.CurrentTransaction is null
+            ? await _marsDbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        if (isPostgreSql)
+            // Read the definitions after acquiring the lock so concurrent updates cannot apply a stale field diff.
+            await _marsDbContext.Database.ExecuteSqlAsync(
+                $"SELECT id FROM core.user_types WHERE id = {query.Id} FOR NO KEY UPDATE", cancellationToken);
+
         var entity = await _marsDbContext.UserTypes.Include(s => s.MetaFields!)
                                                         .ThenInclude(s => s.Variants)
                                                     .FirstOrDefaultAsync(s => s.Id == query.Id, cancellationToken)
                                                     ?? throw new NotFoundException();
 
         var modifiedAt = DateTimeOffset.Now;
-        var oldTypeName = entity.TypeName;
-
         entity.Title = query.Title;
         entity.TypeName = query.TypeName;
         entity.Tags = query.Tags.ToList();
@@ -80,7 +88,21 @@ internal class UserTypeRepository : IUserTypeRepository, IDisposable
 
         entity.ModifiedAt = modifiedAt;
 
-        await _marsDbContext.SaveChangesAsync(cancellationToken);
+        await SaveChanges(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task SaveChanges(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _marsDbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { ConstraintName: "user_field_storage" } storage)
+        {
+            throw MarsValidationException.FromSingleError(storage.ColumnName ?? "MetaFields", storage.MessageText);
+        }
     }
 
     public async Task Delete(Guid id, CancellationToken cancellationToken)

@@ -152,7 +152,7 @@ public sealed class GetPostJsonServiceTests : PostJsonServiceTestBase
 
         var postTypeEntity = _fixture.Create<PostTypeEntity>();
         var author = UserConstants.TestUserEnt.ToPostAuthor();
-        var user1 = UserConstants.TestUserEnt.ToDetail();
+        var user1 = UserConstants.TestUserEnt.ToDetail([]);
         var post1 = _fixture.Build<PostDetail>()
                             .Without(s => s.MetaValues)
                             .With(s => s.Type, postTypeEntity.TypeName)

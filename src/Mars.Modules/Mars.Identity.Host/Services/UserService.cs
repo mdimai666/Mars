@@ -151,10 +151,7 @@ internal class UserService : IUserService
     {
         var user = await _userRepository.GetUserEditDetail(id, cancellationToken) ?? throw new NotFoundException();
 
-        if (user.MetaValues.Count != user.UserTypeDetail.MetaFields.Count)
-        {
-            user = user with { MetaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(user.MetaValues, user.UserTypeDetail.MetaFields) };
-        }
+        user = user with { MetaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(user.MetaValues, user.UserTypeDetail.MetaFields) };
 
         var availRoles = await _roleRepository.ListAll(cancellationToken);
 
@@ -223,28 +220,33 @@ internal class UserService : IUserService
 
     public async Task<CreateUserQuery> EnrichQuery(CreateUserRequest request, CancellationToken cancellationToken)
     {
-        var userType = await _userTypeRepository.GetDetailByName(request.Type, cancellationToken);
-
-        var createQuery = request.ToQuery(userType.MetaFields.ToDictionary(s => s.Id));
-        return createQuery;
+        var fields = await ResolveFields(request.Type, request.MetaValues.Select(value => value.MetaFieldId), cancellationToken);
+        return request.ToQuery(fields);
     }
 
     public async Task<UpdateUserQuery> EnrichQuery(UpdateUserRequest request, CancellationToken cancellationToken)
     {
-        var userType = await _userTypeRepository.GetDetailByName(request.Type, cancellationToken);
+        var fields = await ResolveFields(request.Type, request.MetaValues.Select(value => value.MetaFieldId), cancellationToken);
+        return request.ToQuery(fields);
+    }
 
-        var createQuery = request.ToQuery(userType.MetaFields.ToDictionary(s => s.Id));
-        return createQuery;
+    private async Task<Dictionary<Guid, MetaFieldDto>> ResolveFields(string type, IEnumerable<Guid> submittedFields,
+        CancellationToken cancellationToken)
+    {
+        var userType = await _userTypeRepository.GetDetailByName(type, cancellationToken)
+            ?? throw MarsValidationException.FromSingleError(nameof(CreateUserRequest.Type), $"User type '{type}' does not exist.");
+        var fields = userType.MetaFields.ToDictionary(field => field.Id);
+        if (submittedFields.Any(id => !fields.ContainsKey(id)))
+            throw MarsValidationException.FromSingleError(nameof(CreateUserRequest.MetaValues), "The meta field does not match the user's type.");
+
+        return fields;
     }
 
     public async Task<UserProfileEditViewModel> GetProfileEditModel(Guid userId, CancellationToken cancellationToken)
     {
         var user = await _userRepository.GetUserEditDetail(userId, cancellationToken) ?? throw new NotFoundException();
 
-        if (user.MetaValues.Count != user.UserTypeDetail.MetaFields.Count)
-        {
-            user = user with { MetaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(user.MetaValues, user.UserTypeDetail.MetaFields) };
-        }
+        user = user with { MetaValues = MetaValuesEnricher.EnrichWithBlankMetaValuesFromMetaValues(user.MetaValues, user.UserTypeDetail.MetaFields) };
 
         return new()
         {

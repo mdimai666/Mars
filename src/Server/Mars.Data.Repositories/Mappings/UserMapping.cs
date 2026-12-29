@@ -1,3 +1,4 @@
+using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Data.Entities;
 using Mars.Data.OwnedTypes.Users;
 using Mars.Identity.Abstractions.Dto.Profile;
@@ -19,7 +20,7 @@ internal static class UserMapping
             AvatarUrl = entity.AvatarUrl
         };
 
-    public static UserDetail ToDetail(this UserEntity entity)
+    public static UserDetail ToDetail(this UserEntity entity, IReadOnlyList<MetaValueDetailDto> values)
         => new()
         {
             Id = entity.Id,
@@ -38,10 +39,10 @@ internal static class UserMapping
             About = entity.About,
 
             Type = entity.UserType.TypeName,
-            MetaValues = entity.MetaValues!.ToDictionaryDetailDto(),
+            MetaValues = ToDetailDictionary(values),
         };
 
-    public static UserEditDetail ToEditDetail(this UserEntity entity)
+    public static UserEditDetail ToEditDetail(this UserEntity entity, IReadOnlyList<MetaValueDetailDto> values)
         => new()
         {
             Id = entity.Id,
@@ -60,17 +61,18 @@ internal static class UserMapping
             About = entity.About,
 
             Type = entity.UserType.TypeName,
-            MetaValues = entity.MetaValues!.ToDetailDto(),
+            MetaValues = values,
             UserTypeDetail = entity.UserType.ToDetail(),
         };
 
     public static IReadOnlyCollection<UserSummary> ToSummaryList(this IEnumerable<UserEntity> entities)
         => entities.Select(ToSummary).ToList();
 
-    public static IReadOnlyCollection<UserDetail> ToDetailList(this IEnumerable<UserEntity> entities)
-        => entities.Select(ToDetail).ToList();
+    private static IReadOnlyDictionary<string, MetaValueDetailDto> ToDetailDictionary(IReadOnlyList<MetaValueDetailDto> values)
+        => values.GroupBy(value => value.MetaField.Key)
+            .ToDictionary(group => group.Key, group => group.OrderBy(value => value.Index).ThenBy(value => value.Id).First());
 
-    public static UserProfileDto ToProfile(this UserEntity entity)
+    public static UserProfileDto ToProfile(this UserEntity entity, IReadOnlyList<MetaValueDetailDto> values)
         => new()
         {
             Id = entity.Id,
@@ -86,7 +88,7 @@ internal static class UserMapping
             Gender = entity.Gender.ToMap(),
             Roles = entity.Roles!.Select(s => s.Name).ToArray()!,
             Type = entity.UserType.TypeName,
-            MetaValues = entity.MetaValues!.ToDictionaryDetailDto(),
+            MetaValues = ToDetailDictionary(values),
 
             AvatarUrl = entity.AvatarUrl,
             About = entity.About,
@@ -124,8 +126,6 @@ internal static class UserMapping
             About = query.About,
 
             UserTypeId = userTypeId,
-            MetaValues = query.MetaValues.ToEntity<UserMetaValueEntity>(),
-
         };
 
     public static UserEntity UpdateEntity(this UserEntity entity, UpdateUserQuery query, ILookupNormalizer lookupNormalizer)

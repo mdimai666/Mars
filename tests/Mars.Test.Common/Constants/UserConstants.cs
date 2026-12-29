@@ -57,7 +57,6 @@ public static class UserConstants
         Email = TestUserEmail,
         SecurityStamp = Guid.NewGuid().ToString(),
         Roles = [],
-        MetaValues = [],
         UserTypeId = Guid.Empty,
         UserType = TestUserType,
     };

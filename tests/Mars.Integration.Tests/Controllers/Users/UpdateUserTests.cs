@@ -51,30 +51,19 @@ public sealed class UpdateUserTests : ApplicationTests
         _ = nameof(UserRepository.Update);
         var client = AppFixture.GetClient();
 
-        var createdUser = _fixture.Create<UserEntity>();
         var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToArray();
-        var userType = ef.UserTypes.Include(s => s.MetaFields).First(s => s.TypeName == UserTypeEntity.DefaultTypeName);
-        userType.MetaFields = metaFields.ToList();
-        var metaValues = metaFields.Select(mf =>
-        {
-            var mv = _fixture.MetaValueEntity<UserMetaValueEntity>(mf.Id, mf.Type);
-            mv.MetaField = mf;
-            return mv;
-        }).ToList();
-        createdUser.MetaValues = metaValues;
-        ef.Users.Add(createdUser);
+        var (createdUser, metaValues) = await _fixture.CreateUserWithMetadata(ef);
         var newRole = _fixture.Create<RoleEntity>();
         ef.Roles.Add(newRole);
         var createdUserSecurityStamp = createdUser.SecurityStamp;
         ef.SaveChanges();
 
-        var metaValueUpdates = metaValues.Select((mv, i) => _fixture.UpdateSimpleCreateMetaValueRequest(i != 0 ? mv.Id : Guid.NewGuid(), mv.MetaField.Id, mv.MetaField.Type)).ToArray();
+        var metaValueUpdates = metaValues.Select((mv, i) => _fixture.UpdateSimpleCreateMetaValueRequest(i != 0 ? mv.Id : Guid.NewGuid(), mv.MetaField.Id, (EMetaFieldType)mv.MetaField.Type)).ToArray();
 
         var request = _fixture.Create<UpdateUserRequest>() with
         {
             Id = createdUser.Id,
-            Type = userType.TypeName,
+            Type = UserTypeEntity.DefaultTypeName,
             MetaValues = metaValueUpdates,
             Roles = [newRole.Name!]
         };
@@ -87,7 +76,6 @@ public sealed class UpdateUserTests : ApplicationTests
 
         ef.ChangeTracker.Clear();
         var dbUser = ef.Users.Include(s => s.Roles)
-                                .Include(s => s.MetaValues)
                                 .FirstOrDefault(s => s.Id == request.Id);
         dbUser.Should().NotBeNull();
 
@@ -100,7 +88,8 @@ public sealed class UpdateUserTests : ApplicationTests
         dbUser.Roles!.Select(s => s.Name).Should().BeEquivalentTo(request.Roles);
         dbUser.SecurityStamp.Should().NotBe(createdUserSecurityStamp);
 
-        dbUser.MetaValues.Should().AllSatisfy(e =>
+        var values = await new UserValueStorage(ef).ReadAsync([dbUser.Id], TestContext.Current.CancellationToken);
+        values[dbUser.Id].Should().HaveCount(request.MetaValues.Count).And.AllSatisfy(e =>
         {
             var req = request.MetaValues.First(s => s.Id == e.Id);
             e.Should().BeEquivalentTo(req, options => options
@@ -148,7 +137,6 @@ public sealed class UpdateUserTests : ApplicationTests
         var ef = AppFixture.MarsDbContext();
 
         var createdUser = _fixture.Create<UserEntity>();
-        createdUser.MetaValues = [];
         createdUser.UserTypeId = ef.UserTypes.First(s => s.TypeName == UserTypeEntity.DefaultTypeName).Id;
         ef.Users.Add(createdUser);
         ef.SaveChanges();

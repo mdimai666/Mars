@@ -58,7 +58,10 @@ public static class MarsDatabaseInstaller
         }
 
         if (runtimeRole is not null)
+        {
             await db.Database.ExecuteSqlAsync($"CALL cms.grant_runtime_access({runtimeRole}::name)", cancellationToken);
+            await db.Database.ExecuteSqlAsync($"CALL core.grant_user_storage_access({runtimeRole}::name)", cancellationToken);
+        }
 
         await transaction.CommitAsync(cancellationToken);
         return changed;

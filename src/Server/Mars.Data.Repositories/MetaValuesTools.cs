@@ -1,4 +1,3 @@
-using System.Globalization;
 using Mars.Cms.Abstractions.Dto.MetaFields;
 using Mars.Core.Extensions;
 using Mars.Core.Utils;
@@ -102,93 +101,5 @@ public static class MetaValuesTools
 
         }
 
-    }
-
-    /// <summary>
-    /// Переносит значения между колонками при смене типа поля, где это возможно
-    /// (числа/строки/даты; варианты и связи не мигрируют). Непереносимые значения
-    /// обнуляются — пользователь предупреждается на клиенте.
-    /// </summary>
-    public static void MigrateValuesOnFieldTypeChange(MarsDbContext ctx, MetaFieldEntity field, EMetaFieldType oldType, EMetaFieldType newType)
-    {
-        if (oldType == newType) return;
-
-        List<MetaValueBase> values;
-        if (field is NonPostMetaFieldEntity { UserTypeId: not null })
-            values = ctx.UserMetaValues.Where(v => v.MetaFieldId == field.Id).Cast<MetaValueBase>().ToList();
-        else
-            return;
-
-        foreach (var v in values)
-        {
-            var source = ReadValueAsText(v, oldType);
-            ResetValueColumns(v);
-            WriteValueFromText(v, newType, source);
-            v.Type = newType;
-            v.ModifiedAt = DateTimeOffset.Now;
-        }
-    }
-
-    static string? ReadValueAsText(MetaValueBase v, EMetaFieldType type) => type switch
-    {
-        EMetaFieldType.String => v.StringShort,
-        EMetaFieldType.Text => v.StringText,
-        EMetaFieldType.Bool => v.Bool?.ToString(),
-        EMetaFieldType.Int => v.Int?.ToString(CultureInfo.InvariantCulture),
-        EMetaFieldType.Long => v.Long?.ToString(CultureInfo.InvariantCulture),
-        EMetaFieldType.Float => v.Float?.ToString(CultureInfo.InvariantCulture),
-        EMetaFieldType.Decimal => v.Decimal?.ToString(CultureInfo.InvariantCulture),
-        EMetaFieldType.DateTime => v.DateTime?.ToString("O", CultureInfo.InvariantCulture),
-        _ => null,
-    };
-
-    static void ResetValueColumns(MetaValueBase v)
-    {
-        v.Bool = null;
-        v.Int = null;
-        v.Float = null;
-        v.Decimal = null;
-        v.Long = null;
-        v.StringText = null;
-        v.StringShort = null;
-        v.DateTime = null;
-        v.VariantId = null;
-        v.VariantsIds = [];
-        v.ModelId = null;
-    }
-
-    static void WriteValueFromText(MetaValueBase v, EMetaFieldType type, string? source)
-    {
-        if (source is null) return;
-
-        switch (type)
-        {
-            case EMetaFieldType.String:
-                v.StringShort = source.Left(EntityDefaultConstants.DefaultShortValueMaxLength);
-                break;
-            case EMetaFieldType.Text:
-                v.StringText = source;
-                break;
-            case EMetaFieldType.Bool:
-                if (bool.TryParse(source, out var b)) v.Bool = b;
-                break;
-            case EMetaFieldType.Int:
-                if (int.TryParse(source, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) v.Int = i;
-                break;
-            case EMetaFieldType.Long:
-                if (long.TryParse(source, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l)) v.Long = l;
-                break;
-            case EMetaFieldType.Float:
-                if (double.TryParse(source, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)) v.Float = f;
-                break;
-            case EMetaFieldType.Decimal:
-                if (decimal.TryParse(source, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)) v.Decimal = d;
-                break;
-            case EMetaFieldType.DateTime:
-                if (DateTime.TryParse(source, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt)) v.DateTime = dt;
-                break;
-            default:
-                break; // варианты/связи не мигрируют
-        }
     }
 }

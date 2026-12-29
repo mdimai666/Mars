@@ -82,7 +82,6 @@ public sealed class UserProfileEditTests : ApplicationTests
         var userType = ef.UserTypes.First(s => s.TypeName == UserTypeEntity.DefaultTypeName);
         var role = ef.Roles.AsNoTracking().First();
         var createdUser = _fixture.Create<UserEntity>();
-        createdUser.MetaValues = [];
         createdUser.UserTypeId = userType.Id;
         ef.Users.Add(createdUser);
         ef.UserRoles.Add(new UserRoleEntity { UserId = createdUser.Id, RoleId = role.Id });
@@ -174,7 +173,6 @@ public sealed class UserProfileEditTests : ApplicationTests
         var userType = ef.UserTypes.First(s => s.TypeName == UserTypeEntity.DefaultTypeName);
         role = ef.Roles.AsNoTracking().First();
         var createdUser = _fixture.Create<UserEntity>();
-        createdUser.MetaValues = [];
         createdUser.UserTypeId = userType.Id;
         if (userName is not null)
         {

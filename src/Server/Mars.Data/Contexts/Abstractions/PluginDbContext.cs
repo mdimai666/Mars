@@ -45,7 +45,6 @@ public abstract class PluginDbContextBase : IdentityDbContext<UserEntity, RoleEn
     public virtual DbSet<MediaFolderEntity> MediaFolders { get; set; } = default!;
 
     //--------USER----------
-    public virtual DbSet<UserMetaValueEntity> UserMetaValues { get; set; } = default!;
     public virtual DbSet<UserApiKeyEntity> UserApiKeys { get; set; } = default!;
 
     #endregion

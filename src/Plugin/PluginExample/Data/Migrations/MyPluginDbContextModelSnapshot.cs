@@ -1001,28 +1001,6 @@ namespace PluginExample.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Mars.Data.Entities.UserMetaValueEntity", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<Guid>("MetaValueId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("meta_value_id");
-
-                    b.HasKey("UserId", "MetaValueId")
-                        .HasName("pk_user_meta_values");
-
-                    b.HasIndex("MetaValueId")
-                        .HasDatabaseName("ix_user_meta_values_meta_value_id");
-
-                    b.ToTable("user_meta_values", "public", t =>
-                        {
-                            t.ExcludeFromMigrations();
-                        });
-                });
-
             modelBuilder.Entity("Mars.Data.Entities.UserRoleEntity", b =>
                 {
                     b.Property<Guid>("RoleId")
@@ -1566,27 +1544,6 @@ namespace PluginExample.Data.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Mars.Data.Entities.UserMetaValueEntity", b =>
-                {
-                    b.HasOne("Mars.Data.Entities.MetaValueEntity", "MetaValue")
-                        .WithMany("UserMetaValues")
-                        .HasForeignKey("MetaValueId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_user_meta_values_meta_values_meta_value_id");
-
-                    b.HasOne("Mars.Data.Entities.UserEntity", "User")
-                        .WithMany("UserMetaValues")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_user_meta_values_users_user_id");
-
-                    b.Navigation("MetaValue");
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("Mars.Data.Entities.UserRoleEntity", b =>
                 {
                     b.HasOne("Mars.Data.Entities.RoleEntity", "Role")
@@ -1670,8 +1627,6 @@ namespace PluginExample.Data.Migrations
             modelBuilder.Entity("Mars.Data.Entities.MetaValueEntity", b =>
                 {
                     b.Navigation("PostMetaValues");
-
-                    b.Navigation("UserMetaValues");
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostEntity", b =>
@@ -1704,8 +1659,6 @@ namespace PluginExample.Data.Migrations
                     b.Navigation("Posts");
 
                     b.Navigation("Tokens");
-
-                    b.Navigation("UserMetaValues");
 
                     b.Navigation("UserRoles");
                 });

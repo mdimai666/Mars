@@ -2,11 +2,9 @@ using AutoFixture;
 using Bogus;
 using Mars.Cms.Contracts.MetaFields;
 using Mars.Core.Utils;
-using Mars.Data.Contexts;
 using Mars.Data.Entities;
 using Mars.Identity.Abstractions.Utils;
 using Mars.Identity.Contracts.Users;
-using Microsoft.EntityFrameworkCore;
 
 namespace Mars.Test.Common.FixtureCustomizes;
 
@@ -37,26 +35,5 @@ public static class UserFixtureCustomizeExtension
         var user = User(faker, [fixture.CreateSimpleCreateMetaValueRequest(metaFieldId, type)]);
 
         return user;
-    }
-
-    public static async Task<UserEntity> AppendUserTypeMetaFieldsAndCreateUserWithMetaValues(this IFixture _fixture, MarsDbContext ef)
-    {
-        var createdUser = _fixture.Create<UserEntity>();
-        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToArray();
-        var userType = ef.UserTypes.Include(s => s.MetaFields).First(s => s.TypeName == UserTypeEntity.DefaultTypeName);
-        userType.MetaFields = [.. metaFields];
-        var metaValues = metaFields.Select(mf =>
-        {
-            var mv = _fixture.MetaValueEntity<UserMetaValueEntity>(mf.Id, mf.Type);
-            mv.MetaField = mf;
-            return mv;
-        }).ToList();
-        createdUser.MetaValues = metaValues;
-
-        await ef.Users.AddAsync(createdUser);
-        await ef.SaveChangesAsync();
-        ef.ChangeTracker.Clear();
-
-        return createdUser;
     }
 }

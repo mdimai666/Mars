@@ -1629,100 +1629,6 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.ToTable("user_logins", "core");
                 });
 
-            modelBuilder.Entity("Mars.Data.Entities.UserMetaValueEntity", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id")
-                        .HasComment("ИД");
-
-                    b.Property<bool?>("Bool")
-                        .HasColumnType("boolean")
-                        .HasColumnName("bool");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at")
-                        .HasDefaultValueSql("now()")
-                        .HasComment("Создан");
-
-                    b.Property<DateTime?>("DateTime")
-                        .HasColumnType("timestamp without time zone")
-                        .HasColumnName("date_time");
-
-                    b.Property<decimal?>("Decimal")
-                        .HasColumnType("numeric")
-                        .HasColumnName("decimal");
-
-                    b.Property<double?>("Float")
-                        .HasColumnType("double precision")
-                        .HasColumnName("float");
-
-                    b.Property<int>("Index")
-                        .HasColumnType("integer")
-                        .HasColumnName("index");
-
-                    b.Property<int?>("Int")
-                        .HasColumnType("integer")
-                        .HasColumnName("int");
-
-                    b.Property<long?>("Long")
-                        .HasColumnType("bigint")
-                        .HasColumnName("long");
-
-                    b.Property<Guid>("MetaFieldId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("meta_field_id");
-
-                    b.Property<Guid?>("ModelId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("model_id");
-
-                    b.Property<DateTimeOffset?>("ModifiedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("modified_at")
-                        .HasComment("Изменен");
-
-                    b.Property<string>("StringShort")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("string_short");
-
-                    b.Property<string>("StringText")
-                        .HasColumnType("text")
-                        .HasColumnName("string_text");
-
-                    b.Property<int>("Type")
-                        .HasColumnType("integer")
-                        .HasColumnName("type");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<Guid?>("VariantId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("variant_id");
-
-                    b.PrimitiveCollection<Guid[]>("VariantsIds")
-                        .IsRequired()
-                        .HasColumnType("uuid[]")
-                        .HasColumnName("variants_ids");
-
-                    b.HasKey("Id")
-                        .HasName("pk_user_meta_values");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_user_meta_values_user_id");
-
-                    b.HasIndex("MetaFieldId", "StringShort")
-                        .HasDatabaseName("ix_user_meta_values_meta_field_id_string_short");
-
-                    b.ToTable("user_meta_values", "core");
-                });
-
             modelBuilder.Entity("Mars.Data.Entities.UserPasskeyEntity", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -2463,27 +2369,6 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Mars.Data.Entities.UserMetaValueEntity", b =>
-                {
-                    b.HasOne("Mars.Data.Entities.NonPostMetaFieldEntity", "MetaField")
-                        .WithMany("UserMetaValues")
-                        .HasForeignKey("MetaFieldId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_user_meta_values_non_post_meta_fields_meta_field_id");
-
-                    b.HasOne("Mars.Data.Entities.UserEntity", "User")
-                        .WithMany("MetaValues")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_user_meta_values_users_user_id");
-
-                    b.Navigation("MetaField");
-
-                    b.Navigation("User");
-                });
-
             modelBuilder.Entity("Mars.Data.Entities.UserPasskeyEntity", b =>
                 {
                     b.HasOne("Mars.Data.Entities.UserEntity", "User")
@@ -2550,7 +2435,6 @@ namespace Mars.Data.PostgreSQL.Migrations
                 {
                     b.Navigation("PostCategoryMetaValues");
 
-                    b.Navigation("UserMetaValues");
                 });
 
             modelBuilder.Entity("Mars.Data.Entities.PostCategoryEntity", b =>
@@ -2599,8 +2483,6 @@ namespace Mars.Data.PostgreSQL.Migrations
                     b.Navigation("Files");
 
                     b.Navigation("Logins");
-
-                    b.Navigation("MetaValues");
 
                     b.Navigation("Posts");
 

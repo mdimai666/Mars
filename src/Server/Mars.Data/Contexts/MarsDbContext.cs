@@ -52,7 +52,6 @@ public partial class MarsDbContext : IdentityDbContext<UserEntity, RoleEntity, G
     public virtual DbSet<PostCategoryMetaValueEntity> PostCategoryMetaValues { get; set; } = default!;
 
     //--------USER----------
-    public virtual DbSet<UserMetaValueEntity> UserMetaValues { get; set; } = default!;
     public virtual DbSet<UserApiKeyEntity> UserApiKeys { get; set; } = default!;
 
     //--------X----------

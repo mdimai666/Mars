@@ -177,12 +177,10 @@ public class ApplicationFixture : IAsyncLifetime
         var user = DbFixture.DbContext.Users.AsNoTracking()
                                             .Include(s => s.Roles)
                                             .Include(s => s.UserType)
-                                            .Include(s => s.MetaValues!)
-                                                .ThenInclude(s => s.MetaField)
                                             .First(s => s.Id == userId);
 
         var clientOptions = new WebApplicationFactoryClientOptions { AllowAutoRedirect = false };
-        var tokenString = _tokenGenerator.GenerateTokenWithClaims(user.ToDetail(), user.SecurityStamp!);
+        var tokenString = _tokenGenerator.GenerateTokenWithClaims(user.ToDetail([]), user.SecurityStamp!);
         var client = new FlurlClient(ApplicationFactory.CreateClient(clientOptions));
         client.HttpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(JwtBearerDefaults.AuthenticationScheme, tokenString);
         return client;

@@ -18,7 +18,7 @@ public class CmsSeedDataHandler : ISeedDataHandler
         SeedRoles.SeedFirstData(dbContext);
 
         var userManager = services.GetRequiredService<UserManager<UserEntity>>();
-        SeedUsers.SeedFirstData(userManager, dbContext, configuration);
+        await SeedUsers.SeedFirstDataAsync(userManager, dbContext, configuration);
 
         var admin = (await userManager.GetUsersInRoleAsync("Admin")).MinBy(user => user.Id)
             ?? throw new InvalidOperationException("CMS setup requires an administrator. Check Setup credentials and password rules.");

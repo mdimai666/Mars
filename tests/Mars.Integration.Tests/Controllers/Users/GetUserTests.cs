@@ -43,7 +43,7 @@ public class GetUserTests : ApplicationTests
         _ = nameof(UserService.Get);
         var client = AppFixture.GetClient();
 
-        var createdUser = await _fixture.AppendUserTypeMetaFieldsAndCreateUserWithMetaValues(AppFixture.DbFixture.DbContext);
+        var (createdUser, _) = await _fixture.CreateUserWithMetadata(AppFixture.DbFixture.DbContext);
 
         //Act
         var result = await client.Request(_apiUrl).AppendPathSegment(createdUser.Id).GetJsonAsync<UserDetailResponse>();
@@ -149,7 +149,7 @@ public class GetUserTests : ApplicationTests
         _ = nameof(UserService.GetEditModel);
         var client = AppFixture.GetClient();
 
-        var createdUser = await _fixture.AppendUserTypeMetaFieldsAndCreateUserWithMetaValues(AppFixture.DbFixture.DbContext);
+        var (createdUser, _) = await _fixture.CreateUserWithMetadata(AppFixture.DbFixture.DbContext);
 
         //Act
         var result = await client.Request(_apiUrl, "edit").AppendPathSegment(createdUser.Id).GetJsonAsync<UserEditViewModel>();
@@ -166,7 +166,7 @@ public class GetUserTests : ApplicationTests
         _ = nameof(UserService.GetEditModelBlank);
         var client = AppFixture.GetClient();
 
-        var createdUser = await _fixture.AppendUserTypeMetaFieldsAndCreateUserWithMetaValues(AppFixture.DbFixture.DbContext);
+        await _fixture.CreateUserWithMetadata(AppFixture.DbFixture.DbContext);
 
         //Act
         var result = await client.Request(_apiUrl, "edit", "blank").AppendPathSegment("default").GetJsonAsync<UserEditViewModel>();

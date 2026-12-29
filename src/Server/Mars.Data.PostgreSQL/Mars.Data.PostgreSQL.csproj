@@ -25,6 +25,7 @@
 
     <ItemGroup>
         <EmbeddedResource Include="CmsMigrations\*.sql" />
+        <EmbeddedResource Include="Migrations\*.sql" />
     </ItemGroup>
 
 </Project>

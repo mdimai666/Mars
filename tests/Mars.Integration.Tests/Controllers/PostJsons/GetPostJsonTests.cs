@@ -194,10 +194,34 @@ public class GetPostJsonTests : ApplicationTests
         result.Items.ElementAt(0).Id.Should().Be(expectPostId);
     }
 
-    [IntegrationFact(Skip = "not yet")]
-    public async Task GetPostJson__NonFilledMetaField_ReturnsBlankMetaValues()
+    [IntegrationFact]
+    public async Task GetPostJson_OptionalPrice_DistinguishesMissingValueFromZero()
     {
-        throw new NotImplementedException();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var client = AppFixture.GetClient();
+        await using var db = AppFixture.MarsDbContext();
+        var type = new PostTypeEntity { Id = Guid.NewGuid(), TypeName = "priceditem", Title = "Item" };
+        db.MetaFields.Add(new MetaFieldEntity
+        {
+            Id = Guid.NewGuid(), PostType = type, Title = "Price", Key = "price",
+            Type = EMetaFieldType.Decimal, IsNullable = true,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
+
+        var missing = await CreateAndReadAsync("Unpriced", new());
+        var free = await CreateAndReadAsync("Free", new() { ["price"] = 0 });
+
+        missing.Should().NotContainKey("price");
+        free["price"]!.GetValue<decimal>().Should().Be(0m);
+
+        async Task<JsonObject> CreateAndReadAsync(string title, Dictionary<string, JsonNode> meta)
+        {
+            var request = new CreatePostJsonRequest { Type = type.TypeName, Title = title, Meta = meta };
+            var created = await client.Request(_apiUrl).PostJsonAsync(request).ReceiveJson<PostJsonResponse>();
+            var result = await client.Request(_apiUrl, created.Id).GetJsonAsync<JsonObject>();
+            return result["meta"]!.AsObject();
+        }
     }
 
 }

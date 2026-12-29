@@ -171,39 +171,8 @@ public class GetPostCategoryTests : ApplicationTests
         result.Items.ElementAt(0).Id.Should().Be(expectPostCategoryId);
     }
 
-    [IntegrationFact(Skip = "not yet")]
-    public async Task GetPostCategory__NonFilledMetaField_ReturnsBlankMetaValues()
-    {
-        //Arrange
-        _ = nameof(PostCategoryController.Get);
-        _ = nameof(PostCategoryService.Get);
-        var client = AppFixture.GetClient();
-
-        var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<NonPostMetaFieldEntity>(3).ToList();
-        var typeName = PostCategoryTypeEntity.DefaultTypeName;
-        var postType = ef.PostCategoryTypes.Include(s => s.MetaFields).First(s => s.TypeName == typeName);
-        postType.MetaFields = metaFields;
-        await ef.NonPostMetaFields.AddRangeAsync(metaFields);
-
-        var createdPostCategory = _fixture.Create<PostCategoryEntity>();
-
-        await ef.PostCategories.AddAsync(createdPostCategory);
-        await ef.SaveChangesAsync();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
-
-        var postTypeId = createdPostCategory.Id;
-
-        //Act
-        var result = await client.Request(_apiUrl).AppendPathSegment(postTypeId).GetJsonAsync<PostCategoryDetailResponse>();
-
-        //Assert
-        //result.me.Should().NotBeNull();
-        throw new NotImplementedException();
-    }
-
     [IntegrationFact]
-    public async Task GetEditModel_NonFilledMetaField_ReturnsBlankMetaValues()
+    public async Task GetPostCategory_UnfilledFields_OnlyEditModelIncludesBlankValues()
     {
         //Arrange
         _ = nameof(PostCategoryController.GetEditModel);
@@ -225,11 +194,14 @@ public class GetPostCategoryTests : ApplicationTests
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
         //Act
+        var detail = await client.Request(_apiUrl, createdPostCategory.Id).GetJsonAsync<PostCategoryDetailResponse>();
         var result = await client.Request(_apiUrl, "edit", createdPostCategory.Id).GetJsonAsync<PostCategoryEditViewModel>();
 
         //Assert
+        detail.MetaValues.Should().BeEmpty();
         result.Should().NotBeNull();
-        result.PostCategory.MetaValues.Should().HaveCount(metaFields.Count);
+        result.PostCategory.MetaValues.Select(value => value.MetaField!.Id)
+            .Should().BeEquivalentTo(metaFields.Select(field => field.Id));
     }
 
     [IntegrationFact]

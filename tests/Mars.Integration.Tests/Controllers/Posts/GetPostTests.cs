@@ -168,38 +168,8 @@ public class GetPostTests : ApplicationTests
         result.Items.ElementAt(0).Id.Should().Be(expectPostId);
     }
 
-    [IntegrationFact(Skip = "not yet")]
-    public async Task GetPost__NonFilledMetaField_ReturnsBlankMetaValues()
-    {
-        //Arrange
-        _ = nameof(PostController.Get);
-        _ = nameof(PostService.Get);
-        var client = AppFixture.GetClient();
-
-        var ef = AppFixture.MarsDbContext();
-        var metaFields = _fixture.CreateMany<MetaFieldEntity>(3).ToList();
-        var postType = ef.PostTypes.Include(s => s.MetaFields).First(s => s.TypeName == "post");
-        postType.MetaFields = metaFields;
-        await ef.MetaFields.AddRangeAsync(metaFields);
-
-        var createdPost = _fixture.Create<PostEntity>();
-
-        await ef.Posts.AddAsync(createdPost);
-        await ef.SaveChangesAsync();
-        AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
-
-        var postTypeId = createdPost.Id;
-
-        //Act
-        var result = await client.Request(_apiUrl).AppendPathSegment(postTypeId).GetJsonAsync<PostDetailResponse>();
-
-        //Assert
-        //result.me.Should().NotBeNull();
-        throw new NotImplementedException();
-    }
-
     [IntegrationFact]
-    public async Task GetEditModel_NonFilledMetaField_ReturnsBlankMetaValues()
+    public async Task GetPost_UnfilledFields_OnlyEditModelIncludesBlankValues()
     {
         //Arrange
         _ = nameof(PostController.GetEditModel);
@@ -221,11 +191,14 @@ public class GetPostTests : ApplicationTests
         AppFixture.ServiceProvider.GetRequiredService<IMetaModelTypesLocator>().InvalidateCompiledMetaMtoModels();
 
         //Act
+        var detail = await client.Request(_apiUrl, createdPost.Id).GetJsonAsync<PostDetailResponse>();
         var result = await client.Request(_apiUrl, "edit", createdPost.Id).GetJsonAsync<PostEditViewModel>();
 
         //Assert
+        detail.MetaValues.Should().BeEmpty();
         result.Should().NotBeNull();
-        result.Post.MetaValues.Should().HaveCount(metaFields.Count);
+        result.Post.MetaValues.Select(value => value.MetaField!.Id)
+            .Should().BeEquivalentTo(metaFields.Select(field => field.Id));
     }
 
     [IntegrationFact]

@@ -40,8 +40,8 @@
 в [JSON результатов](./DatabaseFirstFinalComparison.results.json).
 Профили предыдущих изменений находятся в отчётах
 [11.2](./DatabaseFirstGridSelection.md), [11.3](./DatabaseFirstCardRead.md)
-и [11.4](./DatabaseFirstSave.md). Разбор оставшихся регрессий и итог всего
-этапа относятся к 11.6.
+и [11.4](./DatabaseFirstSave.md). [Итоговый отчёт 11.6](./DatabaseFirstStage11Conclusion.md)
+разбирает оставшиеся регрессии и направления дальнейшей оптимизации.
 
 ## Сверка результатов и сохранённых данных
 
@@ -130,6 +130,3 @@ python benchmarks/Benchmarks.DatabaseQuery/stage11_http.py http://127.0.0.1:4876
 статистику выделенного контейнера перед операциями. Сравните объекты
 `verification` в каждой паре JSON. При успешном гриде результат теперь
 содержит также `total_count`, `page_size` и `meta_fields`.
-
-Подэтап 11.5 выполнен. Этап 11 остаётся открытым до 11.6:
-документирования причин оставшихся регрессий и итогового закрытия.
